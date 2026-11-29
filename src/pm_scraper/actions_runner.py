@@ -18,6 +18,7 @@ import tempfile
 from datetime import datetime, timezone
 from email.message import EmailMessage
 import zipfile
+from zoneinfo import ZoneInfo
 
 AAD = b'tiny-job-scraper-state-v1'
 FILES = {'state.sqlite3', 'meta.json', 'audit.md', 'results.json', 'email.json'}
@@ -214,13 +215,21 @@ def announce_coverage(folder):
     if gaps:print('::notice title=Coverage gaps::'+escaped('; '.join(gaps)))
 
 
-def execute(checkout, source, output, send=False, freshness_days=None, *, purge_daily_audit=False):
+def execute(checkout, source, output, send=False, freshness_days=None, *, purge_daily_audit=False, daily_created_at=None):
     from .criteria import freshness_days as configured_freshness
     freshness_days = configured_freshness(source, freshness_days)
     key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
     run_id = os.environ['GITHUB_RUN_ID']
     if not re.fullmatch(r'\d+', run_id):
         raise ValueError('Invalid GitHub run ID')
+    delivery_date = None
+    if daily_created_at is not None:
+        lisbon = ZoneInfo('Europe/Lisbon')
+        created_at = datetime.fromisoformat(daily_created_at)
+        if created_at.tzinfo is None:
+            raise ValueError('Daily delivery requires a timezone-aware run creation time')
+        delivery_date = created_at.astimezone(lisbon).date()
+        run_id = f'daily-{delivery_date}'
     marker = 'tiny-actions-'+run_id
     message_id = '<'+marker+'@tiny-job-scraper.invalid>'
     output = Path(output);output.mkdir(parents=True,exist_ok=True)
@@ -245,7 +254,10 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
                 raise ValueError('Missing Actions secret: '+', '.join(missing))
         gmail = Gmail(os.environ['GMAIL_ADDRESS'], os.environ['GMAIL_APP_PASSWORD']) if send else None
         if send and attempt.get('status') == 'sent':
-            print('This GitHub run already has a confirmed receipt; no retrieval or send repeated.')
+            print('This report already has a confirmed receipt; no retrieval or send repeated.')
+            return 0
+        if send and delivery_date is not None and not attempt and delivery_date != datetime.now(lisbon).date():
+            print('Skipped an old daily run with no saved delivery attempt.')
             return 0
         if send and any(k != run_id and v.get('status') in {'prepared','sending'} for k,v in meta['attempts'].items()):
             raise RuntimeError('Another run has an unresolved delivery; reconcile it before starting a new run')
@@ -361,9 +373,10 @@ def main():
     mode.add_argument('--send', action='store_true')
     mode.add_argument('--purge-daily-audit', action='store_true', help='Clean the encrypted checkpoint without scraping or sending email')
     p.add_argument('--freshness-days',type=int,choices=range(1,31),default=None,help='One-run override; otherwise use saved criteria')
+    p.add_argument('--daily-created-at', help='Use the GitHub run creation time to identify the Lisbon delivery date')
     args=p.parse_args()
     try:
-        return execute(Path(args.state_checkout).resolve(),Path(args.source).resolve(),Path(args.output).resolve(),args.send,args.freshness_days,purge_daily_audit=args.purge_daily_audit)
+        return execute(Path(args.state_checkout).resolve(),Path(args.source).resolve(),Path(args.output).resolve(),args.send,args.freshness_days,purge_daily_audit=args.purge_daily_audit,daily_created_at=args.daily_created_at)
     except Exception as error:
         # SMTP/IMAP exceptions can contain account details; never dump them.
         print('::error::'+safe_error(error),file=sys.stderr)

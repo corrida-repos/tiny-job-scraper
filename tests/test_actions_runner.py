@@ -1,5 +1,6 @@
 import base64
 import contextlib
+from datetime import datetime, timezone
 import io
 import imaplib
 import json
@@ -127,6 +128,23 @@ raise SystemExit(2)
    code=execute(checkout,source,self.root/'output',True)
   self.assertEqual(code,0)
   self.assertEqual(events,['Prepare tiny-actions-123','Record send intent tiny-actions-123','SMTP','Receipt tiny-actions-123'])
+ def test_daily_triggers_share_a_receipt_and_a_later_rerun_stays_on_original_date(self):
+  checkout,source,_=self.run_fixture()
+  environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'123','GMAIL_ADDRESS':'sender@example.org','GMAIL_APP_PASSWORD':'fixture-only'}
+
+  def save(folder, checkout, key, label):
+   (checkout/'state.enc').write_bytes(seal(folder,key))
+
+  with patch.dict(os.environ,environment),patch('pm_scraper.actions_runner.git',return_value='abc'),patch('pm_scraper.actions_runner.persist',side_effect=save),patch('pm_scraper.actions_runner.datetime',wraps=datetime) as clock,patch.object(Gmail,'find',return_value=[]) as find,patch.object(Gmail,'send') as send:
+   clock.now.side_effect=lambda tz:datetime(2026,7,10,4,tzinfo=timezone.utc).astimezone(tz)
+   self.assertEqual(execute(checkout,source,self.root/'output',True,daily_created_at='2026-07-10T03:30:00Z'),0)
+   os.environ['GITHUB_RUN_ID']='456'
+   self.assertEqual(execute(checkout,source,self.root/'output',True,daily_created_at='2026-07-10T14:45:00Z'),0)
+   clock.now.side_effect=lambda tz:datetime(2026,7,11,4,tzinfo=timezone.utc).astimezone(tz)
+   self.assertEqual(execute(checkout,source,self.root/'output',True,daily_created_at='2026-07-10T14:45:00Z'),0)
+   self.assertEqual(execute(checkout,source,self.root/'output',True,daily_created_at='2026-07-09T14:45:00Z'),0)
+  find.assert_called_once_with('<tiny-actions-daily-2026-07-10@tiny-job-scraper.invalid>')
+  send.assert_called_once()
  def test_uncertain_send_never_automatically_repeats(self):
   checkout,source,_=self.run_fixture(attempt={'status':'sending'})
   environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'123','GMAIL_ADDRESS':'sender@example.org','GMAIL_APP_PASSWORD':'fixture-only'}

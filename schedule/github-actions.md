@@ -4,9 +4,11 @@ The workflow is `.github/workflows/daily-jobs.yml`. Daily delivery was enabled
 after the recipient confirmed the test email and paused the original ChatGPT
 task. No repository variable is required. To pause it, open Actions → Tiny’s Daily
 Report → Disable workflow; re-enable it there when ready.
-The workflow starts at 06:53 Lisbon to target email delivery before 08:00.
-GitHub schedules may start late; delivery is not an exact-time service guarantee. Two UTC triggers are filtered against the date's Lisbon UTC
-offset so only the appropriate trigger runs, including daylight-saving changes.
+GitHub schedules the workflow for 04:43 Europe/Lisbon for a 06:00 delivery
+target, including daylight-saving changes. A separate scheduler can dispatch
+the workflow earlier with `send_email=true`, `daily_delivery=true`, and
+`freshness_days=configured`. GitHub cron delays and email transport can affect
+actual arrival times.
 
 The email combines jobs, weather and driving windows. See
 [Daily Report setup](../docs/daily-report.md) for the optional `TOMTOM_API_KEY`
@@ -79,9 +81,10 @@ failure notifications as the independent operational channel.
 The workflow concurrency group permits only one runner at a time. Every state
 checkpoint uses a normal, non-forced Git push; another writer causes a conflict
 rather than overwriting newer state. It saves job state and the draft, then send
-intent, then SMTP receipt. A stable Message-ID based on `GITHUB_RUN_ID` is searched
-in Gmail's Sent folder before every production attempt. Rerunning a successful
-run does not send again. If a saved intent has no matching Sent message, the
+intent, then SMTP receipt. The Message-ID uses the run's Lisbon date for daily
+delivery and `GITHUB_RUN_ID` for one-off delivery. The runner searches Gmail's
+Sent folder before each delivery attempt that lacks a receipt. A successful
+delivery suppresses retries for the same report. If a saved intent has no matching Sent message, the
 runner refuses automatic resend until the uncertain outcome is reconciled.
 New deliveries are blocked while an older delivery is unresolved.
 
