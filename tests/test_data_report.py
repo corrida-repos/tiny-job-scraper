@@ -182,6 +182,29 @@ class DataReportTests(unittest.TestCase):
                 self.assertEqual(result.complete, second_page == 2)
                 self.assertEqual(result.discovered, second_page)
 
+    def test_sanofi_show_all_requires_the_published_inventory_count(self):
+        company = {'id': 'example', 'name': 'Example', 'careers_url': 'https://example.org/en/search-jobs',
+                   'source': {'adapter': 'sanofi_jobs'}}
+        for returned in (1, 2):
+            with self.subTest(returned=returned):
+                client = Mock()
+                client.text.return_value = """
+                    <section id="search-results" data-total-job-results="2" data-ajax-url="/en/search-jobs/results"
+                        data-search-results-module-name="Search Results" data-search-type="5"></section>
+                """
+                rows = ''.join(
+                    f'<a data-job-id="{job_id}" href="/en/job/paris/accountant/2649/{job_id}"><h2>Accountant</h2></a>'
+                    for job_id in range(1, returned + 1)
+                )
+                client.json.return_value = {'results': f"""
+                    <section id="search-results" data-current-page="1" data-total-pages="1" data-total-job-results="2">
+                        <div id="search-results-list">{rows}</div>
+                    </section>
+                """}
+                result = DataFetcher(client, DataRoles()).fetch(company)
+                self.assertEqual(result.complete, returned == 2)
+                self.assertEqual(result.discovered, returned)
+
     def test_scoped_empty_search_requires_the_requested_location(self):
         url = 'https://example.org/search/?locationsearch=Portugal'
         source = dict(id='x', name='Example', careers_url=url, source={

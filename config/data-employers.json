@@ -2019,6 +2019,9 @@
     "rank": 199,
     "name": "Sanofi",
     "careers_url": "https://jobs.sanofi.com/en/search-jobs",
+    "source": {
+      "adapter": "sanofi_jobs"
+    },
     "origin": "FR"
   },
   {

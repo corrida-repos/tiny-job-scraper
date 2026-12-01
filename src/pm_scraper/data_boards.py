@@ -385,6 +385,47 @@ class DataFetcher(Fetcher):
                 return
         self.partial('Zalando pagination limit reached')
 
+    def sanofi_jobs(self):
+        start = self.c['careers_url']
+        search, = document(self.read(start)).xpath('//*[@id="search-results"]')
+        total = int(search.get('data-total-job-results'))
+        if total < 0:
+            raise FetchError('Sanofi vacancy count is invalid', 'schema_changed')
+        if total == 0:
+            return
+
+        endpoint = urljoin(start, search.get('data-ajax-url'))
+        if urlsplit(endpoint).netloc != urlsplit(start).netloc or urlsplit(endpoint).scheme != 'https':
+            raise FetchError('Sanofi results endpoint changed', 'schema_changed')
+        inventory = self.read(with_query(
+            endpoint, CurrentPage=1, RecordsPerPage=total, TotalResults=total,
+            TotalPages=1, IsPagination='True', SearchType=search.get('data-search-type'),
+            SearchResultsModuleName=search.get('data-search-results-module-name'),
+            SearchFiltersModuleName='Search Filters',
+        ), as_json=True)
+        results, = document(inventory['results']).xpath('//*[@id="search-results"]')
+        if (results.get('data-current-page') != '1' or results.get('data-total-pages') != '1'
+                or results.get('data-total-job-results') != str(total)):
+            self.partial('Sanofi advertised vacancy count or page changed during retrieval')
+
+        seen = set()
+        for link in results.xpath('.//*[@id="search-results-list"]//a[@data-job-id and h2]'):
+            identity = link.get('data-job-id')
+            target = link.get('href') or ''
+            title = ' '.join(link.xpath('./h2')[0].text_content().split())
+            if not identity.isdigit() or not re.fullmatch(r'/en/job/[^/?#]+/[^/?#]+/2649/' + identity, target) or not title:
+                raise FetchError('Sanofi vacancy identity or title missing', 'schema_changed')
+            if identity in seen:
+                self.partial('Sanofi results returned duplicate vacancy IDs')
+                continue
+            seen.add(identity)
+            self.r.discovered += 1
+            if self.wanted(title):
+                location = ' '.join(' '.join(link.xpath('./span[@class="job-location"]/text()')).split())
+                self.r.jobs.append(self.detail(self.new(title, urljoin(start, target), identity, location=location)))
+        if len(seen) != total:
+            self.partial(f'Sanofi returned {len(seen)} unique vacancies of {total}')
+
     def counted_html(self):
         body = self.read(self.s['listing_url'])
         headings = document(body).xpath(self.s['total_xpath'])
