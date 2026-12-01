@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import date
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,7 @@ def private_ledger():
         rows = json.loads(read_url(
             origin + '/rest/v1/investment_ledger?' + params,
             hosts={host}, headers={**headers, 'Range': f'{start}-{start+499}'},
-        ))
+        ), parse_float=Decimal)
         ledger.extend(rows)
         if len(rows) < 500:
             break
@@ -81,7 +82,7 @@ def market_rows():
         return {'rows': [], 'paper_bars': {}}
     token = os.environ.get('INVESTMENT_MARKET_DATA_TOKEN')
     headers = {'Authorization': 'Bearer ' + token} if token else None
-    data = json.loads(read_url(url, hosts={urlsplit(url).hostname}, headers=headers, limit=16_000_000))
+    data = json.loads(read_url(url, hosts={urlsplit(url).hostname}, headers=headers, limit=16_000_000), parse_float=Decimal)
     if not isinstance(data.get('rows'), list):
         raise ValueError('Market data schema is invalid')
     return data
@@ -234,7 +235,12 @@ def markdown(snapshot):
                       f'- Latest confirmed reconciliation {latest or "unavailable"}'])
         if value is not None:
             basis = sum((lot.basis_eur for lots in portfolio.lots.values() for lot in lots), ZERO)
-            lines.extend([f'- Portfolio value €{value:,.2f}', f'- Unrealised profit or loss €{value-basis:,.2f}'])
+            unrealised = value - basis
+            lines.extend([f'- Portfolio value €{value:,.2f}', f'- Unrealised profit or loss €{unrealised:,.2f}'])
+            if portfolio.invested:
+                simple = (portfolio.realised + portfolio.dividends + unrealised) / portfolio.invested * 100
+                lines.append(f'- Net P/L on gross purchases {simple:.2f}%')
+        lines.append('- Comparable EUR benchmark return unavailable.')
     lines.extend(['', '## Upcoming exits', ''])
     lines.extend([f"- **{clean(row['lot'].symbol)}** · {row['lot'].exit_on} · {row['lot'].quantity}"
                   for row in upcoming] or ['No scheduled exits in the next seven days.'])
@@ -256,7 +262,8 @@ def save_daily(snapshot, started):
     buys, sells, upcoming, portfolio, value, latest, messages, paper = snapshot
     lots = [asdict(lot) for group in portfolio.lots.values() for lot in group] if portfolio else []
     report = {
-        'paper': paper, 'buys': buys, 'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
+        'paper': paper, 'buys': buys,
+        'strategy': ({'version': buys[0]['strategy'], 'evidence': buys[0]['confidence']} if buys else None), 'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
         'upcoming': [{**row, 'lot': asdict(row['lot'])} for row in upcoming],
         'lots': lots, 'value_eur': value, 'reconciled_through': latest,
         'actual': ({'invested_eur': portfolio.invested, 'realised_eur': portfolio.realised,

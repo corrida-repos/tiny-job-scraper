@@ -140,3 +140,45 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(fees['conversion'], Decimal('.005'))
         with self.assertRaises(ValueError):
             parse_terms('<p>0,5%</p>')
+
+    def test_promoted_fixture_can_produce_a_cost_adjusted_recommendation(self):
+        from dataclasses import replace
+        from pm_scraper.investment.research import VERSION
+
+        template = parse_catalog(CATALOG)['AAPL.US']
+        instruments = {}
+        rows = []
+        costs = {'half_spread': '.001', 'slippage': '.001', 'transaction_tax': '0', 'exchange_fee_eur': '0'}
+        for i in range(6):
+            symbol = f'T{i}.US'
+            instruments[symbol] = replace(template, symbol=symbol, close_only=i == 5)
+            rows.append(dict(xtb_symbol=symbol, currency='USD', isin=template.isin,
+                             exchange='XNYS', provider_symbol=f'STK_{i}', broker_status='active',
+                             broker_checked_at='2026-11-30T21:00:00Z', quoted_at='2026-11-30T20:00:00Z',
+                             price='100', fx_eur='.9', sector='Industrials', region='US',
+                             fundamentals_available_at='2026-11-02T00:00:00Z', fcf_yield=i,
+                             roic=i, momentum_126=i, revenue_growth=i, interest_coverage=i,
+                             expense_verified=True, sources=['synthetic fixture'], thesis='Test thesis',
+                             estimated_fair_value='120', exit_fx_scenario='.9', monthly_turnover_eur=0,
+                             buy_costs=costs, sell_costs=costs, early_exit='Test exit',
+                             downside='Test downside', risks='Test risks'))
+        policy = {
+            'order_size_eur': '250',
+            'promotion': {
+                'version': VERSION, 'holding_days': 30, 'minimum_score': '.5',
+                'independent_test_report': 'synthetic fixture',
+                'evidence': {'dataset_sha256': 'a' * 64, 'point_in_time': True,
+                             'survivorship_controlled': True, 'execution_costs_validated': True,
+                             'independently_reviewed': True, 'cohorts': 20, 'net_excess_return': '.1',
+                             'research_cutoff': '2023-01-01T00:00:00Z',
+                             'holdout_start': '2024-01-01T00:00:00Z',
+                             'holdout_end': '2026-11-01T00:00:00Z'},
+            },
+            'fees': {'effective': '2026-09-30', 'review_by': '2026-12-31', 'source': 'fixture',
+                     'zero_turnover_eur': 100000, 'commission': '.002', 'minimum_eur': 10, 'conversion': '.005'},
+        }
+        result = recommendations(rows, instruments, NOW, policy, limit=1)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]['symbol'], 'T4.US')
+        self.assertGreater(Decimal(result[0]['net_eur']), 0)
+        self.assertEqual(result[0]['exit_on'], '2026-12-31')

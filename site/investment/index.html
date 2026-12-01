@@ -32,6 +32,7 @@
   <label>Number of shares <input name="quantity" type="number" step="any" min="0.00000001"></label>
   <label>Or invested amount in trading currency <input name="notional" type="number" step="any" min="0.00000001"></label>
   <label>Trading currency <input name="currency" value="EUR" pattern="[A-Z]{3}" required></label>
+  <label>XTB transaction ID, when available <input name="broker_id" maxlength="160"></label>
   <label>Actual EUR per unit of trading currency <input name="fx_eur" type="number" step="any" min="0.00000001" value="1" required></label>
   <label>Total fees in EUR <input name="fee_eur" type="number" step="any" min="0" value="0" required></label>
   <label>Investment thesis <textarea name="thesis"></textarea></label>
@@ -53,6 +54,7 @@
 <section><h2>Actual portfolio performance</h2><div id="actual-performance"></div></section>
 <section><h2>Simulated portfolio performance</h2><div id="paper-performance"></div></section>
 <section><h2>Historical recommendations</h2><div id="recommendation-history"></div></section>
+<section><h2>Strategy performance and backtesting</h2><p id="strategy-health"></p></section>
 <section><h2>Settings</h2>
 <form id="preferences"><label>Reconciliation reminder in days <input name="days" type="number" min="1" max="90" value="7" required></label><button>Save reminder</button></form>
 <h3>Revise an exit plan</h3>

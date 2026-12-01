@@ -32,6 +32,7 @@ function signOut() {
     byId('ocr-output').value = '';
     byId('ocr-label').hidden = true;
     byId('health').textContent = '';
+    byId('strategy-health').textContent = '';
     byId('exit-list').replaceChildren();
     byId('confirm-import').hidden = true;
 }
@@ -71,9 +72,19 @@ function bind(form, handler) {
     });
 }
 
+async function loadLedger() {
+    const rows = [];
+    for (let offset = 0; offset < 100000; offset += 500) {
+        const batch = await request(`/rest/v1/investment_ledger?select=*,decimal_quantity:quantity::text&order=occurred_at.desc,id.desc&limit=500&offset=${offset}`);
+        rows.push(...batch);
+        if (batch.length < 500) return rows;
+    }
+    throw new Error('Ledger history exceeds the dashboard retrieval limit.');
+}
+
 async function refresh() {
     const [ledger, batches, daily, preferences, revisions] = await Promise.all([
-        request('/rest/v1/investment_ledger?order=occurred_at.desc,id.desc&limit=500'),
+        loadLedger(),
         request('/rest/v1/investment_batches?order=confirmed_at.desc&limit=100'),
         request('/rest/v1/investment_daily?order=report_date.desc&limit=60'),
         request('/rest/v1/investment_preferences?limit=1'),
@@ -107,8 +118,23 @@ async function refresh() {
     else byId('paper-performance').textContent = 'Paper execution data unavailable.';
     table(byId('recommendation-history'), ['Date', 'Symbol', 'Strategy', 'Planned exit'],
           daily.flatMap(d => (d.report.buys || []).map(x => [d.report_date, x.symbol, x.strategy, x.exit_on])));
-    table(byId('positions'), ['Symbol', 'Quantity', 'Planned exit'],
-          (summary?.lots || []).map(x => [x.symbol, x.quantity, x.exit_on]));
+    const currentQuantity = new Map();
+    for (const row of ledger) {
+        if (row.kind !== 'buy' && row.kind !== 'sell') continue;
+        const [whole, fraction = ''] = (row.decimal_quantity || String(row.quantity)).split('.');
+        const scaled = BigInt(whole + fraction.padEnd(8, '0'));
+        const delta = row.kind === 'buy' ? scaled : -scaled;
+        currentQuantity.set(row.symbol, (currentQuantity.get(row.symbol) || 0n) + delta);
+    }
+    const displayQuantity = scaled => {
+        const padded = scaled.toString().padStart(9, '0');
+        return padded.slice(0, -8) + ('.' + padded.slice(-8)).replace(/\.?0+$/, '');
+    };
+    table(byId('positions'), ['Symbol', 'Confirmed quantity'],
+          [...currentQuantity].filter(([, value]) => value > 0n).sort().map(([symbol, value]) => [symbol, displayQuantity(value)]));
+    byId('strategy-health').textContent = summary?.strategy?.version
+        ? `${summary.strategy.version} · Independent evidence ${summary.strategy.evidence}`
+        : 'No strategy has been promoted. Historical validation requires a licensed point-in-time dataset.';
     const signals = byId('signals-list');
     signals.replaceChildren();
     byId('health').textContent = summary?.status || 'No daily snapshot has been prepared.';
@@ -191,7 +217,7 @@ bind(byId('transaction'), async values => {
     if (row.notional) row.quantity = (Number(row.notional) / Number(row.price)).toFixed(8);
     delete row.notional;
     row.occurred_at = new Date(row.occurred_at).toISOString();
-    for (const field of ['exit_on', 'target', 'stop', 'thesis', 'recommendation']) if (!row[field]) delete row[field];
+    for (const field of ['exit_on', 'target', 'stop', 'thesis', 'recommendation', 'broker_id']) if (!row[field]) delete row[field];
     const id = byId('transaction').dataset.requestId ||= crypto.randomUUID();
     await save('manual', [row], id);
     delete byId('transaction').dataset.requestId;

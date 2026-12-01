@@ -99,7 +99,7 @@ def promotion_valid(promotion, cutoff):
 def recommendations(rows, instruments, cutoff, policy, limit=10):
     """An unpromoted challenger must emit zero production buys."""
     promotion = policy.get('promotion')
-    if not promotion_valid(promotion, cutoff):
+    if limit < 1 or not promotion_valid(promotion, cutoff):
         return []
     version = promotion['version']
     fee = policy['fees']
@@ -161,6 +161,6 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             ))
         except (ValueError, KeyError, ArithmeticError, TypeError):
             continue
-        if len(output) >= min(10, max(1, limit)):
+        if len(output) >= min(10, limit):
             break
     return output
