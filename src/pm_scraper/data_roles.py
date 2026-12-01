@@ -15,12 +15,23 @@ BASE = re.compile(r'\b(?:annual base salary|base salary|salario base anual)\b', 
 
 def local_salary(job):
     """Only use explicit annual base evidence attributable to the PT location."""
+    country_codes = {norm(value) for value in job.countries if value}
+    location_is_pt = bool(re.fullmatch(r'(?:remote[, -]*)?(?:portugal|porto|lisboa|lisbon)(?:[ ,(-]*remote[)]?)?', norm(job.location)))
+    if country_codes:
+        location_is_pt = country_codes <= {'pt', 'prt', 'portugal'}
+    salary = job.salary if isinstance(job.salary, dict) else {}
+    value = salary.get('value')
+    if location_is_pt and salary.get('currency') == 'EUR' and isinstance(value, dict) and value.get('unitText') == 'YEAR':
+        low = value.get('minValue', value.get('value'))
+        high = value.get('maxValue', value.get('value'))
+        if isinstance(low, (float, int)) and isinstance(high, (float, int)) and 0 < low <= high:
+            return low, high
     for line in job.description.splitlines():
-        if re.search(r'up to|maximum|total (?:pay|compensation)|depending on (?:country|location)|OTE', line, re.I):
+        if re.search(r'up to|maximum|total (?:pay|compensation)|depending on (?:country|location)|\bOTE\b', line, re.I):
             continue
         if not BASE.search(line) or not re.search(r'annual|per year|/year|anual|por ano', line, re.I):
             continue
-        if not re.search(PT, norm(line)) and not re.fullmatch(r'(?:remote[, -]*)?portugal(?:[ ,(-]*remote[)]?)?', norm(job.location)):
+        if not re.search(PT, norm(line)) and not location_is_pt:
             continue
         if re.search(r'global|worldwide|total compensation|on.target earnings|\bOTE\b|\b(?:US|UK|Germany|Spain)\b', line, re.I):
             continue
@@ -85,7 +96,7 @@ class DataRoles:
             if 'responsibilities and experience level' not in common:
                 common.append('experience level')
         if salary and salary[0] >= 80000:
-            return self.result(job, common, '€80k route')
+            return self.result(job, common, '€80k route', salary)
         missing = common.copy()
         if not salary or salary[0] < 55000:
             missing.append('Portugal base salary')
@@ -109,8 +120,8 @@ class DataRoles:
             missing.append('employer origin')
         if not re.search(r'flexible (?:working )?hours', text) or not re.search(r'uninterrupted (?:leave|holidays)|disconnect (?:during|on) (?:leave|holiday)', text):
             missing.append('team hours, autonomy and leave practices')
-        return self.result(job, missing, 'standard route')
+        return self.result(job, missing, 'standard route', salary)
 
-    def result(self, job, missing, route):
+    def result(self, job, missing, route, salary):
         skills = [s for s in SKILLS if re.search(r'\b'+re.escape(s)+r'\b', job.description, re.I)]
-        return {'unknown': missing, 'route': route, 'skills': skills}
+        return {'unknown': missing, 'route': route, 'skills': skills, 'salary': salary}

@@ -3,11 +3,11 @@ import json
 import re
 from collections import deque
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, unquote
+from urllib.parse import urljoin, urlsplit, unquote, urlencode
 
 from lxml import etree
 
-from .fetchers import Fetcher
+from .fetchers import Fetcher, require_list
 from .htmlutil import document, from_schema, jsonld_nodes, norm
 from .models import canonical_url
 
@@ -41,6 +41,33 @@ class DataFetcher(Fetcher):
         # Existing adapters retain employer publication dates. Never infer one
         # from a sitemap modification, requisition creation or first observation.
         pass
+
+    def oracle_careers(self):
+        base, site = self.s['base'], self.s['site']
+        seen = set()
+        for page in range(self.max_pages):
+            query = urlencode({'onlyData': 'true', 'expand': 'requisitionList', 'finder':
+                f'findReqs;siteNumber={site},limit=25,offset={page*25}'})
+            response = self.read(base+'/hcmRestApi/resources/latest/recruitingCEJobRequisitions?'+query, as_json=True)
+            result, = require_list(response, 'items')
+            postings = require_list(result, 'requisitionList')
+            total = int(result['TotalJobsCount'])
+            for row in postings:
+                identity = str(row['Id'])
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                self.r.discovered += 1
+                if self.wanted(row['Title']):
+                    url = f'{base}/hcmUI/CandidateExperience/en/sites/{site}/job/{identity}'
+                    job = self.new(row['Title'], url, identity, location=row.get('PrimaryLocation') or '',
+                                   posted_at=row.get('PostedDate'), date_kind='published')
+                    self.r.jobs.append(self.detail(job))
+            if len(seen) >= total:
+                return
+            if not postings:
+                break
+        self.partial('Oracle listing stopped before the advertised total')
 
     def personio_xml(self):
         base = self.s['base']

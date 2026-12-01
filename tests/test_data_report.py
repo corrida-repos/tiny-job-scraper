@@ -70,3 +70,32 @@ class DataReportTests(unittest.TestCase):
         self.assertIsNone(roles.evaluate(job))
         job.title = 'Business Analyst'
         self.assertIsNone(roles.evaluate(job))
+
+    def test_only_local_structured_annual_base_counts(self):
+        from pm_scraper.data_roles import local_salary
+        job = Job('x','Example','Data Engineer','https://example.org/job', countries=['PT'],
+                  salary={'currency':'EUR','value':{'unitText':'YEAR','minValue':60000,'maxValue':70000}})
+        self.assertEqual(local_salary(job), (60000, 70000))
+        job.countries.append('DE')
+        self.assertIsNone(local_salary(job))
+        job.description = 'Remote within Portugal annual base salary €55k–65k.'
+        self.assertEqual(local_salary(job), (55000, 65000))
+
+    def test_official_link_discovery(self):
+        from pm_scraper.data_boards import DataFetcher
+        from pm_scraper.http import FetchError
+        from unittest.mock import Mock
+        client = Mock()
+        url = 'https://example.org/jobs'
+        def page(target, **kwargs):
+            if target == url:
+                return '<a href="/jobs/data-engineer">Data Engineer</a>'
+            if target.endswith('/jobs/data-engineer'):
+                return '<script type="application/ld+json">'+json.dumps({
+                    '@type':'JobPosting','title':'Data Engineer','url':target,'datePosted':'2026-11-30',
+                    'description':'Build data pipelines for customers using AWS and Apache Iceberg. Remote from Portugal.'})+'</script>'
+            raise FetchError('Fixture URL missing', 'not_found')
+        client.text.side_effect = page
+        result = DataFetcher(client, DataRoles()).fetch(dict(id='x',name='Example',careers_url=url,source={'adapter':'career_site'}))
+        self.assertEqual([j.url for j in result.jobs], [url+'/data-engineer'])
+        self.assertFalse(result.complete)

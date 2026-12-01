@@ -50,10 +50,14 @@ def section(results, now, hours, first):
                       f'[Company careers]({link(company["url"])})', '']
         previous = group
         tech = ', '.join(match['skills']) or 'Relevant role responsibilities'
+        if match.get('salary'):
+            low, high = match['salary']
+            tech += f'. Portugal annual base €{low:,.0f}–€{high:,.0f}'
         concerns = ', '.join(match['unknown']) or 'No outstanding requirements identified'
         lines += [f'### **{display_title(match["title"])}**', f'[View job]({link(match["url"])})',
                   f'- **Pros:** {clean(tech)}. Employer posting date: {clean(match["date"])}.',
                   f'- **Cons:** {clean(concerns)}.', '']
+    results = sorted(results, key=lambda company: company['rank'])
     gaps = [f'{clean(c["name"])} ({clean(c["status"])})' for c in results if not c['complete']]
     if gaps:
         lines += ['## Data source coverage', '', 'Incomplete or inaccessible boards: '+', '.join(gaps)+'.', '']

@@ -121,7 +121,14 @@
     "rank": 13,
     "name": "DareData",
     "careers_url": "https://www.daredata.ai/about/careers",
-    "origin": "PT"
+    "origin": "PT",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://www.daredata.ai/about/careers",
+      "job_pattern": "/about/careers/(?!spontaneous-application)[a-z0-9-]+",
+      "empty_pattern": "spontaneous application",
+      "empty_is_unverified": true
+    }
   },
   {
     "rank": 14,
@@ -276,9 +283,9 @@
     "name": "Inetum",
     "careers_url": "https://www.inetum.com/global/en/careers/jobs.html",
     "source": {
-      "adapter": "html",
-      "listing_url": "https://www.inetum.com/global/en/careers/jobs.html",
-      "job_pattern": "/careers/[a-f0-9-]{36}\\.html"
+      "adapter": "smartrecruiters",
+      "board": "Inetum2",
+      "country": "pt"
     },
     "origin": "FR"
   },
@@ -341,7 +348,11 @@
   {
     "rank": 41,
     "name": "Mews",
-    "careers_url": "https://www.mews.com/en/careers"
+    "careers_url": "https://www.mews.com/en/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "mewssystemshub"
+    }
   },
   {
     "rank": 42,
@@ -642,7 +653,11 @@
     "rank": 77,
     "name": "T-Systems",
     "careers_url": "https://www.t-systems.com/de/en/company/careers",
-    "origin": "DE"
+    "origin": "DE",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://careers.telekom.com/en/jobs?search=T-Systems"
+    }
   },
   {
     "rank": 78,
@@ -749,7 +764,12 @@
     "rank": 89,
     "name": "TomTom",
     "careers_url": "https://www.tomtom.com/careers/joboverview/",
-    "origin": "NL"
+    "origin": "NL",
+    "source": {
+      "adapter": "lever",
+      "board": "tomtom",
+      "region": "eu"
+    }
   },
   {
     "rank": 90,
@@ -883,7 +903,11 @@
     "rank": 104,
     "name": "Landbot",
     "careers_url": "https://jobs.landbot.io/",
-    "origin": "ES"
+    "origin": "ES",
+    "source": {
+      "adapter": "recruitee",
+      "base": "https://jobs.landbot.io"
+    }
   },
   {
     "rank": 105,
@@ -1066,7 +1090,11 @@
     "rank": 124,
     "name": "sennder",
     "careers_url": "https://www.sennder.com/open-positions",
-    "origin": "DE"
+    "origin": "DE",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://jobs.gem.com/senndertechnologies-gmbh"
+    }
   },
   {
     "rank": 125,
@@ -1092,7 +1120,12 @@
     "rank": 127,
     "name": "Nexi Group",
     "careers_url": "https://www.nexigroup.com/en/people/careers/job-openings/",
-    "origin": "IT"
+    "origin": "IT",
+    "source": {
+      "adapter": "oracle_careers",
+      "base": "https://fa-ewwx-saasfaprod1.fa.ocs.oraclecloud.com",
+      "site": "CX_1"
+    }
   },
   {
     "rank": 128,
@@ -1113,7 +1146,12 @@
   {
     "rank": 129,
     "name": "Avaloq",
-    "careers_url": "https://www.avaloq.com/careers/job-openings"
+    "careers_url": "https://www.avaloq.com/careers/job-openings",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Avaloq1",
+      "country": "pt"
+    }
   },
   {
     "rank": 130,
@@ -1470,8 +1508,8 @@
     "name": "Netlight",
     "careers_url": "https://www.netlight.com/career",
     "source": {
-      "adapter": "career_site",
-      "listing_url": "https://www.netlight.com/career/open-positions"
+      "adapter": "lever",
+      "board": "netlight"
     },
     "origin": "SE"
   },
@@ -1754,8 +1792,9 @@
     "name": "Euroclear",
     "careers_url": "https://www.euroclear.com/careers/en.html",
     "source": {
-      "adapter": "career_site",
-      "listing_url": "https://don.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1003/requisitions"
+      "adapter": "oracle_careers",
+      "base": "https://don.fa.em2.oraclecloud.com",
+      "site": "CX_1003"
     },
     "origin": "BE"
   },
