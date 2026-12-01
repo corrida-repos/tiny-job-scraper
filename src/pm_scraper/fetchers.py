@@ -751,7 +751,11 @@ class Fetcher:
                 link=urljoin(url,htmllib.unescape(a.get('href')))
                 if urlsplit(link).scheme not in {'https','http'}:continue
                 if self.s.get('page_pattern') and re.search(self.s['page_pattern'],link) and urlsplit(link).netloc==urlsplit(start).netloc:
-                    samepath=urlsplit(link).path.rstrip('/')==urlsplit(start).path.rstrip('/')
+                    link_path = urlsplit(link).path.rstrip('/')
+                    page_path_pattern = self.s.get('page_path_pattern')
+                    samepath = link_path == urlsplit(start).path.rstrip('/')
+                    if page_path_pattern:
+                        samepath = samepath or re.fullmatch(page_path_pattern, link_path) is not None
                     locale=dict(parse_qsl(urlsplit(link).query)).get('locale')
                     initial_locale=dict(parse_qsl(urlsplit(start).query)).get('locale')
                     if samepath and locale==initial_locale and pagekey(link) not in seenpages and not any(pagekey(link)==pagekey(q) for q in queue):queue.append(link)

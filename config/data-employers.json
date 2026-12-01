@@ -445,6 +445,14 @@
     "rank": 48,
     "name": "RELEX Solutions",
     "careers_url": "https://www.relexsolutions.com/careers/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://www.relexsolutions.com/careers/jobs/",
+      "link_xpath": "//article[contains(@class, 'card-item--job')]//a[@rel='bookmark'] | //nav[@aria-label='Posts pagination']//a",
+      "job_pattern": "^https://www[.]relexsolutions[.]com/careers/jobs/[^/?#]+/$",
+      "page_pattern": "/careers/jobs/page/[0-9]+/$",
+      "page_path_pattern": "/careers/jobs/page/[0-9]+"
+    },
     "origin": "FI"
   },
   {
@@ -1258,7 +1266,8 @@
     "source": {
       "adapter": "eightfold_pcsx",
       "base": "https://jobs.vodafone.com",
-      "domain": "vodafone.com"
+      "domain": "vodafone.com",
+      "max_pages": 200
     },
     "origin": "GB"
   },

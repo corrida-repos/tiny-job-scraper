@@ -18,6 +18,25 @@ class Pages:
 class CoverageRepairsTests(unittest.TestCase):
  def fetch(self,http,source,details=250):
   return Fetcher(http,Screener(CFG),max_details=details).fetch({'id':'x','name':'Example','source':source})
+ def test_html_follows_configured_pagination_path_on_listing_host(self):
+  start = 'https://example.org/careers/jobs/'
+  second = start + 'page/2/'
+  first_page = (
+   '<a href="/job/1">Engineer</a>'
+   '<a href="/careers/jobs/page/2/">Next</a>'
+   '<a href="https://other.invalid/careers/jobs/page/3/">Other host</a>'
+   '<a href="/other/careers/jobs/page/3/">Other path</a>'
+  )
+  http = Pages({start: first_page, second: '<a href="/job/2">Engineer</a>'})
+  result = self.fetch(http, {
+   'adapter': 'html', 'listing_url': start, 'job_pattern': '/job/',
+   'page_pattern': '/careers/jobs/page/[0-9]+/$',
+   'page_path_pattern': '/careers/jobs/page/[0-9]+',
+  })
+  self.assertTrue(result.complete)
+  self.assertEqual(result.discovered, 2)
+  self.assertEqual(http.calls, [start, second])
+
  def test_namecheap_public_pages_reconcile_total_and_ignore_internal_next_url(self):
   def page(current,rows):return '<script>window.openingsData = '+json.dumps({'jobs':{'data':rows,'current_page':current,'last_page':2,'total':2,'next_page_url':'http://private.invalid/openings?page=2'}})+'</script>'
   row=lambda i:{'jobid':str(i),'title':'Software Engineer'}
