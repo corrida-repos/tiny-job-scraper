@@ -66,11 +66,12 @@ class Fetcher:
         self.r.source_urls = list(dict.fromkeys(self.r.source_urls))
         return self.r
 
-    def read(self, url, *, payload=None, as_json=False, form=None, refresh=False):
+    def read(self, url, *, payload=None, as_json=False, form=None, refresh=False, headers=None):
         if time.monotonic() > self.deadline: raise FetchError("Per-source time budget reached; remaining coverage unverified", "budget_exceeded")
         self.r.source_urls.append(url)
         self.r.pages += 1
         cache_options={'refresh':True} if refresh else {}
+        if headers is not None: cache_options['headers']=headers
         if as_json: return self.http.json(url, payload=payload, form=form, public_api="smartrecruiters-postings" if url.startswith("https://api.smartrecruiters.com/v1/companies/") else None,**cache_options)
         return self.http.text(url, payload=payload, form=form,**cache_options)
 
@@ -746,7 +747,7 @@ class Fetcher:
                 if not j.title or j.url in seenjobs:continue
                 seenjobs.add(j.url);self.r.discovered+=1;page_jobs+=1
                 if self.wanted(j.title):self.r.jobs.append(j)
-            for a in d.xpath('//a[@href]'):
+            for a in d.xpath(self.s.get('link_xpath', '//a[@href]')):
                 link=urljoin(url,htmllib.unescape(a.get('href')))
                 if urlsplit(link).scheme not in {'https','http'}:continue
                 if self.s.get('page_pattern') and re.search(self.s['page_pattern'],link) and urlsplit(link).netloc==urlsplit(start).netloc:

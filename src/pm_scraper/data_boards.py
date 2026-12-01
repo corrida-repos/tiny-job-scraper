@@ -3,13 +3,15 @@ import json
 import re
 from collections import deque
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, unquote, urlencode
+from urllib.parse import parse_qs, urljoin, urlsplit, unquote, urlencode
 
-from lxml import etree
+from lxml import etree, html
 
-from .fetchers import Fetcher, require_list
-from .htmlutil import document, from_schema, jsonld_nodes, norm
+from .fetchers import Fetcher, require_list, with_query
+from .htmlutil import document, from_schema, jsonld_nodes, norm, plain
+from .http import FetchError
 from .models import canonical_url
+from .posting_dates import enrich_dates
 
 
 def employers(config):
@@ -23,16 +25,21 @@ def employers(config):
     for row in rows:
         row['id'] = 'data-' + re.sub(r'[^a-z0-9]+', '-', norm(row['name'])).strip('-')
         if 'source_ref' in row:
-            row['source'] = dict(existing[row['source_ref']]['source'])
+            row.setdefault('source', dict(existing[row['source_ref']]['source']))
         row.setdefault('source', {'adapter': 'career_site'})
-        row['source'] = {**row['source'], 'budget_seconds': 75}
+        source = row['source']
+        if source.get('kind') == 'teamtailor':
+            source['adapter'] = 'teamtailor'
+        if source['adapter'] in {'career_site', 'rendered_site'}:
+            source.setdefault('max_pages', 10)
+        source.setdefault('budget_seconds', 120)
     return rows
 
 
 # On unknown sites only follow vacancy navigation and plausible job details.
 # Each hop starts at the configured official listing or a link from that page.
 BOARD = re.compile(r'^(?:see |view |browse |explore |search |find |show )?(?:all |our )?(?:jobs|job openings|open (?:positions|roles)|vacancies|opportunities|vagas|ofertas de emprego)$', re.I)
-DETAIL = re.compile(r'/job_posting/|/projetos/[^/?#]+/|/job[s]?/[^/?#]+|/position[s]?/[^/?#]+|/vacanc(?:ies|y)/[^/?#]+|[?&](?:job|jobid|gh_jid|job_id|id)=', re.I)
+DETAIL = re.compile(r'/job_posting/|/projetos/[^/?#]+|/job[s]?/[^/?#]+|/position[s]?/[^/?#]+|/vacanc(?:ies|y)/[^/?#]+|[?&](?:job|jobid|gh_jid|ashby_jid|job_id)=', re.I)
 NEXT = re.compile(r'^(?:next(?: page)?|seguinte|próxim[oa]|suivant|weiter|›|»)$', re.I)
 
 
@@ -41,6 +48,244 @@ class DataFetcher(Fetcher):
         # Existing adapters retain employer publication dates. Never infer one
         # from a sitemap modification, requisition creation or first observation.
         pass
+
+    def teamtailor(self):
+        start = self.s.get('listing_url', self.c['careers_url'])
+        url = start
+        seen = set()
+        for page in range(1, self.max_pages + 1):
+            headers = {'Accept': 'text/vnd.turbo-stream.html'} if page > 1 else None
+            doc = document(self.read(url, headers=headers))
+            if page == 1:
+                listing = doc.xpath('//*[@id="jobs_list_container"]')
+                next_controls = doc.xpath('//*[@id="show_more_button"]')
+                if not listing and doc.xpath('//turbo-frame[@id="jobs_list"]'):
+                    if re.search(self.s.get('empty_pattern', r'there are no jobs'), norm(doc.text_content())):
+                        return
+            else:
+                listing = doc.xpath('//turbo-stream[@action="append" and @target="jobs_list_container"]/template')
+                next_controls = doc.xpath('//turbo-stream[@action="update" and @target="show_more_button"]/template')
+            if not listing:
+                raise FetchError('Teamtailor vacancy list missing', 'schema_changed')
+            before = len(seen)
+            for node in listing:
+                for anchor in node.xpath('.//a[@href]'):
+                    target = canonical_url(urljoin(url, anchor.get('href').strip()))
+                    parts = urlsplit(target)
+                    identity = re.fullmatch(r'/jobs/(\d+)-[^/]+', parts.path)
+                    if parts.scheme != 'https' or not identity:
+                        continue
+                    title = ' '.join(anchor.text_content().split())
+                    if not title or target in seen:
+                        continue
+                    seen.add(target)
+                    self.r.discovered += 1
+                    if self.wanted(title):
+                        self.r.jobs.append(self.detail(self.new(title, target, str(identity[1]))))
+            if len(seen) == before:
+                raise FetchError('Teamtailor vacancy page empty or repeated', 'pagination_error')
+            if page > 1 and len(next_controls) != 1:
+                raise FetchError('Teamtailor pagination end marker missing', 'schema_changed')
+            next_links = [href for node in next_controls for href in node.xpath('.//a[@href]/@href')]
+            if not next_links:
+                return
+            if len(next_links) != 1:
+                raise FetchError('Teamtailor returned multiple next pages', 'pagination_error')
+            url = urljoin(url, next_links[0])
+            parts = urlsplit(url)
+            if (parts.scheme != 'https' or parts.netloc != urlsplit(start).netloc
+                    or parts.path != '/jobs/show_more'
+                    or parse_qs(parts.query).get('page') != [str(page + 1)]):
+                raise FetchError('Teamtailor next page is out of sequence', 'pagination_error')
+        self.partial('Teamtailor pagination limit reached')
+
+    def capgemini_jobs(self):
+        endpoint = self.s['jobs_url']
+        self.r.messages.append('Query scope: Capgemini public vacancy index, Portugal country locale')
+        seen = set()
+        expected = None
+        for page in range(1, self.max_pages + 1):
+            response = self.read(with_query(endpoint, country_code='en-pt', size=50, page=page), as_json=True)
+            rows = require_list(response, 'items')
+            total = response.get('count')
+            if (response.get('type') != 'job_index' or response.get('page') != page
+                    or response.get('applied_filters', {}).get('country_code') != 'en-pt'
+                    or type(total) is not int or total < 0):
+                raise FetchError('Capgemini vacancy index scope or total could not be verified', 'schema_changed')
+            if expected is not None and total != expected:
+                self.partial('Capgemini vacancy total changed during pagination')
+            expected = total
+            for row in rows:
+                identity, title, url = row['id'], row['title'], row['html_url']
+                parts = urlsplit(url)
+                if (not identity or not title or row.get('country_code') != 'en-pt'
+                        or parts.scheme != 'https' or parts.netloc != urlsplit(endpoint).netloc
+                        or parts.path.rstrip('/') != '/jobs/' + identity):
+                    raise FetchError('Capgemini vacancy identity or country could not be verified', 'schema_changed')
+                if identity in seen:
+                    self.partial('Capgemini pagination returned duplicate vacancies')
+                    continue
+                seen.add(identity)
+                self.r.discovered += 1
+                if self.wanted(title):
+                    job = self.new(title, url, identity, location=row.get('location') or '', countries=['PT'])
+                    self.r.jobs.append(self.detail(job))
+            if not response['links'].get('next'):
+                if len(seen) != total:
+                    self.partial('Capgemini listing count did not match the advertised total')
+                return
+            if not rows or len(seen) >= total:
+                raise FetchError('Capgemini vacancy pagination is inconsistent', 'pagination_error')
+        self.partial('Capgemini pagination limit reached')
+
+    def wearemeta_jobs(self):
+        endpoint = self.s['jobs_url']
+        response = self.read(endpoint, as_json=True)
+        if response.get('success') is not True:
+            raise FetchError('We Are META public listing request failed', 'source_error')
+        doc = document(response['data']['html'])
+        listing = doc.xpath('//*[@id="listOfJobs"]')
+        if len(listing) != 1:
+            raise FetchError('We Are META vacancy list missing', 'schema_changed')
+        seen = set()
+        for card in listing[0].xpath('./*'):
+            links = card.xpath('.//h3/a[@href] | .//h2/a[@href]')
+            if len(links) != 1:
+                self.partial('Some We Are META listing cards lack a vacancy link')
+                continue
+            link, = links
+            url = urljoin(endpoint, link.get('href'))
+            parts = urlsplit(url)
+            identity = re.fullmatch(r'/careers/job/(\d+)/?', parts.path)
+            if parts.scheme != 'https' or parts.netloc != urlsplit(endpoint).netloc or not identity:
+                self.partial('We Are META returned an unrecognized vacancy link')
+                continue
+            title = ' '.join(link.text_content().split())
+            if norm(title) == 'spontaneous application':
+                continue
+            if identity[1] in seen:
+                continue
+            seen.add(identity[1])
+            self.r.discovered += 1
+            if self.wanted(title):
+                location = ' '.join(card.xpath('.//*[contains(@class,"locationString")]//text()')).strip()
+                self.r.jobs.append(self.detail(self.new(title, url, identity[1], location=location)))
+        if not seen:
+            self.partial('We Are META vacancy list returned no recognizable openings')
+
+    def cvwarehouse(self):
+        start = self.c['careers_url']
+        doc = document(self.read(start))
+        postings = doc.xpath('//*[@id="jobDetails"]/*[@data-jobdetail-job-id]')
+        if not postings:
+            raise FetchError('CVWarehouse embedded vacancy list missing', 'schema_changed')
+        seen = set()
+        for posting in postings:
+            identity = posting.get('data-jobdetail-job-id')
+            titles = posting.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " job-title ")]')
+            if not identity.isdigit() or identity in seen or len(titles) != 1:
+                self.partial('CVWarehouse returned a missing or duplicate vacancy identity')
+                continue
+            seen.add(identity)
+            self.r.discovered += 1
+            title = ' '.join(titles[0].text_content().split())
+            if not self.wanted(title):
+                continue
+            location = ' '.join(posting.xpath('.//*[@class="location"]/text()')).strip()
+            workplace = norm(' '.join(posting.xpath('.//*[@class="workType"]/text()')))
+            desc = posting.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " jobDescriptionText ")]')
+            description = plain(html.tostring(desc[0], encoding='unicode')) if desc else ''
+            workplace = {'100% trabalho remoto': 'remote', 'trabalho remoto parcial': 'hybrid'}.get(workplace, 'unknown')
+            job = self.new(title, with_query(start, job=identity), identity, location=location,
+                           workplace=workplace, description=description, detail_ok=len(description) > 60, evidence=[start])
+            if not job.detail_ok:
+                self.detail(job)
+            self.r.jobs.append(job)
+
+    def valantic_jobs(self):
+        endpoint = self.s['jobs_url']
+        rows = self.read(endpoint, as_json=True)
+        if not isinstance(rows, dict) or not rows:
+            raise FetchError('Valantic vacancy data missing', 'schema_changed')
+        for identity, row in rows.items():
+            title = row['title']
+            url = urljoin(endpoint, row['url'])
+            parts = urlsplit(url)
+            if (identity != str(row['id']) or not title or parts.scheme != 'https'
+                    or parts.netloc != urlsplit(endpoint).netloc
+                    or not parts.path.startswith('/en/careers/vacancies/')):
+                raise FetchError('Valantic vacancy identity could not be verified', 'schema_changed')
+            self.r.discovered += 1
+            if self.wanted(title):
+                job = self.new(title, url, identity, location='; '.join(require_list(row, 'cities')),
+                               countries=require_list(row, 'countrycodes'))
+                self.r.jobs.append(self.detail(job))
+
+    def revolut_jobs(self):
+        start = self.c['careers_url']
+
+        def page_props(body):
+            payload = document(body).xpath('//script[@id="__NEXT_DATA__"]/text()')
+            if len(payload) != 1:
+                raise FetchError('Revolut careers page data missing', 'schema_changed')
+            return json.loads(payload[0])['props']['pageProps']
+
+        inventory = page_props(self.read(start))
+        rows = require_list(inventory, 'positions')
+        if inventory.get('isLanding') is not True or not rows or inventory.get('searchParams'):
+            raise FetchError('Revolut vacancy inventory could not be verified', 'schema_changed')
+        seen = set()
+        for row in rows:
+            identity, title = row['id'], row['text']
+            if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', identity) or not title:
+                raise FetchError('Revolut vacancy identity missing', 'schema_changed')
+            if identity in seen:
+                self.partial('Revolut vacancy inventory returned duplicate IDs')
+                continue
+            seen.add(identity)
+            self.r.discovered += 1
+            if not self.wanted(title):
+                continue
+            locations = require_list(row, 'locations')
+            countries = list(dict.fromkeys(item['country'] for item in locations if item.get('country')))
+            portugal = [item for item in locations if item.get('country') == 'Portugal']
+            locations_text = '; '.join(item['name'] for item in (portugal or locations))
+            remote = any(item.get('type') == 'remote' for item in portugal)
+            url = urljoin(start, 'position/' + identity + '/')
+            job = self.new(title, url, identity, location=locations_text, countries=countries,
+                           workplace='remote' if remote else 'unknown', evidence=[start])
+            self.r.jobs.append(job)
+            if self.details >= self.max_details:
+                self.partial('Revolut candidate detail limit reached')
+                continue
+            self.details += 1
+            try:
+                body = self.read(url)
+                position = page_props(body)['position']
+                if position.get('id') != identity or not position.get('description'):
+                    raise FetchError('Revolut vacancy detail is missing or belongs to another role', 'schema_changed')
+                job.description = plain(position['description'])
+                job.detail_ok = len(job.description) > 60
+                if not job.detail_ok:
+                    self.partial('Some Revolut vacancy descriptions are incomplete')
+                job.evidence.append(url)
+                enrich_dates(job, body, url)
+            except FetchError as error:
+                job.metadata['detail_error'] = str(error)
+                self.partial('Some Revolut vacancy details are unavailable')
+
+    def successfactors_listing(self):
+        listing = self.s['listing_url']
+        body = self.read(listing)
+        empty = document(body).xpath('//*[@id="noresults"]')
+        empty_text = self.s.get('empty_pattern', 'no open positions matching')
+        if empty and re.search(empty_text, norm(empty[0].text_content())):
+            query = parse_qs(urlsplit(listing).query)['locationsearch'][0]
+            if empty[0].xpath('.//*[contains(@class, "securitySearchString")]/text()') != [query]:
+                raise FetchError('SuccessFactors empty search did not confirm the requested location', 'schema_changed')
+            self.r.messages.append(f'Employer search explicitly returned zero vacancies for {query}')
+            return
+        self.html(initial_body=body)
 
     def oracle_careers(self):
         base, site = self.s['base'], self.s['site']
@@ -93,7 +338,7 @@ class DataFetcher(Fetcher):
         queue = deque([start])
         pages = set()
         seen = set()
-        explicit_empty = False
+        candidates = set()
         while queue and len(pages) < self.max_pages:
             url = queue.popleft()
             if url in pages:
@@ -108,8 +353,12 @@ class DataFetcher(Fetcher):
                 if job.url not in seen and self.wanted(job.title):
                     self.r.jobs.append(job)
                 seen.add(job.url)
+                self.r.discovered = len(seen)
             for node in doc.xpath('//a[@href] | //iframe[@src]'):
-                target = canonical_url(urljoin(url, node.get('href') or node.get('src')))
+                href = (node.get('href') or node.get('src') or '').strip()
+                if not href or any(character.isspace() for character in href):
+                    continue
+                target = canonical_url(urljoin(url, href))
                 parts = urlsplit(target)
                 if parts.scheme != 'https' or target in pages:
                     continue
@@ -123,20 +372,17 @@ class DataFetcher(Fetcher):
                     if target not in queue:
                         queue.append(target)
                 elif DETAIL.search(target) or self.wanted(label):
-                    if target in seen:
-                        continue
                     seen.add(target)
+                    self.r.discovered = len(seen)
                     title = label if self.wanted(label) else slug
-                    if self.wanted(title) and self.details < self.max_details:
+                    if self.wanted(title) and target not in candidates:
+                        candidates.add(target)
                         job = self.detail(self.new(title, target))
                         if job.detail_ok:
                             self.r.jobs.append(job)
-            explicit_empty |= bool(re.search(r'no (?:current |open )?(?:vacancies|positions|job openings) (?:at this time|available|right now)', norm(doc.text_content())))
-        self.r.discovered = len(seen)
         # A crawl of HTML cannot in general prove pagination is exhausted.
-        if seen or not explicit_empty or queue:
-            self.partial('HTML discovery; full vacancy inventory unverified')
-        if not self.r.jobs and not explicit_empty and self.details < self.max_details:
+        self.partial('HTML discovery; full vacancy inventory unverified')
+        if not self.r.jobs and self.details < self.max_details:
             self.sitemap_candidates(start, seen)
 
     def sitemap_candidates(self, start, seen):
@@ -151,8 +397,12 @@ class DataFetcher(Fetcher):
             visited.add(url)
             try:
                 xml = etree.fromstring(self.read(url).encode(), etree.XMLParser(resolve_entities=False, no_network=True))
+            except FetchError as error:
+                if error.kind != 'not_found':
+                    raise
+                continue
             except etree.XMLSyntaxError:
-                return
+                continue
             index = etree.QName(xml).localname == 'sitemapindex'
             for loc in xml.xpath('//*[local-name()="loc"]/text()'):
                 parts = urlsplit(loc)
