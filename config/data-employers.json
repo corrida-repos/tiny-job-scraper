@@ -565,8 +565,7 @@
     "careers_url": "https://www.yld.com/join-us",
     "source": {
       "adapter": "greenhouse",
-      "board": "yld",
-      "region": "eu"
+      "board": "yld"
     },
     "origin": "GB"
   },
