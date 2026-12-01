@@ -274,6 +274,36 @@ class DataFetcher(Fetcher):
                 job.metadata['detail_error'] = str(error)
                 self.partial('Some Revolut vacancy details are unavailable')
 
+    def exact_jobs(self):
+        start = self.c['careers_url']
+        doc = document(self.read(start))
+        payloads = doc.xpath('//script[starts-with(normalize-space(.), "const allVacancies =")]/text()')
+        if len(payloads) != 1:
+            raise FetchError('Exact vacancy inventory missing', 'schema_changed')
+        payload = payloads[0].split('=', 1)[1].lstrip()
+        rows, _ = json.JSONDecoder().raw_decode(payload)
+        if not isinstance(rows, list) or not rows:
+            raise FetchError('Exact vacancy inventory is missing or empty', 'schema_changed')
+
+        seen = set()
+        for row in rows:
+            job_id, title = row['id'], row['title']
+            target = urljoin(start, row['url'])
+            parts = urlsplit(target)
+            if (not isinstance(job_id, int) or isinstance(job_id, bool) or job_id <= 0
+                    or not isinstance(title, str) or not title.strip()
+                    or parts.scheme != 'https' or parts.netloc != urlsplit(start).netloc
+                    or not re.fullmatch(r'/careers/vacancies/[A-Za-z0-9]+-[^/]+', parts.path)):
+                raise FetchError('Exact vacancy identity could not be verified', 'schema_changed')
+            if job_id in seen:
+                self.partial('Exact vacancy inventory returned duplicate IDs')
+                continue
+            seen.add(job_id)
+            self.r.discovered += 1
+            if self.wanted(title):
+                location = '; '.join(require_list(row, 'locations'))
+                self.r.jobs.append(self.detail(self.new(title, target, str(job_id), location=location)))
+
     def successfactors_listing(self):
         listing = self.s['listing_url']
         body = self.read(listing)

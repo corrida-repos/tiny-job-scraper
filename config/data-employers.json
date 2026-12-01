@@ -1437,6 +1437,9 @@
     "rank": 149,
     "name": "Exact",
     "careers_url": "https://www.exact.com/careers/vacancies",
+    "source": {
+      "adapter": "exact_jobs"
+    },
     "origin": "NL"
   },
   {

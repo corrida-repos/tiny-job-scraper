@@ -1,6 +1,8 @@
 import json
 import unittest
 from pathlib import Path
+from pm_scraper.data_boards import DataFetcher
+from pm_scraper.data_roles import DataRoles
 from pm_scraper.fetchers import Fetcher
 from pm_scraper.filtering import Screener
 from pm_scraper.http import FetchError
@@ -36,6 +38,17 @@ class CoverageRepairsTests(unittest.TestCase):
   self.assertTrue(result.complete)
   self.assertEqual(result.discovered, 2)
   self.assertEqual(http.calls, [start, second])
+
+ def test_exact_reads_the_embedded_inventory_and_flags_duplicate_ids(self):
+  start = 'https://www.exact.com/careers/vacancies'
+  company = {'id': 'exact', 'name': 'Exact', 'careers_url': start, 'source': {'adapter': 'exact_jobs'}}
+  vacancy = {'id': 42, 'title': 'Office Assistant', 'url': '/careers/vacancies/A42-office-assistant'}
+  for rows, complete in [([vacancy], True), ([vacancy, vacancy], False)]:
+   with self.subTest(complete=complete):
+    page = f'<script>const allVacancies = {json.dumps(rows)}; const filters = [];</script>'
+    result = DataFetcher(Pages({start: page}), DataRoles()).fetch(company)
+    self.assertEqual(result.complete, complete)
+    self.assertEqual(result.discovered, 1)
 
  def test_namecheap_public_pages_reconcile_total_and_ignore_internal_next_url(self):
   def page(current,rows):return '<script>window.openingsData = '+json.dumps({'jobs':{'data':rows,'current_page':current,'last_page':2,'total':2,'next_page_url':'http://private.invalid/openings?page=2'}})+'</script>'
