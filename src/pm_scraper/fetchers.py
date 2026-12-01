@@ -174,7 +174,8 @@ class Fetcher:
         return job
 
     def greenhouse(self):
-        base = 'https://boards-api.greenhouse.io/v1/boards/' + self.s['board']
+        host = 'boards-api.eu.greenhouse.io' if self.s.get('region') == 'eu' else 'boards-api.greenhouse.io'
+        base = 'https://' + host + '/v1/boards/' + self.s['board']
         data = self.read(base+'/jobs?content=true',as_json=True)
         jobs = require_list(data,'jobs'); self.r.discovered = len(jobs)
         total = (data.get('meta') or {}).get('total')
@@ -422,7 +423,7 @@ class Fetcher:
         seen=set()
         for page in range(self.max_pages):
             payload={'lang':'en_global','deviceType':'desktop','country':'global','pageName':'search-results','ddoKey':'refineSearch','sortBy':'Most recent','subsearch':'','from':page*100,'jobs':True,'counts':True,'all_fields':['country','WorkType','city','CareerLevel','category'],'size':100,'clearAll':False,'jdsource':'facets','isSliderEnable':False,'pageType':'search-results','keywords':'','global':True,'selected_fields':{'country':['Portugal']},'sort':{},'locationData':{}}
-            url='https://jobs.kuehne-nagel.com/widgets'
+            url=self.s.get('base', 'https://jobs.kuehne-nagel.com').rstrip('/')+'/widgets'
             data=self.read(url,payload=payload,as_json=True).get('refineSearch',{})
             if data.get('status')!=200:raise FetchError('Phenom public search returned an error','source_error')
             jobs=require_list(data.get('data',{}),'jobs');total=data.get('totalHits');new=0

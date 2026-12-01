@@ -286,6 +286,8 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
             old_marker = draft['run_marker']
             draft['run_marker'] = marker
             draft['body_markdown'] = draft['body_markdown'].replace(old_marker, marker)
+            from .data_report import attach_data_report
+            attach_data_report(draft, source, reports, meta, started, freshness_days)
             from .travel_report import attach_report
             draft = attach_report(draft, source)
             announce_coverage(reports)
