@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Investment Report</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header><a href="./" class="brand">Corrida’s Daily Report</a><a href="https://xstation5.xtb.com/" rel="noopener noreferrer" target="_blank">Open xStation ↗</a></header>
+<main>
+<h1>Daily Investment Report</h1>
+<p id="status" role="status" aria-live="polite"></p>
+<form id="signin">
+  <h2>Sign in</h2>
+  <label>Email <input name="email" type="email" autocomplete="username" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button>Sign in</button>
+</form>
+<div id="dashboard" hidden>
+<nav><a href="#signals">Recommendations</a><a href="#portfolio">Portfolio</a><a href="#history">History</a><button type="button" id="logout">Sign out</button></nav>
+<section id="signals"><h2>Today’s recommendations</h2><div id="signals-list"></div></section>
+<section id="portfolio"><h2>My XTB Portfolio</h2><div id="positions"></div></section>
+<section><h2>Register purchase or sale</h2>
+<form id="transaction">
+  <label>Transaction <select name="kind"><option value="buy">Purchase</option><option value="sell">Sale</option></select></label>
+  <label>Exact XTB symbol <input name="symbol" placeholder="Symbol.Exchange" required></label>
+  <label>Execution date and time <input name="occurred_at" type="datetime-local" required></label>
+  <label>Execution price <input name="price" type="number" step="any" min="0.00000001" required></label>
+  <label>Number of shares <input name="quantity" type="number" step="any" min="0.00000001"></label>
+  <label>Or invested amount in trading currency <input name="notional" type="number" step="any" min="0.00000001"></label>
+  <label>Trading currency <input name="currency" value="EUR" pattern="[A-Z]{3}" required></label>
+  <label>Actual EUR per unit of trading currency <input name="fx_eur" type="number" step="any" min="0.00000001" value="1" required></label>
+  <label>Total fees in EUR <input name="fee_eur" type="number" step="any" min="0" value="0" required></label>
+  <label>Investment thesis <textarea name="thesis"></textarea></label>
+  <label>Planned exit <input name="exit_on" type="date"></label>
+  <label>Target price <input name="target" type="number" step="any" min="0.00000001"></label>
+  <label>Stop threshold <input name="stop" type="number" step="any" min="0.00000001"></label>
+  <button>Confirm transaction</button>
+</form>
+</section>
+<section><h2>Import XTB Statements</h2>
+<form id="imports"><label>Import type <select id="import-kind"><option value="transactions">Transaction history</option><option value="complete_snapshot">Complete holding snapshot</option><option value="partial_snapshot">Partial holding snapshot</option></select></label><label>Statements or screenshots <input id="files" type="file" accept=".csv,.xlsx,image/png,image/jpeg,image/webp" multiple></label>
+<label>Statement coverage through <input id="as-of" type="date" required></label>
+<label>Reviewed transaction CSV <textarea id="import-csv" rows="4"></textarea></label>
+<button>Preview import</button></form>
+<label id="ocr-label" hidden>Extracted screenshot text <textarea id="ocr-output" rows="8" readonly></textarea></label>
+<div id="preview"></div><button id="confirm-import" type="button" hidden>Confirm import</button>
+</section>
+<section id="exits"><h2>Upcoming exits</h2><div id="exit-list"></div></section>
+<section><h2>System health</h2><p id="health"></p></section>
+<section id="history"><h2>Transaction history</h2><div id="transactions"></div><h3>Import history</h3><div id="batches"></div></section>
+</div>
+</main>
+</body></html>

@@ -37,3 +37,8 @@ secrets.json
 Thumbs.db
 .idea/
 .vscode/
+
+/site/investment/settings.json
+
+/scripts/investment-ui/node_modules/
+/site/investment/reader-assets/

@@ -1,0 +1,49 @@
+name: Investment dashboard
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['site/**', 'scripts/investment-ui/**', '.github/workflows/investment-pages.yml']
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: vars.INVESTMENT_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the public connection settings
+        env:
+          PUBLIC_URL: ${{ vars.INVESTMENT_SUPABASE_URL }}
+          PUBLIC_KEY: ${{ vars.INVESTMENT_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          url, key = os.environ['PUBLIC_URL'], os.environ['PUBLIC_KEY']
+          if not re.fullmatch(r'https://[a-z0-9]+\.supabase\.co', url):
+              raise SystemExit('Missing public Supabase URL.')
+          if not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]+', key):
+              raise SystemExit('Only a Supabase publishable key is allowed in the dashboard.')
+          Path('site/investment/settings.json').write_text(json.dumps({'url': url, 'key': key}))
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash scripts/investment-ui/build.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deployment

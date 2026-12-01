@@ -1,0 +1,157 @@
+# Daily Investment Report
+
+The development source lives in `src/pm_scraper/investment`, the static dashboard in
+`site/investment`, and the private portfolio schema in `supabase/migrations`.
+The daily runner computes the investment section before writing its encrypted
+prepared draft. Delivery uses the existing 06:00 Lisbon target, Message-ID and
+receipt logic. Investment analysis has a 48-second timeout. Its subprocess
+output is captured and stays inside the encrypted draft. Validation never
+writes dashboard snapshots. The runner does not use broker credentials or
+place orders.
+
+## Deploy the private dashboard
+
+1. Create a Supabase PostgreSQL project. Disable new sign-ups in Authentication.
+   Create and confirm the authorised user's account using the Supabase console.
+2. Run `supabase/migrations/202612010001_investment.sql` once. In Supabase's SQL
+   editor run `insert into investment_private.owners values ('YOUR_AUTH_USER_UUID');`.
+   Confirm that the UUID belongs to the intended account.
+3. Add repository variables `INVESTMENT_SUPABASE_URL` and
+   `INVESTMENT_SUPABASE_PUBLISHABLE_KEY` from the project. The latter must start
+   with `sb_publishable_`. Configure the repository's Pages source as GitHub
+   Actions and set `INVESTMENT_PAGES_ENABLED=true`. Run **Investment dashboard**.
+4. Add repository secrets `INVESTMENT_OWNER_ID` and
+   `INVESTMENT_SUPABASE_SERVICE_KEY`. The current PostgREST integration expects
+   the service role JWT. It has broad project access, so use a dedicated
+   investment project. Never add that key to the Pages settings.
+5. For a licensed market feed, set `INVESTMENT_MARKET_DATA_URL` and optionally
+   `INVESTMENT_MARKET_DATA_TOKEN` as repository secrets. Until then, the report
+   can show confirmed positions and due dates with market prices unavailable.
+6. Dispatch the existing daily workflow with `send_email=false` and
+   `purge_daily_audit=false`. The run writes its validation draft only inside
+   the existing encrypted bundle. Review it before enabling live use.
+
+The GitHub Pages build publishes static assets and the public project connection
+only. Read access is enforced by PostgreSQL RLS and changes run through audited
+RPCs that check the owner and lock concurrent mutations. Browser tokens are
+held in memory and sign-in is required again after a reload. Statement and
+screenshot content is processed locally in the browser.
+
+## Reconcile a transaction import
+
+Supported input is CSV or a single-sheet XLSX in the following explicit format.
+Native XTB exports can differ by locale and report type. Map their fields to this
+format and check currencies, fees and exchange rates before submitting an import.
+
+```csv
+broker_id,kind,symbol,occurred_at,currency,fx_eur,fee_eur,quantity,price,cash
+FIXTURE,buy,EXAMPLE.US,2026-10-19T13:30:00+00:00,USD,0.9,1,0.5,100,
+```
+
+Include the actual EUR per unit of the instrument currency and total fees already
+converted to EUR. A cash-only dividend or fee uses `cash` and leaves price and
+quantity empty. A reviewed XTB transaction identifier is required for every import
+row. The UI shows the parsed rows before confirmation. OCR uses locally hosted
+Tesseract for Portuguese and English. Its text output requires review and
+conversion into transaction rows. A holding snapshot accepts `symbol,quantity` instead. A complete snapshot checks
+every open position as of the selected date. A partial snapshot checks only the
+symbols shown. Discrepancies are recorded and the report withholds sell quantities
+for affected holdings until reviewed. A missing line never creates a transaction. Reversals preserve batch and transaction history and reject a
+reversal that would leave a negative position. A conflict with an existing
+manual record needs correction before the import can complete.
+
+## Data and validation
+
+The Portugal OMI document index selects the latest effective table. The parser
+separates real shares from ETF rows and matches fractional rights by symbol,
+ISIN and currency. It quarantines ambiguous entries. An official catalogue row
+alone does not establish a current tradeable quote. The market feed must supply
+its own verified broker status, check time, MIC, provider identifier, ISIN,
+currency, execution costs and time-stamped market data. The Portuguese
+[terms and fees](https://www.xtb.com/pt/conta-e-taxas) and
+[dated EUR ex-ante costs](https://www.xtb.com/pt/informacao_ex_ante_sobre_os_custos_e_taxas_standard.pdf)
+are the sources for the example commission schedule. Review the effective
+period and account applicability before promotion. Instrument taxes and
+execution friction must be verified per trade by the feed.
+
+The feed currently accepts an HTTPS JSON document containing `rows`. Each
+candidate row uses the following keys.
+
+- Identity and price data use `xtb_symbol`, `isin`, `currency`, `exchange`,
+  `provider_symbol`, `broker_status`, `broker_checked_at`, `quoted_at`, `price`
+  and `fx_eur`.
+- Research fields use `sector`, `region`, `fundamentals_available_at`,
+  `fcf_yield`, `roic`, `momentum_126`, `revenue_growth` and `interest_coverage`.
+  Source-provided research also includes `thesis`, `sources`, `risks`,
+  `catalysts`, `early_exit`, `downside` and `estimated_fair_value`.
+- Cost fields use `expense_verified`, `monthly_turnover_eur`,
+  `exit_fx_scenario`, `buy_costs` and `sell_costs`. Each leg specifies
+  `half_spread`, `slippage`, `transaction_tax` and `exchange_fee_eur`.
+
+The fixed challenger ranks sector and region peers. Financials and real estate
+are excluded until they have suitable valuation models. The backtest CLI requires
+point-in-time inputs, future execution bars, liquidity, corporate action and
+delisting treatment, historically applicable fees and an EUR total-return
+benchmark. It evaluates 7, 30, 90, 180 and 365-day holds with disjoint cohorts. It
+measures drawdown at cohort closes and cannot infer intra-hold drawdown. It
+does not promote a strategy automatically.
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.backtest /private/dataset.json --start YYYY-MM-DD --end YYYY-MM-DD
+```
+
+No independent historical dataset has been supplied and no out-of-sample
+performance has been established. The committed production promotion is
+disabled. A licensed data provider remains necessary for valuation and buy
+validation. Trades, portfolio values and research results are absent from
+public Pages output.
+
+## Software evaluation
+
+| Project | Decision |
+| --- | --- |
+| [Qlib](https://github.com/microsoft/qlib) | MIT. Useful research and walk-forward infrastructure. Sample datasets and reported benchmarks cannot validate the XTB universe. Its full ML stack is deferred from the daily workflow. |
+| [equity-screener](https://github.com/dedlydilip/equity-screener) | Relevant value, quality and momentum reference with point-in-time patterns. S&P 500 scope and unclear reuse licence. No code incorporated. |
+| [ai-hedge-fund](https://github.com/virattt/ai-hedge-fund) | MIT. Agent simulations require model and financial provider calls. No independent improvement established for this objective. |
+| [TradingAgents](https://github.com/TauricResearch/TradingAgents) | Apache-2.0 metadata. Multi-agent research costs and experiment comparability make it unsuitable for the operational screening path. |
+| [stock-screener](https://github.com/meet-minimalist/stock-screener) | MIT. Market scope and data assumptions differ from the XTB catalogue. Its indicators alone provide no validation of strategy returns. |
+| [Investing-ML](https://github.com/Justme-Cliff/Investing-ML) | No recognised licence in upstream metadata. No code incorporated. |
+| [LEAN](https://github.com/QuantConnect/Lean) | Apache-2.0. Credible independent event-driven comparator. Its runtime and market datasets add integration and data overhead. |
+| [OpenBB](https://github.com/OpenBB-finance/OpenBB) | Provider integration reference. Upstream licensing varies by component and source data terms still apply. Deferred until licensed feed selection. |
+| [stockidea](https://github.com/lokwkin/stockidea) | AGPL-3.0. Agent-led experimentation offers no demonstrated out-of-sample advantage for the target portfolio. |
+| [Zipline](https://github.com/stefan-jansen/zipline-reloaded) | Apache-2.0. Candidate for independent execution cross-checks once point-in-time data is available. |
+| [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) | Apache-2.0. Candidate for MIC-specific sessions. Exchange calendars do not capture all broker restrictions. |
+| [Tesseract](https://github.com/tesseract-ocr/tesseract) and [ExcelJS](https://github.com/exceljs/exceljs) | Reused through Tesseract.js and ExcelJS for browser-only OCR and XLSX parsing. The Pages build pins npm dependencies. |
+
+The upstream metadata and project coverage were checked on 2026-12-01.
+No upstream performance figures were treated as evidence of future returns
+on XTB Portugal.
+
+## Operating cost and current verification
+
+The repository code uses no paid AI. GitHub public repository Actions and Pages,
+and a Supabase free-tier project, can cover development and small-scale use
+subject to current quotas. Data licensing and production backup retention
+may introduce costs. No paid services were activated.
+
+Verified locally with a live OMI PDF and a disposable PostgreSQL 16 database.
+Automated tests cover owner isolation, fractional purchases, exact duplicate
+statement rows, reversals, partial sales, alert closure and email fallback.
+Production authentication, actual files from XTB, independent strategy results,
+and broker-specific calendar validation remain pending.
+
+## Encrypted backups and recovery
+
+Set `INVESTMENT_BACKUPS_ENABLED=true`, set the public age recipient in
+`INVESTMENT_BACKUP_AGE_RECIPIENT` and add a read-only PostgreSQL connection
+string in `INVESTMENT_BACKUP_DSN`. Require TLS and grant that role access only
+to the three portfolio tables and their transaction ID sequence for the dump.
+The backup job pipes a custom-format dump directly into age and uploads only
+the ciphertext. Keep the corresponding age identity offline.
+
+To rehearse a restore, create a separate private project, apply the schema,
+recreate the same auth UUID and owner entry, and decrypt the archive there.
+Use `pg_restore --data-only --single-transaction --exit-on-error`
+against the empty recovery database. Verify row counts and the ledger,
+including reversed transactions, before using that project. Existing data in
+a live project requires a reviewed recovery plan.

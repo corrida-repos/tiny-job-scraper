@@ -81,6 +81,11 @@ jobs:
           STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          INVESTMENT_SUPABASE_URL: ${{ vars.INVESTMENT_SUPABASE_URL }}
+          INVESTMENT_SUPABASE_SERVICE_KEY: ${{ secrets.INVESTMENT_SUPABASE_SERVICE_KEY }}
+          INVESTMENT_OWNER_ID: ${{ secrets.INVESTMENT_OWNER_ID }}
+          INVESTMENT_MARKET_DATA_URL: ${{ secrets.INVESTMENT_MARKET_DATA_URL }}
+          INVESTMENT_MARKET_DATA_TOKEN: ${{ secrets.INVESTMENT_MARKET_DATA_TOKEN }}
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
           SEND_EMAIL: ${{ github.event_name == 'schedule' || inputs.send_email }}
           PURGE_DAILY_AUDIT: ${{ inputs.purge_daily_audit }}

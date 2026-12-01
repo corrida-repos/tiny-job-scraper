@@ -1,0 +1,12 @@
+{
+  "name": "corrida-investment-browser-assets",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "tesseract.js": "6.0.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/por": "1.0.0",
+    "esbuild": "0.28.1"
+  }
+}

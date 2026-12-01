@@ -1,0 +1,37 @@
+name: Encrypted investment backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 11 * * 0'
+permissions:
+  contents: read
+concurrency:
+  group: investment-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: vars.INVESTMENT_BACKUPS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: sudo apt-get -qq update && sudo apt-get -qq install age
+      - name: Encrypt the private portfolio export
+        env:
+          INVESTMENT_DUMP_DSN: ${{ secrets.INVESTMENT_BACKUP_DSN }}
+          AGE_RECIPIENT: ${{ vars.INVESTMENT_BACKUP_AGE_RECIPIENT }}
+        shell: bash
+        run: |
+          set -o pipefail
+          [[ "${AGE_RECIPIENT}" =~ ^age1[0-9a-z]+$ ]]
+          test -n "${INVESTMENT_DUMP_DSN}"
+          docker run --rm -e INVESTMENT_DUMP_DSN postgres:17-alpine sh -eu -c '
+            pg_dump --dbname="$INVESTMENT_DUMP_DSN" --format=custom --data-only \
+              --table=public.investment_batches --table=public.investment_transactions \
+              --table=public.investment_daily
+          ' 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/portfolio.dump.age"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-investment-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/portfolio.dump.age
+          if-no-files-found: error
+          retention-days: 30

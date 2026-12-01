@@ -1,0 +1,107 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+import subprocess
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from pm_scraper.investment.backtest import evaluate
+from pm_scraper.investment.catalog import current_document, parse_catalog
+from pm_scraper.investment.portfolio import exits, replay
+from pm_scraper.investment.report import attach
+from pm_scraper.investment.research import recommendations, trading_cost, scores
+
+ROOT = Path(__file__).resolve().parents[1]
+TODAY = date(2026, 12, 1)
+NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
+CATALOG = """
+Ações
+AAPL.US Apple Inc US0378331005 USD 1 USD 15:30 - 22:00 2ª feira a 6ª feira
+HALT.US* Closed Inc US0378331005 USD 1 USD - 2ª feira a 6ª feira
+ETF, ETN, ETC
+ETF.US An ETF US0378331005 USD 1 USD 15:30 - 22:00 2ª feira a 6ª feira
+direitos fracionados relativos a ações
+AAPL.US Apple Inc US0378331005 USD 5 USD 0.0001 15:30 - 22:00 2ª feira a 6ª feira
+Direitos fracionários relativos a ETF, ETN e ETC
+"""
+
+
+class InvestmentTests(unittest.TestCase):
+    def test_select_effective_document_and_isolate_share_tables(self):
+        index = '''<a href="/past.pdf">Instrumentos de Mercado Organizado – OMI<span>24.11.2026</span></a>
+                   <a href="/future.pdf">Instrumentos de Mercado Organizado – OMI<span>24.12.2026</span></a>'''
+        self.assertEqual(current_document(index, TODAY),
+                         (date(2026, 11, 24), 'https://www.xtb.com/past.pdf'))
+        rows = parse_catalog(CATALOG)
+        self.assertEqual(set(rows), {'AAPL.US', 'HALT.US'})
+        self.assertEqual(rows['AAPL.US'].fraction_step, Decimal('.0001'))
+        self.assertEqual(rows['AAPL.US'].fraction_minimum, Decimal(5))
+        self.assertTrue(rows['HALT.US'].close_only)
+
+    def test_partial_sale_then_exit_and_close(self):
+        buy = dict(id=1, kind='buy', occurred_at='2026-11-16T08:00:00Z', symbol='AAPL.US',
+                   quantity='0.5', price='100', currency='USD', fx_eur='.9', fee_eur='1',
+                   exit_on='2026-12-01', thesis='Fixture thesis')
+        sale = dict(buy, id=2, kind='sell', occurred_at='2026-11-29T08:00:00Z', quantity='0.2',
+                    price='120', fee_eur='.5')
+        result = replay([sale, buy], TODAY)
+        self.assertEqual(result.realised, Decimal('2.7'))
+        alerts, upcoming = exits(result, TODAY, {})
+        self.assertEqual(alerts[0]['lot'].quantity, Decimal('.3'))
+        self.assertTrue(alerts[0]['due'])
+        self.assertFalse(upcoming)
+        closed = replay([buy, sale, dict(sale, id=3, quantity='0.3')], TODAY)
+        self.assertFalse(exits(closed, TODAY, {})[0])
+        with self.assertRaises(ValueError):
+            replay([buy, dict(sale, quantity='1')], TODAY)
+
+    def test_cost_threshold_and_unpromoted_scores(self):
+        fee = {'zero_turnover_eur': '100000', 'commission': '.002', 'minimum_eur': '10', 'conversion': '.005'}
+        legs = {'half_spread': '.001', 'slippage': '.001', 'transaction_tax': '.001', 'exchange_fee_eur': '1'}
+        self.assertEqual(trading_cost(1000, 99000, 'USD', fee, legs), Decimal(9))
+        self.assertEqual(trading_cost(1000, 99001, 'USD', fee, legs), Decimal(19))
+        rows = [dict(xtb_symbol=f'T{i}.US', sector='Industrials', region='US', fcf_yield=i,
+                     roic=i, momentum_126=i, revenue_growth=i, interest_coverage=i) for i in range(5)]
+        self.assertEqual(scores(rows)[0][1]['xtb_symbol'], 'T4.US')
+        self.assertEqual(recommendations(rows, {}, NOW, {'promotion': None}), [])
+
+    def test_forward_execution_and_holdout_boundary(self):
+        cost = {'half_spread': 0, 'slippage': 0, 'transaction_tax': 0, 'exchange_fee_eur': 0}
+        schedule = {'zero_turnover_eur': 100000, 'commission': 0, 'minimum_eur': 0, 'conversion': 0}
+        def point(day, price):
+            return {'open_at': f'2026-03-{day:02d}T14:00:00Z', 'open': price, 'fx_eur': 1,
+                    'liquidity_ok': True, 'cumulative_net_cash_eur': 0, 'fee_schedule': 'fixture',
+                    'prior_monthly_turnover_eur': 0, 'costs': cost}
+        candidates = [
+            {'xtb_symbol': f'T{i}.DE', 'provider_symbol': f'T{i}', 'sector': 'Industrials',
+             'region': 'EU', 'tradable_at_cutoff': True, 'available_at': '2026-03-01T10:00:00Z',
+             'currency': 'EUR', 'fcf_yield': i}
+            for i in range(5)
+        ]
+        candidates.append(dict(candidates[0], fcf_yield=100, available_at='2026-03-02T10:00:00Z'))
+        data = {
+            'research_through': '2026-02-28',
+            'benchmark': {'name': 'Fixture EUR TR', 'total_return_eur': True,
+                          'levels': {'2026-03-02': 100, '2026-03-09': 101}},
+            'fees': {'fixture': schedule},
+            'signals': [{'cutoff': '2026-03-01T16:00:00Z', 'rows': candidates}],
+            'bars': {'T4': [point(1, 25), point(2, 100), point(9, 110)]},
+        }
+        result = evaluate(data, horizon=7, start=date(2026, 3, 1),
+                          end=date(2026, 3, 30), version='value-v1')
+        self.assertEqual(result['metrics']['observations'], 1)
+        self.assertEqual(result['metrics']['average_holding_days'], 7)
+        self.assertFalse(result['eligible_for_promotion'])
+        self.assertFalse(result['issues'])
+        with self.assertRaises(ValueError):
+            evaluate(data, horizon=7, start=date(2026, 2, 28), end=date(2026, 3, 30))
+
+    def test_timeout_keeps_remaining_report(self):
+        draft = {'body_markdown': 'Jobs\n# Run notes\n\n- Saving: pending'}
+        with patch('pm_scraper.investment.report.subprocess.run',
+                   side_effect=subprocess.TimeoutExpired('fixture', 48)):
+            attach(draft, ROOT, NOW.isoformat())
+        body = draft['body_markdown']
+        self.assertIn('Investment analysis was unavailable', body)
+        self.assertLess(body.index('Jobs'), body.index('Daily Investment Report'))
+        self.assertLess(body.index('Daily Investment Report'), body.index('Run notes'))

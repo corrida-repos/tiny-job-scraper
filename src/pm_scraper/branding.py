@@ -29,7 +29,7 @@ def company_heading(company_id, company_name):
 
 def render_email_html(markdown, embed=True):
     from markdown_it import MarkdownIt
-    rendered = MarkdownIt('commonmark', {'html': False}).render(markdown)
+    rendered = MarkdownIt('commonmark', {'html': False}).enable('table').render(markdown)
     attachments = []
     manifest = CONFIG/'company-logos.json'
     entries = json.loads(manifest.read_text()) if manifest.is_file() else {}
