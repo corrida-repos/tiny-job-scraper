@@ -152,7 +152,11 @@
     "rank": 16,
     "name": "Canonical",
     "careers_url": "https://canonical.com/careers/all",
-    "origin": "GB"
+    "origin": "GB",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "canonical"
+    }
   },
   {
     "rank": 17,
@@ -924,7 +928,11 @@
     "rank": 100,
     "name": "Supermetrics",
     "careers_url": "https://supermetrics.com/careers",
-    "origin": "FI"
+    "origin": "FI",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "supermetricsoy"
+    }
   },
   {
     "rank": 101,
@@ -1401,7 +1409,11 @@
     "rank": 147,
     "name": "Futurice",
     "careers_url": "https://www.futurice.com/careers/open-positions",
-    "origin": "FI"
+    "origin": "FI",
+    "source": {
+      "adapter": "teamtailor",
+      "listing_url": "https://careers.futurice.com/jobs"
+    }
   },
   {
     "rank": 148,

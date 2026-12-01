@@ -213,7 +213,7 @@ class DataFetcher(Fetcher):
             parts = urlsplit(url)
             if (identity != str(row['id']) or not title or parts.scheme != 'https'
                     or parts.netloc != urlsplit(endpoint).netloc
-                    or not parts.path.startswith('/en/careers/vacancies/')):
+                    or not parts.path.startswith(('/en/careers/vacancies/', '/en/jobs/'))):
                 raise FetchError('Valantic vacancy identity could not be verified', 'schema_changed')
             self.r.discovered += 1
             if self.wanted(title):
