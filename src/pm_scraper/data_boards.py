@@ -305,6 +305,86 @@ class DataFetcher(Fetcher):
                 location = '; '.join(require_list(row, 'locations'))
                 self.r.jobs.append(self.detail(self.new(title, target, str(job_id), location=location)))
 
+    def kingfisher_jobs(self):
+        endpoint = self.s['jobs_url']
+        seen = set()
+        expected = None
+        for page in range(1, self.max_pages + 1):
+            response = self.read(with_query(endpoint, sort='Newest', page=page), as_json=True)
+            rows = require_list(response, 'jobDetails')
+            total, pages, page_size = (response[key] for key in ('totalJobs', 'totalPages', 'pageSize'))
+            if (not all(type(number) is int for number in (total, pages, page_size))
+                    or total < 0 or page_size <= 0 or pages != (total + page_size - 1) // page_size
+                    or response['currentPage'] != page):
+                raise FetchError('Kingfisher pagination metadata is invalid', 'schema_changed')
+            if expected is not None and total != expected:
+                self.partial('Kingfisher vacancy count changed during pagination')
+            expected = total
+            for row in rows:
+                identity, title = row['jobId'], row['jobTitle']
+                if not re.fullmatch(r'\d{4}-\d+', identity) or not title.strip():
+                    raise FetchError('Kingfisher vacancy identity or title missing', 'schema_changed')
+                if identity in seen:
+                    self.partial('Kingfisher pagination returned duplicate vacancy IDs')
+                    continue
+                seen.add(identity)
+                self.r.discovered += 1
+                if self.wanted(title):
+                    slugs = [re.sub(r'[^a-z0-9]+', '-', norm(value)).strip('-')
+                             for value in (row['location'], row['teamName'], title)]
+                    target = urljoin(endpoint, '/job/' + '/'.join([*slugs, identity]))
+                    job = self.new(title, target, identity, location=row['locations'],
+                                   updated_at=row.get('updatedDate'))
+                    self.r.jobs.append(self.detail(job))
+            if page >= pages:
+                if len(seen) != expected:
+                    self.partial(f'Kingfisher returned {len(seen)} unique vacancies of {expected}')
+                return
+            if not rows:
+                raise FetchError('Kingfisher pagination ended before the final page', 'pagination_error')
+        self.partial('Kingfisher pagination limit reached')
+
+    def zalando_jobs(self):
+        start = self.c['careers_url']
+        seen = set()
+        expected_pages = None
+        for page in range(1, self.max_pages + 1):
+            doc = document(self.read(with_query(start, page=page)))
+            pager = '//section[button[@aria-label="Next page button"]]'
+            page_labels = doc.xpath(pager + '//button[starts-with(@aria-label, "Page ")]/text()')
+            current = doc.xpath(pager + '//button[@disabled and starts-with(@aria-label, "Page ")]/text()')
+            if not page_labels or set(current) != {str(page)}:
+                raise FetchError('Zalando did not return the requested vacancy page', 'pagination_error')
+            last_page = max(map(int, page_labels))
+            if expected_pages is not None and last_page != expected_pages:
+                self.partial('Zalando page count changed during pagination')
+            expected_pages = last_page
+            links = doc.xpath('//a[starts-with(@href, "/en/jobs/") and article//h2]')
+            if not links:
+                raise FetchError('Zalando vacancy cards missing', 'schema_changed')
+            for link in links:
+                target = link.get('href')
+                identity = re.match(r'^/en/jobs/(\d+)-', target)
+                if not identity:
+                    raise FetchError('Zalando vacancy ID missing', 'schema_changed')
+                job_id = identity[1]
+                if job_id in seen:
+                    self.partial('Zalando pagination returned duplicate vacancy IDs')
+                    continue
+                seen.add(job_id)
+                self.r.discovered += 1
+                title = ' '.join(link.xpath('.//h2')[0].text_content().split())
+                if self.wanted(title):
+                    location = ' '.join(link.xpath('.//img[contains(@src, "/location.svg")]/following-sibling::p/text()'))
+                    target = urljoin(start, target)
+                    self.r.jobs.append(self.detail(self.new(title, target, job_id, location=location)))
+            next_buttons = doc.xpath(pager + '/button[@aria-label="Next page button"]')
+            if any(('disabled' in button.attrib) != (page == last_page) for button in next_buttons):
+                raise FetchError('Zalando next-page control contradicts its page count', 'pagination_error')
+            if page == last_page:
+                return
+        self.partial('Zalando pagination limit reached')
+
     def counted_html(self):
         body = self.read(self.s['listing_url'])
         headings = document(body).xpath(self.s['total_xpath'])

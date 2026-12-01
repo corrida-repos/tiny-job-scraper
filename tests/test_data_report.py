@@ -142,6 +142,46 @@ class DataReportTests(unittest.TestCase):
                 self.assertEqual(result.complete, total == 1)
                 self.assertEqual(result.discovered, 1)
 
+    def test_kingfisher_checks_pagination_and_duplicate_ids(self):
+        company = {'id': 'example', 'name': 'Example', 'source': {
+            'adapter': 'kingfisher_jobs', 'jobs_url': 'https://example.org/jobs',
+        }}
+        for second_id in ('2026-2', '2026-1'):
+            with self.subTest(second_id=second_id):
+                client = Mock()
+                client.json.side_effect = [
+                    {'jobDetails': [{'jobId': identity, 'jobTitle': 'Accountant'}],
+                     'totalJobs': 2, 'totalPages': 2, 'pageSize': 1, 'currentPage': page}
+                    for page, identity in enumerate(('2026-1', second_id), 1)
+                ]
+                result = DataFetcher(client, DataRoles()).fetch(company)
+                self.assertEqual(result.complete, second_id == '2026-2')
+                self.assertEqual(result.discovered, 2 if result.complete else 1)
+
+    def test_zalando_checks_that_each_response_is_the_requested_page(self):
+        company = {'id': 'example', 'name': 'Example', 'careers_url': 'https://example.org/en/jobs',
+                   'source': {'adapter': 'zalando_jobs'}}
+
+        def listing(page):
+            first = 'disabled' if page == 1 else ''
+            last = 'disabled' if page == 2 else ''
+            return f"""
+                <section>
+                  <button {first} aria-label="Page 1 button">1</button>
+                  <button {last} aria-label="Page 2 button">2</button>
+                  <button {last} aria-label="Next page button">Next</button>
+                </section>
+                <a href="/en/jobs/{page}-accountant"><article><h2>Accountant</h2></article></a>
+            """
+
+        for second_page in (1, 2):
+            with self.subTest(second_page=second_page):
+                client = Mock()
+                client.text.side_effect = [listing(1), listing(second_page)]
+                result = DataFetcher(client, DataRoles()).fetch(company)
+                self.assertEqual(result.complete, second_page == 2)
+                self.assertEqual(result.discovered, second_page)
+
     def test_scoped_empty_search_requires_the_requested_location(self):
         url = 'https://example.org/search/?locationsearch=Portugal'
         source = dict(id='x', name='Example', careers_url=url, source={

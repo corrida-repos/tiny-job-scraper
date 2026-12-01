@@ -1172,7 +1172,10 @@
   {
     "rank": 122,
     "name": "Zalando",
-    "careers_url": "https://jobs.zalando.com/en/jobs"
+    "careers_url": "https://jobs.zalando.com/en/jobs",
+    "source": {
+      "adapter": "zalando_jobs"
+    }
   },
   {
     "rank": 123,
@@ -1634,8 +1637,9 @@
     "name": "Kingfisher",
     "careers_url": "https://careers.kingfisher.com/",
     "source": {
-      "adapter": "career_site",
-      "listing_url": "https://careers.kingfisher.com/job-search"
+      "adapter": "kingfisher_jobs",
+      "jobs_url": "https://careers.kingfisher.com/api/KFJobLisitingAPI",
+      "body_xpath": "//details[contains(@class, 'c-details--job-details')]/.."
     },
     "origin": "GB"
   },
