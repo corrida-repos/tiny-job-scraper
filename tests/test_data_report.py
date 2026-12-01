@@ -26,7 +26,7 @@ def company(count):
 class DataReportTests(unittest.TestCase):
     def test_watchlist(self):
         rows = employers(Path(__file__).resolve().parents[1]/'config')
-        self.assertEqual(len(rows), 188)
+        self.assertEqual(len(rows), 186)
         names = {c['name'] for c in rows}
         self.assertIn('Sportradar', names)
         self.assertFalse(names & {'Blip', 'Betsson Group', 'Feedzai', 'OLX Group', 'Bosch',

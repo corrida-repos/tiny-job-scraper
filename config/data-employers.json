@@ -880,7 +880,11 @@
       "adapter": "ashby",
       "board": "checkout.com"
     },
-    "origin": "GB"
+    "origin": "GB",
+    "exclude_for_layoffs": [
+      "https://news.bloomberglaw.com/crypto/checkout-com-will-eliminate-about-5-of-employees-in-latest-cuts",
+      "https://sifted.eu/articles/checkout-com-layoffs"
+    ]
   },
   {
     "rank": 93,
@@ -1754,7 +1758,11 @@
       "adapter": "career_site",
       "listing_url": "https://jobs.deel.com/job-boards/klarna"
     },
-    "origin": "SE"
+    "origin": "SE",
+    "exclude_for_layoffs": [
+      "https://www.paymentsdive.com/news/klarna-revamps-operations-cuts-700-employees-BNPL-payments/624265/",
+      "https://www.axios.com/pro/fintech-deals/2022/09/22/klarna-holds-a-second-round-of-layoffs"
+    ]
   },
   {
     "rank": 179,
