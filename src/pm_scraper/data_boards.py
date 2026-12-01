@@ -321,6 +321,7 @@ class DataFetcher(Fetcher):
     def oracle_careers(self):
         base, site = self.s['base'], self.s['site']
         seen = set()
+        expected = None
         for page in range(self.max_pages):
             query = urlencode({'onlyData': 'true', 'expand': 'requisitionList', 'finder':
                 f'findReqs;siteNumber={site},limit=25,offset={page*25}'})
@@ -328,22 +329,58 @@ class DataFetcher(Fetcher):
             result, = require_list(response, 'items')
             postings = require_list(result, 'requisitionList')
             total = int(result['TotalJobsCount'])
+            if expected is not None and total != expected:
+                self.partial('Oracle vacancy count changed during pagination')
+            expected = total
             for row in postings:
                 identity = str(row['Id'])
+                title = row['Title']
+                if not identity.isdigit() or not isinstance(title, str) or not title.strip():
+                    raise FetchError('Oracle vacancy identity or title missing', 'schema_changed')
                 if identity in seen:
+                    self.partial('Oracle pagination returned duplicate vacancy IDs')
                     continue
                 seen.add(identity)
                 self.r.discovered += 1
-                if self.wanted(row['Title']):
+                if self.wanted(title):
                     url = f'{base}/hcmUI/CandidateExperience/en/sites/{site}/job/{identity}'
-                    job = self.new(row['Title'], url, identity, location=row.get('PrimaryLocation') or '',
+                    job = self.new(title, url, identity, location=row.get('PrimaryLocation') or '',
                                    posted_at=row.get('PostedDate'), date_kind='published')
-                    self.r.jobs.append(self.detail(job))
-            if len(seen) >= total:
+                    self.oracle_detail(job, base, site)
+                    self.r.jobs.append(job)
+            if len(seen) == total:
                 return
-            if not postings:
+            if len(seen) > total or not postings:
                 break
-        self.partial('Oracle listing stopped before the advertised total')
+        self.partial('Oracle listings did not reconcile with the advertised total')
+
+    def oracle_detail(self, job, base, site):
+        if self.details >= self.max_details:
+            self.partial('Oracle candidate detail limit reached')
+            return
+        self.details += 1
+        query = urlencode({'onlyData': 'true', 'expand': 'all',
+                           'finder': f'ById;Id={job.source_id},siteNumber={site}'})
+        url = base + '/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?' + query
+        try:
+            rows = require_list(self.read(url, as_json=True), 'items')
+            if len(rows) != 1 or str(rows[0].get('Id')) != job.source_id:
+                raise FetchError('Oracle detail identity mismatch', 'schema_changed')
+            row = rows[0]
+            description = '\n'.join(filter(None, (plain(row.get(field) or '') for field in
+                ('ExternalDescriptionStr', 'ExternalResponsibilitiesStr', 'ExternalQualificationsStr'))))
+            if len(description) < 60:
+                raise FetchError('Oracle public detail lacks a full job description', 'schema_changed')
+            job.description = description
+            job.location = row.get('PrimaryLocation') or job.location
+            workplace = norm(row.get('WorkplaceType') or '')
+            if workplace in {'remote', 'hybrid', 'onsite', 'on-site'}:
+                job.workplace = workplace
+            job.detail_ok = True
+            job.evidence.append(url)
+        except FetchError as error:
+            self.partial('Some Oracle candidate details are unavailable')
+            job.metadata['detail_error'] = str(error)
 
     def personio_xml(self):
         base = self.s['base']

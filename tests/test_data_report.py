@@ -80,6 +80,37 @@ class DataReportTests(unittest.TestCase):
                 self.assertEqual(result.complete, identity == '2')
                 self.assertEqual(result.discovered, 2 if identity == '2' else 1)
 
+    def test_oracle_details_require_the_listed_requisition_id(self):
+        company = {
+            'id': 'example', 'name': 'Example', 'source': {
+                'adapter': 'oracle_careers', 'base': 'https://example.org', 'site': 'CX_1',
+            },
+        }
+        listing = {'items': [{'TotalJobsCount': 1, 'requisitionList': [
+            {'Id': '12', 'Title': 'Data Engineer', 'PostedDate': '2026-11-30'},
+        ]}]}
+        detail = {
+            'ExternalDescriptionStr': '<p>Build and maintain data pipelines across several business units.</p>',
+            'ExternalQualificationsStr': '<p>Experience with SQL and Python.</p>',
+            'PrimaryLocation': 'Portugal',
+            'WorkplaceType': 'Hybrid',
+        }
+        for detail_id in ('12', '13'):
+            with self.subTest(detail_id=detail_id):
+                client = Mock()
+                client.json.side_effect = [listing, {'items': [dict(detail, Id=detail_id)]}]
+                result = DataFetcher(client, DataRoles()).fetch(company)
+                job, = result.jobs
+                self.assertEqual(result.complete, detail_id == '12')
+                self.assertEqual(job.detail_ok, detail_id == '12')
+                self.assertEqual(job.date_kind, 'published')
+                if job.detail_ok:
+                    self.assertIn('Experience with SQL and Python', job.description)
+                    self.assertEqual(job.workplace, 'hybrid')
+                    self.assertEqual(job.location, 'Portugal')
+                else:
+                    self.assertIn('identity mismatch', job.metadata['detail_error'])
+
     def test_scoped_empty_search_requires_the_requested_location(self):
         url = 'https://example.org/search/?locationsearch=Portugal'
         source = dict(id='x', name='Example', careers_url=url, source={
