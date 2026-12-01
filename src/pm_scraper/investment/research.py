@@ -79,6 +79,24 @@ def trading_cost(notional, turnover, currency, fee, execution):
     return commission + conversion + gross * friction + number(execution['exchange_fee_eur'])
 
 
+def cash_equity(row):
+    return row.get('execution_type') == 'fully_paid_cash_equity' and row.get('additional_liability') is False
+
+
+def cash_quantity(budget, unit_cost, step, cost):
+    """Find the largest whole number of steps including monotone entry fees."""
+    step_cost = step * unit_cost
+    low, high = 0, int(budget // step_cost)
+    while low < high:
+        middle = (low + high + 1) // 2
+        gross = middle * step_cost
+        if gross + cost(gross) <= budget:
+            low = middle
+        else:
+            high = middle - 1
+    return low * step
+
+
 def promotion_valid(promotion, cutoff):
     if not promotion or promotion.get('version') not in CHALLENGERS or promotion.get('holding_days') not in HORIZONS:
         return False
@@ -115,8 +133,7 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             if timestamp(row['fundamentals_available_at']) > cutoff:
                 continue
             if (row['expense_verified'] is not True or not row['sources'] or not row['thesis']
-                    or row.get('execution_type') != 'fully_paid_cash_equity'
-                    or row.get('additional_liability') is not False):
+                    or not cash_equity(row)):
                 continue
             eligible.append(row)
         except (ValueError, KeyError, TypeError, ArithmeticError):
@@ -135,22 +152,14 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             high = price * Decimal('1.01')
             target = number(row['estimated_fair_value'], above_zero=True)
             turnover = row['monthly_turnover_eur']
-            # Find the largest allowed lot with the high-end entry and all
-            # estimated entry costs inside the cash budget. Costs are monotone.
-            step_cost = fraction * high * fx
-            low_steps, high_steps = 0, int(size // step_cost)
-            while low_steps < high_steps:
-                mid = (low_steps + high_steps + 1) // 2
-                gross = mid * step_cost
-                if gross + trading_cost(gross, turnover, instrument.currency, fee, row['buy_costs']) <= size:
-                    low_steps = mid
-                else:
-                    high_steps = mid - 1
-            quantity = low_steps * fraction
+            def entry_cost(gross):
+                return trading_cost(gross, turnover, instrument.currency, fee, row['buy_costs'])
+
+            quantity = cash_quantity(size, high * fx, fraction, entry_cost)
             if not quantity or quantity * price < (instrument.fraction_minimum or instrument.minimum):
                 continue
             entry = quantity * high * fx
-            entry_fees = trading_cost(entry, turnover, instrument.currency, fee, row['buy_costs'])
+            entry_fees = entry_cost(entry)
             proceeds = quantity * target * number(row['exit_fx_scenario'], above_zero=True)
             net = proceeds - entry - entry_fees
             net -= trading_cost(proceeds, turnover + entry, instrument.currency, fee, row['sell_costs'])

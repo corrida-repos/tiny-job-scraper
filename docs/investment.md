@@ -179,6 +179,15 @@ variables `INVESTMENT_HOLDOUT_SHA256`, `INVESTMENT_HOLDOUT_START`,
 `INVESTMENT_HOLDOUT_END`, and `INVESTMENT_BACKUP_AGE_RECIPIENT` using the backup
 recipient above. Enable with `INVESTMENT_BACKTESTS_ENABLED`.
 A run evaluates fixed rules and does not tune or promote them.
+Rows must specify the point-in-time cash-equity eligibility fields below and
+the then-applicable `quantity_step` and `minimum` in the trading currency.
+The entry size uses the same cash-and-fee budget rule as live recommendations.
+Cohort returns include unused budget as idle cash. A terminal bar can declare
+`delisting_settlement: true` and a documented
+`net_settlement_eur_per_share` (including zero). That event closes the position
+at the settlement timestamp when it precedes the planned exit. A missing bar
+does not establish a settlement. Benchmark levels must still cover the cohort’s
+entry and settlement dates.
 
 Optional `paper_bars` in the daily feed maps XTB symbols to arrays of session
 opening observations. The simulator uses archived recommendations, first

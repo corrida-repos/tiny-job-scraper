@@ -75,17 +75,19 @@ class InvestmentTests(unittest.TestCase):
         candidates = [
             {'xtb_symbol': f'T{i}.DE', 'provider_symbol': f'T{i}', 'sector': 'Industrials',
              'region': 'EU', 'tradable_at_cutoff': True, 'available_at': '2026-03-01T10:00:00Z',
-             'currency': 'EUR', 'fcf_yield': i}
+             'currency': 'EUR', 'fcf_yield': i, 'quantity_step': '1', 'minimum': '1',
+             'execution_type': 'fully_paid_cash_equity', 'additional_liability': False}
             for i in range(5)
         ]
         candidates.append(dict(candidates[0], fcf_yield=100, available_at='2026-03-02T10:00:00Z'))
+        candidates.append(dict(candidates[0], fcf_yield=101, additional_liability=True))
         data = {
             'research_through': '2026-02-28',
             'benchmark': {'name': 'Fixture EUR TR', 'total_return_eur': True,
                           'levels': {'2026-03-02': 100, '2026-03-09': 101}},
             'fees': {'fixture': schedule},
             'signals': [{'cutoff': '2026-03-01T16:00:00Z', 'rows': candidates}],
-            'bars': {'T4': [point(1, 25), point(2, 100), point(9, 110)]},
+            'bars': {'T4': [point(9, 110), point(1, 25), point(2, 100)]},
         }
         result = evaluate(data, horizon=7, start=date(2026, 3, 1),
                           end=date(2026, 3, 30), version='value-v1')
@@ -93,6 +95,16 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(result['metrics']['average_holding_days'], 7)
         self.assertFalse(result['eligible_for_promotion'])
         self.assertFalse(result['issues'])
+        self.assertAlmostEqual(result['metrics']['annualised_return'], (1.08 ** (365 / 7)) - 1)
+        data['bars']['T4'] = [point(2, 100), dict(point(4, 0), delisting_settlement=True,
+                                                 net_settlement_eur_per_share=0)]
+        data['benchmark']['levels']['2026-03-04'] = 99
+        delisted = evaluate(data, horizon=7, start=date(2026, 3, 1),
+                            end=date(2026, 3, 30), version='value-v1', size=Decimal('200'))
+        self.assertEqual(delisted['metrics']['annualised_return'], -1)
+        self.assertEqual(delisted['metrics']['max_drawdown_at_cohort_exits'], -1)
+        self.assertEqual(delisted['metrics']['average_holding_days'], 2)
+        self.assertFalse(delisted['issues'])
         with self.assertRaises(ValueError):
             evaluate(data, horizon=7, start=date(2026, 2, 28), end=date(2026, 3, 30))
 
