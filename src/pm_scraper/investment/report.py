@@ -12,7 +12,9 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from pm_scraper.daily import clean
+from .calendar import next_session
 from .catalog import fetch_catalog
+from .paper import simulate
 from .portfolio import exits, number, replay, ZERO
 from .research import promotion_valid, quote, recommendations, timestamp, trading_cost
 from .transport import read_url
@@ -23,7 +25,7 @@ def private_ledger():
     key = os.environ.get('INVESTMENT_SUPABASE_SERVICE_KEY', '')
     owner = os.environ.get('INVESTMENT_OWNER_ID', '')
     if not all((origin, key, owner)):
-        return [], None, 'Portfolio connection is not configured.', []
+        return [], None, 'Portfolio connection is not configured.', [], []
     params = urlencode({'owner': 'eq.' + owner, 'order': 'occurred_at.asc,id.asc'})
     headers = {'apikey': key, 'Authorization': 'Bearer ' + key}
     host = urlsplit(origin).hostname
@@ -49,19 +51,23 @@ def private_ledger():
                        and not b['reconciliation'].get('discrepancies')), None)
     discrepancies = next((b['reconciliation'].get('discrepancies', [])
                           for b in confirmed if b['kind'] in {'complete_snapshot', 'partial_snapshot'}), [])
-    return ledger, reconciled, None, discrepancies
+    daily_query = urlencode({'owner': 'eq.' + owner, 'order': 'report_date.desc', 'limit': 366,
+                             'select': 'report_date,buys:report->buys'})
+    archived = json.loads(read_url(origin + '/rest/v1/investment_daily?' + daily_query,
+                                    hosts={host}, headers=headers, limit=8_000_000))
+    return ledger, reconciled, None, discrepancies, archived
 
 
 def market_rows():
     url = os.environ.get('INVESTMENT_MARKET_DATA_URL')
     if not url:
-        return []
+        return {'rows': [], 'paper_bars': {}}
     token = os.environ.get('INVESTMENT_MARKET_DATA_TOKEN')
     headers = {'Authorization': 'Bearer ' + token} if token else None
     data = json.loads(read_url(url, hosts={urlsplit(url).hostname}, headers=headers, limit=16_000_000))
     if not isinstance(data.get('rows'), list):
         raise ValueError('Market data schema is invalid')
-    return data['rows']
+    return data
 
 
 def collect(source, started):
@@ -78,7 +84,8 @@ def collect(source, started):
             except Exception:
                 messages.append(name + ' unavailable.')
                 results.append(None)
-    catalog, ledger, rows = results
+    catalog, ledger, market = results
+    rows = market['rows'] if market else []
     if catalog and catalog['excluded']:
         messages.append(f"XTB catalogue quarantined {len(catalog['excluded'])} ambiguous entries.")
     instruments = catalog['instruments'] if catalog else {}
@@ -101,16 +108,28 @@ def collect(source, started):
         messages.append('No verified market feed was available.')
     portfolio = latest = None
     sells, upcoming = [], []
+    paper = None
     value = None
     if ledger is not None:
-        transactions, latest, warning, discrepancies = ledger
+        transactions, latest, warning, discrepancies, archived = ledger
         if warning:
             messages.append(warning)
         else:
             portfolio = replay(transactions, today)
+            if market and market.get('paper_bars'):
+                try:
+                    paper = simulate([(b['report_date'], b['buys']) for b in archived
+                                      if b.get('buys') and b['report_date'] < str(today)],
+                                     market['paper_bars'], cutoff, policy['order_size_eur'])
+                except (KeyError, ValueError, TypeError, ArithmeticError):
+                    messages.append('Paper portfolio data could not be reconciled.')
             if not latest or (today - date.fromisoformat(latest)).days >= policy['reconciliation_days']:
                 messages.append('Portfolio reconciliation is due.')
-            sells, upcoming = exits(portfolio, today, marks)
+            def calendar(symbol, day):
+                mark = marks.get(symbol)
+                return next_session(mark['exchange'], day) if mark else None
+
+            sells, upcoming = exits(portfolio, today, marks, calendar)
             if discrepancies:
                 uncertain = {row['symbol'] for row in discrepancies}
                 for row in sells:
@@ -127,6 +146,7 @@ def collect(source, started):
     for row in sells:
         lot = row['lot']
         mark = marks.get(lot.symbol)
+        row['as_of'] = today
         row['urgency'] = 'Exit review today' if row['due'] else 'Review at the next session'
         row['gross_eur'] = row['proceeds_eur'] = row['return_pct'] = None
         if row['price'] is not None and mark:
@@ -140,19 +160,24 @@ def collect(source, started):
                     row['return_pct'] = (row['proceeds_eur'] / lot.basis_eur - 1) * 100
             except (KeyError, ValueError, TypeError, ArithmeticError):
                 pass
-    return buys, sells, upcoming, portfolio, value, latest, messages
+    return buys, sells, upcoming, portfolio, value, latest, messages, paper
 
 
 def markdown(snapshot):
-    buys, sells, upcoming, portfolio, value, latest, messages = snapshot
+    buys, sells, upcoming, portfolio, value, latest, messages, paper = snapshot
     lines = ['# Daily Investment Report', '', '## Sell recommendations', '']
     for row in sells:
         lot = row['lot']
+        market_note = ''
+        if row['next_session'] is None:
+            market_note = ' · session unverified'
+        elif row['next_session'] > row['as_of']:
+            market_note = f" · next exchange session {row['next_session']}"
         proceeds = f"€{row['proceeds_eur']:,.2f}" if row['proceeds_eur'] is not None else 'unavailable'
         change = f"{row['return_pct']:.2f}%" if row['return_pct'] is not None else 'unavailable'
         lines.append(f"- **{clean(lot.symbol)}** · {lot.quantity} · {clean(row['reason'])} · "
                      f"{row['urgency']} · planned {lot.exit_on or 'unrecorded'} · "
-                     f"estimated net proceeds {proceeds} · estimated return {change}.")
+                     f"estimated net proceeds {proceeds} · estimated return {change}{market_note}.")
     if not sells:
         lines.append('No confirmed sell signals.')
     lines.extend(['', '## Today’s buy recommendations', ''])
@@ -199,12 +224,16 @@ def save_daily(snapshot, started):
     host = urlsplit(origin).hostname
     if not host or not host.endswith('.supabase.co'):
         raise ValueError('Expected a Supabase project HTTPS address')
-    buys, sells, upcoming, portfolio, value, latest, messages = snapshot
+    buys, sells, upcoming, portfolio, value, latest, messages, paper = snapshot
     lots = [asdict(lot) for group in portfolio.lots.values() for lot in group] if portfolio else []
     report = {
-        'buys': buys, 'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
+        'paper': paper, 'buys': buys, 'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
         'upcoming': [{**row, 'lot': asdict(row['lot'])} for row in upcoming],
         'lots': lots, 'value_eur': value, 'reconciled_through': latest,
+        'actual': ({'invested_eur': portfolio.invested, 'realised_eur': portfolio.realised,
+                    'dividends_eur': portfolio.dividends,
+                    'open_basis_eur': sum((lot.basis_eur for group in portfolio.lots.values() for lot in group), ZERO)}
+                   if portfolio else None),
         'status': ' '.join(messages),
     }
     day = timestamp(started).astimezone(ZoneInfo('Europe/Lisbon')).date()
@@ -243,7 +272,7 @@ def main():
         try:
             save_daily(snapshot, args.started)
         except Exception:
-            snapshot[-1].append('Private dashboard snapshot could not be saved.')
+            snapshot[-2].append('Private dashboard snapshot could not be saved.')
     print(markdown(snapshot))
 
 

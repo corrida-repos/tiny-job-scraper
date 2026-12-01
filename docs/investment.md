@@ -120,7 +120,7 @@ public Pages output.
 | [OpenBB](https://github.com/OpenBB-finance/OpenBB) | Provider integration reference. Upstream licensing varies by component and source data terms still apply. Deferred until licensed feed selection. |
 | [stockidea](https://github.com/lokwkin/stockidea) | AGPL-3.0. Agent-led experimentation offers no demonstrated out-of-sample advantage for the target portfolio. |
 | [Zipline](https://github.com/stefan-jansen/zipline-reloaded) | Apache-2.0. Candidate for independent execution cross-checks once point-in-time data is available. |
-| [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) | Apache-2.0. Candidate for MIC-specific sessions. Exchange calendars do not capture all broker restrictions. |
+| [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) | Apache-2.0. Used for MIC-specific dates and holiday reminders. Broker restrictions still require separate evidence. |
 | [Tesseract](https://github.com/tesseract-ocr/tesseract) and [ExcelJS](https://github.com/exceljs/exceljs) | Reused through Tesseract.js and ExcelJS for browser-only OCR and XLSX parsing. The Pages build pins npm dependencies. |
 
 The upstream metadata and project coverage were checked on 2026-12-01.
@@ -155,3 +155,26 @@ Use `pg_restore --data-only --single-transaction --exit-on-error`
 against the empty recovery database. Verify row counts and the ledger,
 including reversed transactions, before using that project. Existing data in
 a live project requires a reviewed recovery plan.
+
+### Research and paper execution
+
+The challengers cover value, quality, momentum, GARP and a combined score.
+Earnings surprises, analyst revisions, event catalysts and ML predictions
+remain candidates for evaluation when a point-in-time provider is available.
+The monthly challenger workflow accepts a frozen licensed dataset with an
+expected SHA-256 and encrypts the evaluation output. Configure
+`INVESTMENT_HOLDOUT_URL`, optional `INVESTMENT_HOLDOUT_TOKEN`, and the repository
+variables `INVESTMENT_HOLDOUT_SHA256`, `INVESTMENT_HOLDOUT_START`,
+`INVESTMENT_HOLDOUT_END`, and `INVESTMENT_BACKUP_AGE_RECIPIENT` using the backup
+recipient above. Enable with `INVESTMENT_BACKTESTS_ENABLED`.
+A run evaluates fixed rules and does not tune or promote them.
+
+Optional `paper_bars` in the daily feed maps XTB symbols to arrays of session
+opening observations. The simulator uses archived recommendations, first
+available openings inside the recorded entry range, accepted liquidity and
+identity, and planned exits. Bars carry `open_at`, `isin`, `currency`,
+`price`, `fx_eur`, `liquidity_ok`, `buy_cost_eur`, `sell_cost_eur` and
+`net_distributions_eur_per_share`. The current paper model uses independently
+sized lots and a 366-day recommendation window. Its results cannot enter the
+actual ledger or the sell engine. The dashboard reads up to 60 recent daily
+records. Supabase preserves earlier daily records.

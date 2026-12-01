@@ -24,7 +24,7 @@ function signOut() {
     preview = null;
     byId('dashboard').hidden = true;
     byId('signin').hidden = false;
-    for (const id of ['positions', 'transactions', 'batches', 'signals-list', 'preview']) byId(id).replaceChildren();
+    for (const id of ['positions', 'transactions', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history']) byId(id).replaceChildren();
     byId('transaction').reset();
     byId('imports').reset();
     byId('ocr-output').value = '';
@@ -73,7 +73,7 @@ async function refresh() {
     const [ledger, batches, daily] = await Promise.all([
         request('/rest/v1/investment_ledger?order=occurred_at.desc,id.desc&limit=500'),
         request('/rest/v1/investment_batches?order=confirmed_at.desc&limit=100'),
-        request('/rest/v1/investment_daily?order=report_date.desc&limit=1'),
+        request('/rest/v1/investment_daily?order=report_date.desc&limit=60'),
     ]);
     table(byId('transactions'), ['Date', 'Symbol', 'Type', 'Quantity', 'Price', 'Currency', 'Fees EUR'],
           ledger.map(row => [row.occurred_at.slice(0, 10), row.symbol, row.kind, row.quantity, row.price, row.currency, row.fee_eur]));
@@ -92,6 +92,14 @@ async function refresh() {
         return [batch.confirmed_at.slice(0, 10), batch.kind, batch.as_of, reverse];
     }));
     const summary = daily[0]?.report;
+    if (summary?.actual) table(byId('actual-performance'), ['Invested EUR', 'Value EUR', 'Realised EUR', 'Dividends EUR'],
+        [[summary.actual.invested_eur, summary.value_eur, summary.actual.realised_eur, summary.actual.dividends_eur]]);
+    else byId('actual-performance').textContent = 'Actual valuation unavailable.';
+    if (summary?.paper) table(byId('paper-performance'), ['Signal date', 'Symbol', 'Entry', 'Exit', 'P/L EUR'],
+        summary.paper.positions.map(x => [x.signal_date, x.symbol, x.filled_at, x.closed_at, x.pnl_eur]));
+    else byId('paper-performance').textContent = 'Paper execution data unavailable.';
+    table(byId('recommendation-history'), ['Date', 'Symbol', 'Strategy', 'Planned exit'],
+          daily.flatMap(d => (d.report.buys || []).map(x => [d.report_date, x.symbol, x.strategy, x.exit_on])));
     table(byId('positions'), ['Symbol', 'Quantity', 'Planned exit'],
           (summary?.lots || []).map(x => [x.symbol, x.quantity, x.exit_on]));
     const signals = byId('signals-list');

@@ -4,6 +4,7 @@ from decimal import Decimal
 from statistics import median
 import re
 
+from .calendar import next_session
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
@@ -142,12 +143,18 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             if net <= 0 or score < Decimal(str(promotion['minimum_score'])):
                 continue
             days = promotion['holding_days']
+            planned = cutoff.date() + timedelta(days=days)
+            session = next_session(row['exchange'], planned)
+            if session is None:
+                continue
             output.append(dict(
                 rank=len(output)+1, symbol=instrument.symbol, name=instrument.name,
+                isin=instrument.isin, cutoff=cutoff.isoformat(), quantity_step=str(fraction),
+                minimum=str(instrument.fraction_minimum or instrument.minimum),
                 exchange=row['exchange'], currency=instrument.currency, quote_timestamp=row['quoted_at'],
                 price=str(price), entry_low=str(price * Decimal('0.99')), entry_high=str(high),
                 target=str(target), net_eur=str(net.quantize(Decimal('.01'))), holding_days=days,
-                exit_on=(cutoff.date() + timedelta(days=days)).isoformat(),
+                exit_on=session.isoformat(),
                 early_exit=row['early_exit'], downside=row['downside'], score=str(round(score, 4)),
                 strategy=version, thesis=row['thesis'], catalysts=row.get('catalysts', []),
                 risks=row['risks'], confidence=promotion['independent_test_report'], sources=row['sources'],

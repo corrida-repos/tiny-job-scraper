@@ -105,3 +105,26 @@ class InvestmentTests(unittest.TestCase):
         self.assertIn('Investment analysis was unavailable', body)
         self.assertLess(body.index('Jobs'), body.index('Daily Investment Report'))
         self.assertLess(body.index('Daily Investment Report'), body.index('Run notes'))
+
+    def test_calendar_skips_us_market_holiday(self):
+        from pm_scraper.investment.calendar import next_session
+
+        self.assertEqual(next_session('XNYS', date(2026, 12, 25)), date(2026, 12, 28))
+        self.assertIsNone(next_session('NOT-A-MIC', TODAY))
+
+    def test_paper_respects_entry_band_and_does_not_change_actual_portfolio(self):
+        from pm_scraper.investment.paper import simulate
+
+        recommendation = {'symbol': 'AAPL.US', 'isin': 'US0378331005', 'currency': 'USD',
+                          'cutoff': '2026-11-16T08:00:00Z', 'entry_low': '99', 'entry_high': '101',
+                          'exit_on': '2026-11-20', 'quantity_step': '.0001', 'minimum': '1'}
+        bar = {'open_at': '2026-11-16T13:00:00Z', 'price': '100', 'fx_eur': '1',
+               'isin': recommendation['isin'], 'currency': 'USD', 'liquidity_ok': True,
+               'buy_cost_eur': '1', 'sell_cost_eur': '1', 'net_distributions_eur_per_share': '0'}
+        series = {'AAPL.US': [bar, dict(bar, open_at='2026-11-20T13:00:00Z', price='110')]}
+        archive = [('2026-11-16', [recommendation])]
+        paper = simulate(archive, series, NOW, '50')
+        self.assertEqual(Decimal(paper['pnl_eur']), Decimal(3))
+        self.assertTrue(paper['positions'][0]['closed_at'])
+        self.assertFalse(replay([], TODAY).lots)
+        self.assertFalse(simulate(archive, {'AAPL.US': [dict(bar, price='105')]}, NOW, '50')['positions'])
