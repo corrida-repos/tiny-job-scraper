@@ -31,10 +31,23 @@ class DataReportTests(unittest.TestCase):
         self.assertIn('Sportradar', names)
         self.assertFalse(names & {'Blip', 'Betsson Group', 'Feedzai', 'OLX Group', 'Bosch',
                                   'Nokia', 'OutSystems', 'Santander', 'Bending Spoons', 'Vestas',
-                                  'Vodafone', 'Ericsson', 'Personio'})
+                                  'Accenture', 'Vodafone', 'Ericsson', 'Personio'})
         infineon = next(c['source'] for c in rows if c['name'] == 'Infineon Technologies')
         self.assertEqual(infineon['max_pages'], 200)
         self.assertEqual(infineon['budget_seconds'], 600)
+
+    def test_user_exclusions_apply_independently_of_layoff_evidence(self):
+        config = Path(__file__).resolve().parents[1] / 'config'
+        rows = json.loads((config / 'data-employers.json').read_text())
+        excluded = {'Accenture', 'Vodafone'}
+        for row in rows:
+            if row['name'] in excluded:
+                row.pop('exclude_for_layoffs', None)
+        with TemporaryDirectory() as temp:
+            isolated = Path(temp)
+            (isolated / 'data-employers.json').write_text(json.dumps(rows))
+            (isolated / 'companies.json').write_text((config / 'companies.json').read_text())
+            self.assertFalse(excluded & {company['name'] for company in employers(isolated)})
 
     def test_teamtailor_reads_turbo_pages_and_requires_end_marker(self):
         url = 'https://example.org/jobs'

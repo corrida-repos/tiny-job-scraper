@@ -722,7 +722,8 @@
     "exclude_for_layoffs": [
       "https://investor.accenture.com/~/media/Files/A/Accenture-IR-V3/quarterly-earnings/2023/q2fy23/q2fy23-conference-call-transcript.pdf#page=3",
       "https://www.sec.gov/Archives/edgar/data/1467373/000146737325000217/acn-20250831.htm"
-    ]
+    ],
+    "exclude_by_request": true
   },
   {
     "rank": 77,
@@ -1297,7 +1298,8 @@
     "exclude_for_layoffs": [
       "https://www.reuters.com/business/media-telecom/vodafone-germany-400-mln-eur-restructuring-affect-2000-jobs-2024-03-26/",
       "https://www.reuters.com/business/vodafone-deutschland-axe-2300-jobs-it-steps-up-cost-cutting-efforts-2026-11-09/"
-    ]
+    ],
+    "exclude_by_request": true
   },
   {
     "rank": 134,
