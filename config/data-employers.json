@@ -1634,8 +1634,10 @@
     "name": "Lucca",
     "careers_url": "https://www.lucca.fr/recrutement/",
     "source": {
-      "adapter": "teamtailor",
-      "listing_url": "https://jobs.luccasoftware.com/jobs"
+      "adapter": "html",
+      "listing_url": "https://jobs.world.luccasoftware.com/lucca",
+      "job_pattern": "^https://jobs\\.world\\.luccasoftware\\.com/lucca/[^/?#]+-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/?$",
+      "page_pattern": "[?&]page=\\d+"
     },
     "origin": "FR"
   },
