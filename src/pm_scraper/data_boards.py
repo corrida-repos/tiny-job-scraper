@@ -305,6 +305,17 @@ class DataFetcher(Fetcher):
                 location = '; '.join(require_list(row, 'locations'))
                 self.r.jobs.append(self.detail(self.new(title, target, str(job_id), location=location)))
 
+    def counted_html(self):
+        body = self.read(self.s['listing_url'])
+        headings = document(body).xpath(self.s['total_xpath'])
+        total = re.fullmatch(self.s['total_pattern'], ' '.join(headings[0].text_content().split())) if len(headings) == 1 else None
+        if not total:
+            raise FetchError('HTML vacancy count missing', 'schema_changed')
+        self.html(initial_body=body)
+        expected = int(total[1])
+        if self.r.discovered != expected:
+            self.partial(f'HTML listing returned {self.r.discovered} unique vacancies of {expected}')
+
     def successfactors_listing(self):
         listing = self.s['listing_url']
         body = self.read(listing)

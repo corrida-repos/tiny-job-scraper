@@ -26,7 +26,7 @@ def company(count):
 class DataReportTests(unittest.TestCase):
     def test_watchlist(self):
         rows = employers(Path(__file__).resolve().parents[1]/'config')
-        self.assertEqual(len(rows), 186)
+        self.assertEqual(len(rows), 177)
         names = {c['name'] for c in rows}
         self.assertIn('Sportradar', names)
         self.assertFalse(names & {'Blip', 'Betsson Group', 'Feedzai', 'OLX Group', 'Bosch',
@@ -39,7 +39,9 @@ class DataReportTests(unittest.TestCase):
     def test_user_exclusions_apply_independently_of_layoff_evidence(self):
         config = Path(__file__).resolve().parents[1] / 'config'
         rows = json.loads((config / 'data-employers.json').read_text())
-        excluded = {'Accenture', 'Vodafone'}
+        excluded = {'Accenture', 'Vodafone', 'sennder', 'F-Secure', 'Bird', 'Tradeshift',
+                    'Siteimprove', 'Klarna', 'Forto', 'Software AG', 'Dassault Systèmes',
+                    'Hexagon', 'Basware'}
         for row in rows:
             if row['name'] in excluded:
                 row.pop('exclude_for_layoffs', None)
@@ -123,6 +125,22 @@ class DataReportTests(unittest.TestCase):
                     self.assertEqual(job.location, 'Portugal')
                 else:
                     self.assertIn('identity mismatch', job.metadata['detail_error'])
+
+    def test_counted_html_requires_inventory_to_match_the_published_total(self):
+        company = {
+            'id': 'example', 'name': 'Example', 'source': {
+                'adapter': 'counted_html', 'listing_url': 'https://example.org/careers',
+                'total_xpath': '//h3', 'total_pattern': r'(\d+) Job offers?',
+                'job_pattern': '/vacancy/',
+            },
+        }
+        for total in (1, 2):
+            with self.subTest(total=total):
+                client = Mock()
+                client.text.return_value = f'<h3>{total} Job offers</h3><a href="/vacancy/1">Accountant</a>'
+                result = DataFetcher(client, DataRoles()).fetch(company)
+                self.assertEqual(result.complete, total == 1)
+                self.assertEqual(result.discovered, 1)
 
     def test_scoped_empty_search_requires_the_requested_location(self):
         url = 'https://example.org/search/?locationsearch=Portugal'

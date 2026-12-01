@@ -1159,7 +1159,15 @@
   {
     "rank": 121,
     "name": "IONOS",
-    "careers_url": "https://jobs.ionos.de/career/all-jobs"
+    "careers_url": "https://jobs.ionos.de/career/all-jobs",
+    "source": {
+      "adapter": "counted_html",
+      "listing_url": "https://jobs.ionos.de/career/all-jobs",
+      "total_xpath": "//h3[contains(@class, \"subheadline\") and contains(., \"Job offers\")]",
+      "total_pattern": "(\\d+) Job offers?",
+      "link_xpath": "//table[contains(@class, \"content-table\")]//h5/a[@href]",
+      "job_pattern": "^https://jobs\\.ionos\\.de/career/all-jobs/detailed-view/\\d+-[^/?#]+/?$"
+    }
   },
   {
     "rank": 122,
@@ -1184,7 +1192,8 @@
     "source": {
       "adapter": "career_site",
       "listing_url": "https://jobs.gem.com/senndertechnologies-gmbh"
-    }
+    },
+    "exclude_by_request": true
   },
   {
     "rank": 125,
@@ -1441,7 +1450,8 @@
       "adapter": "career_site",
       "listing_url": "https://cdn.jobylon.com/jobs/companies/2391/embed/v3/"
     },
-    "origin": "FI"
+    "origin": "FI",
+    "exclude_by_request": true
   },
   {
     "rank": 146,
@@ -1613,7 +1623,11 @@
     "rank": 162,
     "name": "Ocado Group",
     "careers_url": "https://careers.ocadogroup.com/jobs",
-    "origin": "GB"
+    "origin": "GB",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "ocadogroup"
+    }
   },
   {
     "rank": 163,
@@ -1650,17 +1664,20 @@
   {
     "rank": 166,
     "name": "Bird",
-    "careers_url": "https://bird.com/careers"
+    "careers_url": "https://bird.com/careers",
+    "exclude_by_request": true
   },
   {
     "rank": 167,
     "name": "Tradeshift",
-    "careers_url": "https://tradeshift.com/careers/"
+    "careers_url": "https://tradeshift.com/careers/",
+    "exclude_by_request": true
   },
   {
     "rank": 168,
     "name": "Siteimprove",
-    "careers_url": "https://careers.siteimprove.com/open-positions/"
+    "careers_url": "https://careers.siteimprove.com/open-positions/",
+    "exclude_by_request": true
   },
   {
     "rank": 169,
@@ -1764,7 +1781,8 @@
     "exclude_for_layoffs": [
       "https://www.paymentsdive.com/news/klarna-revamps-operations-cuts-700-employees-BNPL-payments/624265/",
       "https://www.axios.com/pro/fintech-deals/2022/09/22/klarna-holds-a-second-round-of-layoffs"
-    ]
+    ],
+    "exclude_by_request": true
   },
   {
     "rank": 179,
@@ -1775,7 +1793,8 @@
       "https://theloadstar.com/forto-axed-10-of-staff-but-is-now-lean-enough-to-weather-the-downturn/",
       "https://theloadstar.com/forto-lays-off-more-staff-as-it-closes-offices-in-bremen-and-madrid/",
       "https://theloadstar.com/forto-sharpens-commercial-priorities-as-it-lays-off-one-third-of-staff/"
-    ]
+    ],
+    "exclude_by_request": true
   },
   {
     "rank": 180,
@@ -1811,13 +1830,15 @@
       "adapter": "career_site",
       "listing_url": "https://jobs.dayforcehcm.com/en-US/sagann/SAGPORTAL"
     },
-    "origin": "DE"
+    "origin": "DE",
+    "exclude_by_request": true
   },
   {
     "rank": 183,
     "name": "Dassault Systèmes",
     "careers_url": "https://www.3ds.com/careers/jobs",
-    "origin": "FR"
+    "origin": "FR",
+    "exclude_by_request": true
   },
   {
     "rank": 184,
@@ -1867,7 +1888,8 @@
       "adapter": "phenom",
       "base": "https://hexagon.com"
     },
-    "origin": "SE"
+    "origin": "SE",
+    "exclude_by_request": true
   },
   {
     "rank": 189,
@@ -1884,7 +1906,8 @@
     "rank": 190,
     "name": "Basware",
     "careers_url": "https://careers.basware.com/",
-    "origin": "FI"
+    "origin": "FI",
+    "exclude_by_request": true
   },
   {
     "rank": 191,
