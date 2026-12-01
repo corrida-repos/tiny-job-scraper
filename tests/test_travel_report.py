@@ -194,8 +194,8 @@ class TravelReportTests(unittest.TestCase):
         # Execute the actual workflow gate without adding a YAML dependency.
         gate = workflow.split("python - <<'PYGATE'\n", 1)[1].split('          PYGATE', 1)[0]
         gate = '\n'.join(line[10:] for line in gate.splitlines())
-        for month, expected_hour in [(1, 6), (7, 5)]:
-            for cron_hour in (5, 6):
+        for month, expected_hour in [(1, 4), (7, 3)]:
+            for cron_hour in (3, 4):
                 class Clock(datetime):
                     @classmethod
                     def now(cls, tz=None):
@@ -203,10 +203,13 @@ class TravelReportTests(unittest.TestCase):
                         return datetime(2026, month, 10, 9, tzinfo=travel.LISBON)
                 with tempfile.TemporaryDirectory() as temp:
                     output = Path(temp) / 'gate'
-                    env = {'EVENT_NAME': 'schedule', 'EVENT_SCHEDULE': f'53 {cron_hour} * * *', 'GITHUB_OUTPUT': str(output)}
+                    env = {'EVENT_NAME': 'schedule', 'EVENT_SCHEDULE': f'33 {cron_hour} * * *', 'GITHUB_OUTPUT': str(output), 'GITHUB_ENV': str(Path(temp) / 'env')}
                     with patch.dict('os.environ', env), patch('datetime.datetime', Clock):
                         exec(gate, {})
                     self.assertEqual(output.exists(), cron_hour == expected_hour)
+                    if output.exists():
+                        target = datetime(2026, month, 10, 6, tzinfo=travel.LISBON)
+                        self.assertEqual((Path(temp) / 'env').read_text(), f'REPORT_SEND_AT={int(target.timestamp())}\n')
 
 
 if __name__ == '__main__':

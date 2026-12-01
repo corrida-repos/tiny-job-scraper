@@ -4,7 +4,7 @@ The workflow is `.github/workflows/daily-jobs.yml`. Daily delivery was enabled
 after the recipient confirmed the test email and paused the original ChatGPT
 task. No repository variable is required. To pause it, open Actions → Tiny’s Daily
 Report → Disable workflow; re-enable it there when ready.
-The workflow starts at 06:53 Lisbon to target email delivery before 08:00.
+The workflow starts at 04:33 Lisbon to target email delivery at 06:00.
 GitHub schedules may start late; delivery is not an exact-time service guarantee. Two UTC triggers are filtered against the date's Lisbon UTC
 offset so only the appropriate trigger runs, including daylight-saving changes.
 

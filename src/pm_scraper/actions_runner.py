@@ -15,6 +15,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from email.message import EmailMessage
 import zipfile
@@ -311,6 +312,8 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
         write_meta(folder,meta)
         try:
             persist(folder,checkout,key,'Prepare '+marker)
+            if os.environ.get('REPORT_SEND_AT'):
+                time.sleep(max(0, int(os.environ['REPORT_SEND_AT']) - time.time()))
             attempt['status']='sending';write_meta(folder,meta)
             persist(folder,checkout,key,'Record send intent '+marker)
         except subprocess.CalledProcessError:

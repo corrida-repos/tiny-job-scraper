@@ -26,9 +26,9 @@ fails, the email is sent without it. The plain-text part is still the Markdown.
 
 ## Schedule
 
-`.github/workflows/daily-jobs.yml` starts at **06:53 Europe/Lisbon**, every day,
+`.github/workflows/daily-jobs.yml` starts at **04:33 Europe/Lisbon**, every day,
 leaving time for the scraper's 37-minute retrieval limit and report generation
-before the requested **08:00** delivery target. Summer and winter UTC triggers
+before the requested **06:00** delivery target. A prepared report waits until 06:00 for sending. Summer and winter UTC triggers
 are filtered by Lisbon's offset. A delayed run still selects the right seasonal
 trigger. GitHub scheduling and email transport can delay delivery; this is a
 target, not a guaranteed deadline. No second scheduler or email is introduced.
