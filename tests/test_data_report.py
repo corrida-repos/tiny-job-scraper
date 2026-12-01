@@ -3,9 +3,9 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from pm_scraper.data_boards import employers
+from pm_scraper.data_boards import DataFetcher, employers
 from pm_scraper.data_report import attach_data_report, section
 from pm_scraper.data_roles import DataRoles
 from pm_scraper.email_design import render_draft_html
@@ -31,6 +31,94 @@ class DataReportTests(unittest.TestCase):
         self.assertIn('Sportradar', names)
         self.assertFalse(names & {'Blip', 'Betsson Group', 'Feedzai', 'OLX Group', 'Bosch',
                                   'Nokia', 'OutSystems', 'Santander', 'Bending Spoons'})
+        infineon = next(c['source'] for c in rows if c['name'] == 'Infineon Technologies')
+        self.assertEqual(infineon['max_pages'], 200)
+        self.assertEqual(infineon['budget_seconds'], 600)
+
+    def test_teamtailor_reads_turbo_pages_and_requires_end_marker(self):
+        url = 'https://example.org/jobs'
+        first = '''
+            <turbo-frame id="jobs_list">
+              <ul id="jobs_list_container"><li><a href="/jobs/1-accountant">Accountant</a></li></ul>
+              <div id="show_more_button"><a href="/jobs/show_more?page=2">Show more</a></div>
+            </turbo-frame>
+        '''
+        second = '''
+            <turbo-stream action="append" target="jobs_list_container"><template>
+              <li><a href="/jobs/2-manager">Manager</a></li>
+            </template></turbo-stream>
+        '''
+        end = '<turbo-stream action="update" target="show_more_button"><template></template></turbo-stream>'
+        source = dict(id='x', name='Example', careers_url=url, source={'adapter': 'teamtailor'})
+        for marker in (end, ''):
+            with self.subTest(end_marker=bool(marker)):
+                client = Mock()
+                client.text.side_effect = [first, second + marker]
+                result = DataFetcher(client, DataRoles()).fetch(source)
+                self.assertEqual(result.complete, bool(marker))
+                self.assertEqual(result.discovered, 2)
+                client.text.assert_called_with(url + '/show_more?page=2', payload=None, form=None,
+                                               headers={'Accept': 'text/vnd.turbo-stream.html'})
+
+    def test_capgemini_reconciles_scoped_inventory(self):
+        url = 'https://example.org/wp-json/llm/v1/jobs'
+        source = dict(id='x', name='Example', careers_url='https://example.org',
+                      source={'adapter': 'capgemini_jobs', 'jobs_url': url})
+        first = {'type': 'job_index', 'page': 1, 'count': 2, 'applied_filters': {'country_code': 'en-pt'},
+                 'links': {'next': url + '?page=2'},
+                 'items': [{'id': '1', 'title': 'Accountant', 'country_code': 'en-pt',
+                            'html_url': 'https://example.org/jobs/1/'}]}
+        second = dict(first, page=2, links={'next': None})
+        for identity in ('2', '1'):
+            with self.subTest(second_id=identity):
+                second['items'] = [dict(first['items'][0], id=identity,
+                                        html_url=f'https://example.org/jobs/{identity}/')]
+                client = Mock()
+                client.json.side_effect = [first, second]
+                result = DataFetcher(client, DataRoles()).fetch(source)
+                self.assertEqual(result.complete, identity == '2')
+                self.assertEqual(result.discovered, 2 if identity == '2' else 1)
+
+    def test_scoped_empty_search_requires_the_requested_location(self):
+        url = 'https://example.org/search/?locationsearch=Portugal'
+        source = dict(id='x', name='Example', careers_url=url, source={
+            'adapter': 'successfactors_listing', 'listing_url': url, 'job_pattern': '/vacancy/',
+            'empty_pattern': 'no hay ninguna vacante acorde a sus preferencias',
+        })
+        for location in ('Portugal', 'Spain'):
+            with self.subTest(location=location):
+                client = Mock()
+                client.text.return_value = f'''
+                    <div id="noresults">No hay ninguna vacante acorde a sus preferencias
+                      <span class="securitySearchString">{location}</span>
+                    </div>
+                '''
+                result = DataFetcher(client, DataRoles()).fetch(source)
+                self.assertEqual(result.complete, location == 'Portugal')
+
+    def test_revolut_does_not_infer_portugal_remote_from_foreign_location(self):
+        url = 'https://example.org/careers/'
+        identity = '7fdeec15-cd49-4ca9-b509-ae6ca2613cd5'
+        listing = {'id': identity, 'text': 'Data Engineer', 'locations': [
+            {'name': 'Lisbon', 'type': 'office', 'country': 'Portugal'},
+            {'name': 'Spain - Remote', 'type': 'remote', 'country': 'Spain'},
+        ]}
+        detail = dict(listing, description='Build and maintain data pipelines across several business units using Python.')
+
+        def page(props):
+            payload = json.dumps({'props': {'pageProps': props}})
+            return f'<script id="__NEXT_DATA__" type="application/json">{payload}</script>'
+
+        client = Mock()
+        client.text.side_effect = [page({'positions': [listing], 'isLanding': True}), page({'position': detail})]
+        result = DataFetcher(client, DataRoles()).fetch(dict(
+            id='x', name='Example', careers_url=url, source={'adapter': 'revolut_jobs'},
+        ))
+        self.assertTrue(result.complete)
+        job, = result.jobs
+        self.assertEqual(job.location, 'Lisbon')
+        self.assertEqual(job.workplace, 'unknown')
+        self.assertIn('remote arrangement', DataRoles().evaluate(job)['unknown'])
 
     def test_freshness_boundary_and_retry(self):
         for count, first, expected in [(20, True, 48), (21, True, 12), (21, False, 48)]:
@@ -82,9 +170,7 @@ class DataReportTests(unittest.TestCase):
         self.assertEqual(local_salary(job), (55000, 65000))
 
     def test_official_link_discovery(self):
-        from pm_scraper.data_boards import DataFetcher
         from pm_scraper.http import FetchError
-        from unittest.mock import Mock
         client = Mock()
         url = 'https://example.org/jobs'
         def page(target, **kwargs):

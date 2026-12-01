@@ -66,11 +66,12 @@ class Fetcher:
         self.r.source_urls = list(dict.fromkeys(self.r.source_urls))
         return self.r
 
-    def read(self, url, *, payload=None, as_json=False, form=None, refresh=False):
+    def read(self, url, *, payload=None, as_json=False, form=None, refresh=False, headers=None):
         if time.monotonic() > self.deadline: raise FetchError("Per-source time budget reached; remaining coverage unverified", "budget_exceeded")
         self.r.source_urls.append(url)
         self.r.pages += 1
         cache_options={'refresh':True} if refresh else {}
+        if headers is not None: cache_options['headers']=headers
         if as_json: return self.http.json(url, payload=payload, form=form, public_api="smartrecruiters-postings" if url.startswith("https://api.smartrecruiters.com/v1/companies/") else None,**cache_options)
         return self.http.text(url, payload=payload, form=form,**cache_options)
 

@@ -14,10 +14,8 @@
     "name": "Hostelworld",
     "careers_url": "https://people.hostelworld.com/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://people.hostelworld.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     },
     "origin": "IE"
@@ -50,25 +48,25 @@
     "name": "Revolut",
     "careers_url": "https://www.revolut.com/en-PT/careers/",
     "source": {
-      "adapter": "career_site",
-      "listing_url": "https://www.revolut.com/en-PT/careers/team/data/"
+      "adapter": "revolut_jobs"
     },
     "origin": "GB"
   },
   {
     "rank": 7,
     "name": "team.blue",
-    "careers_url": "https://careers.team.blue/jobs"
+    "careers_url": "https://careers.team.blue/jobs",
+    "source": {
+      "adapter": "teamtailor"
+    }
   },
   {
     "rank": 8,
     "name": "Keyrus",
     "careers_url": "https://jobs.keyrus.pt/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://jobs.keyrus.pt/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     },
     "origin": "FR"
@@ -109,10 +107,8 @@
     "name": "SDG Group",
     "careers_url": "https://careers.sdggroup.com/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://careers.sdggroup.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     },
     "origin": "IT"
@@ -134,17 +130,20 @@
     "rank": 14,
     "name": "We Are META",
     "careers_url": "https://wearemeta.io/careers/",
-    "origin": "PT"
+    "origin": "PT",
+    "source": {
+      "adapter": "wearemeta_jobs",
+      "jobs_url": "https://wearemeta.io/wp-admin/admin-ajax.php?action=load_jobs",
+      "body_xpath": "//section[contains(concat(\" \", normalize-space(@class), \" \"), \" job-info \")]"
+    }
   },
   {
     "rank": 15,
     "name": "Celfocus",
     "careers_url": "https://careers.celfocus.com/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://careers.celfocus.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     },
     "origin": "PT"
@@ -257,17 +256,19 @@
   {
     "rank": 29,
     "name": "KCS iT",
-    "careers_url": "https://jobpage.cvwarehouse.com/?companyGuid=488b6259-1e95-443a-aefc-c526c05b2d9a&lang=pt-PT"
+    "careers_url": "https://jobpage.cvwarehouse.com/?companyGuid=488b6259-1e95-443a-aefc-c526c05b2d9a&lang=pt-PT",
+    "source": {
+      "adapter": "cvwarehouse",
+      "body_xpath": "//*[contains(concat(\" \", normalize-space(@class), \" \"), \" jobDescriptionText \")]"
+    }
   },
   {
     "rank": 30,
     "name": "Consort Group",
     "careers_url": "https://careers.consort-group.com/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://careers.consort-group.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     }
   },
@@ -304,7 +305,14 @@
   {
     "rank": 35,
     "name": "Neotalent Conclusion",
-    "careers_url": "https://neotalentconclusion.com/en/careers/job-opportunities/"
+    "careers_url": "https://neotalentconclusion.com/en/careers/job-opportunities/",
+    "source": {
+      "adapter": "html",
+      "job_pattern": "^https://neotalentconclusion\\.com/single-job\\?[^#]*\\bid=\\d+",
+      "page_pattern": "[?&]pagenum=\\d+",
+      "title_xpath": "ancestor::div[contains(@class,\"job-card\")][1]//h2",
+      "listing_url": "https://neotalentconclusion.com/en/careers/job-opportunities/"
+    }
   },
   {
     "rank": 36,
@@ -316,7 +324,14 @@
   {
     "rank": 37,
     "name": "Unit4",
-    "careers_url": "https://careers.unit4.com/jobs"
+    "careers_url": "https://careers.unit4.com/jobs",
+    "source": {
+      "adapter": "html",
+      "job_pattern": "^https://careers\\.unit4\\.com/jobs/[0-9a-f-]{36}(?:[/?#]|$)",
+      "page_pattern": "[?&]page=\\d+",
+      "title_xpath": ".//h2|.//h3|.//h4",
+      "listing_url": "https://careers.unit4.com/jobs"
+    }
   },
   {
     "rank": 38,
@@ -343,7 +358,13 @@
     "name": "Aiven",
     "careers_url": "https://aiven.io/careers/job",
     "source_ref": "aiven",
-    "origin": "FI"
+    "origin": "FI",
+    "source": {
+      "adapter": "html",
+      "job_pattern": "^https://careers\\.aiven\\.io/openings/\\d+",
+      "title_xpath": ".//p",
+      "listing_url": "https://aiven.io/careers/job"
+    }
   },
   {
     "rank": 41,
@@ -387,7 +408,7 @@
     "name": "GFT",
     "careers_url": "https://jobs.gft.com/",
     "source": {
-      "adapter": "html",
+      "adapter": "successfactors_listing",
       "listing_url": "https://jobs.gft.com/search/?q=&locationsearch=Portugal",
       "job_pattern": "/job[s]?/[^?#]+/\\d+",
       "page_pattern": "[?&]startrow="
@@ -398,7 +419,12 @@
     "rank": 46,
     "name": "Sngular",
     "careers_url": "https://www.sngular.com/talent-and-culture/jobs",
-    "origin": "ES"
+    "origin": "ES",
+    "source": {
+      "adapter": "html",
+      "job_pattern": "^https://www\\.sngular\\.com/talent-and-culture/jobs/\\d+/",
+      "listing_url": "https://www.sngular.com/talent-and-culture/jobs"
+    }
   },
   {
     "rank": 47,
@@ -426,7 +452,14 @@
     "rank": 50,
     "name": "FOX IT",
     "careers_url": "https://www.foxit.pt/jobs",
-    "origin": "PT"
+    "origin": "PT",
+    "source": {
+      "adapter": "html",
+      "job_pattern": "^https://www\\.foxit\\.pt/jobs/[^/?#]+-[0-9a-f]+",
+      "fetch_all_details": true,
+      "detail_title_xpath": "//main//h1|//article//h1|//h1",
+      "listing_url": "https://www.foxit.pt/jobs"
+    }
   },
   {
     "rank": 51,
@@ -446,8 +479,8 @@
     "name": "Capgemini",
     "careers_url": "https://www.capgemini.com/careers/",
     "source": {
-      "adapter": "career_site",
-      "listing_url": "https://www.capgemini.com/careers/join-capgemini/job-search/"
+      "adapter": "capgemini_jobs",
+      "jobs_url": "https://www.capgemini.com/wp-json/llm/v1/jobs"
     },
     "origin": "FR"
   },
@@ -469,7 +502,13 @@
   {
     "rank": 56,
     "name": "Mimacom",
-    "careers_url": "https://www.mimacom.com/careers"
+    "careers_url": "https://www.mimacom.com/careers",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://www.mimacom.com/jobs",
+      "job_pattern": "^https://www\\.mimacom\\.com/jobs/[^/?#]+",
+      "title_xpath": "ancestor::li[1]//h2|ancestor::li[1]//h3|ancestor::li[1]//h4|ancestor::li[1]//h5"
+    }
   },
   {
     "rank": 57,
@@ -484,7 +523,12 @@
     "rank": 58,
     "name": "valantic",
     "careers_url": "https://www.valantic.com/en/careers/",
-    "origin": "DE"
+    "origin": "DE",
+    "source": {
+      "adapter": "valantic_jobs",
+      "jobs_url": "https://www.valantic.com/wp-content/json/jobs-data-en.json",
+      "body_xpath": "//div[contains(concat(\" \", normalize-space(@class), \" \"), \" styled-content \") and .//h2]"
+    }
   },
   {
     "rank": 59,
@@ -748,7 +792,11 @@
   {
     "rank": 87,
     "name": "Perk",
-    "careers_url": "https://www.perk.com/careers/"
+    "careers_url": "https://www.perk.com/careers/",
+    "source": {
+      "adapter": "ashby",
+      "board": "perk"
+    }
   },
   {
     "rank": 88,
@@ -816,7 +864,7 @@
     "name": "Atos",
     "careers_url": "https://www.atos.ai/en/careers",
     "source": {
-      "adapter": "html",
+      "adapter": "successfactors_listing",
       "listing_url": "https://jobs.atos.net/search/?q=&locationsearch=Portugal",
       "job_pattern": "/job[s]?/[^?#]+/\\d+",
       "page_pattern": "[?&]startrow="
@@ -876,10 +924,8 @@
     "name": "Seedtag",
     "careers_url": "https://jobs.seedtag.com/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://jobs.seedtag.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     }
   },
@@ -914,10 +960,8 @@
     "name": "RavenPack",
     "careers_url": "https://www.ravenpack.com/company/careers",
     "source": {
-      "adapter": "html",
-      "listing_url": "https://ravenpack.teamtailor.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page"
+      "adapter": "teamtailor",
+      "listing_url": "https://ravenpack.teamtailor.com/jobs"
     },
     "origin": "ES"
   },
@@ -977,10 +1021,8 @@
     "name": "Spendesk",
     "careers_url": "https://career.spendesk.com/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://career.spendesk.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     },
     "origin": "FR"
@@ -1043,7 +1085,12 @@
   {
     "rank": 117,
     "name": "Exxeta",
-    "careers_url": "https://jobs.exxeta.com/search"
+    "careers_url": "https://jobs.exxeta.com/search",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.exxeta.com/search",
+      "job_pattern": "^https://jobs\\.exxeta\\.com/jobs/[^/?#]+/[0-9a-f-]{36}(?:[/?#]|$)"
+    }
   },
   {
     "rank": 118,
@@ -1205,7 +1252,13 @@
     "rank": 134,
     "name": "Vestas",
     "careers_url": "https://careers.vestas.com/search/?q=&locationsearch=",
-    "source_ref": "vestas"
+    "source_ref": "vestas",
+    "source": {
+      "listing_url": "https://careers.vestas.com/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job/[^?#]+",
+      "page_pattern": "[?&]startrow=\\d+",
+      "adapter": "successfactors_listing"
+    }
   },
   {
     "rank": 135,
@@ -1342,10 +1395,8 @@
     "name": "Vincit",
     "careers_url": "https://www.vincit.com/careers",
     "source": {
-      "adapter": "html",
-      "listing_url": "https://vincitoyj.teamtailor.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page"
+      "adapter": "teamtailor",
+      "listing_url": "https://vincitoyj.teamtailor.com/jobs"
     },
     "origin": "FI"
   },
@@ -1496,7 +1547,7 @@
     "name": "Volvo Group",
     "careers_url": "https://jobs.volvogroup.com/?locale=en_US",
     "source": {
-      "adapter": "html",
+      "adapter": "successfactors_listing",
       "listing_url": "https://jobs.volvogroup.com/search/?q=&locationsearch=Portugal",
       "job_pattern": "/job[s]?/[^?#]+/\\d+",
       "page_pattern": "[?&]startrow="
@@ -1558,9 +1609,8 @@
     "name": "Lucca",
     "careers_url": "https://www.lucca.fr/recrutement/",
     "source": {
-      "adapter": "html",
-      "listing_url": "https://jobs.luccasoftware.com/jobs",
-      "job_pattern": "/jobs/\\d+-"
+      "adapter": "teamtailor",
+      "listing_url": "https://jobs.luccasoftware.com/jobs"
     },
     "origin": "FR"
   },
@@ -1569,10 +1619,8 @@
     "name": "PayFit",
     "careers_url": "https://careers.payfit.com/jobs",
     "source": {
-      "adapter": "html",
+      "adapter": "teamtailor",
       "listing_url": "https://careers.payfit.com/jobs",
-      "job_pattern": "/jobs/\\d+-",
-      "page_pattern": "/jobs\\?.*page",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     },
     "origin": "FR"
@@ -1841,10 +1889,11 @@
     "name": "MAPFRE",
     "careers_url": "https://jobs.mapfre.com/",
     "source": {
-      "adapter": "html",
+      "adapter": "successfactors_listing",
       "listing_url": "https://jobs.mapfre.com/search/?q=&locationsearch=Portugal",
       "job_pattern": "/job[s]?/[^?#]+/\\d+",
-      "page_pattern": "[?&]startrow="
+      "page_pattern": "[?&]startrow=",
+      "empty_pattern": "no hay ninguna vacante acorde a sus preferencias"
     },
     "origin": "ES"
   }

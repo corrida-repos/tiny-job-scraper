@@ -13,17 +13,18 @@ from .posting_dates import publication_candidate
 def scan(company):
     client = HttpClient(timeout=8, retries=0, max_bytes=12_000_000)
     roles = DataRoles()
-    fetcher = DataFetcher(client, roles, max_pages=10, max_details=20)
+    fetcher = DataFetcher(client, roles, max_details=company['source'].get('max_details', 80))
     result = fetcher.fetch(company)
     jobs = list(result.jobs)
     denied = {'robots_denied', 'robots_unavailable', 'blocked', 'rate_limited'}
-    if not result.complete and not jobs and result.adapter != 'career_site' and result.status not in denied:
-        fallback = fetcher.fetch({**company, 'source': {'adapter': 'career_site', 'budget_seconds': 35}})
+    if not result.complete and not jobs and result.adapter not in {'career_site', 'rendered_site'} and result.status not in denied:
+        fallback = fetcher.fetch({**company, 'source': {'adapter': 'career_site', 'budget_seconds': 35, 'max_pages': 10}})
         jobs.extend(fallback.jobs)
         result.messages.extend(fallback.messages)
         result.discovered = max(result.discovered, fallback.discovered)
-    if not result.complete and not jobs and not result.discovered and result.status not in denied:
-        rendered = fetcher.fetch({**company, 'source': {**company['source'], 'adapter': 'rendered_site', 'budget_seconds': 40}})
+    if not result.complete and not jobs and not result.discovered and result.status not in denied and result.adapter != 'rendered_site':
+        rendered = fetcher.fetch({**company, 'source': {**company['source'], 'adapter': 'rendered_site',
+                                                        'budget_seconds': 40, 'max_pages': 10}})
         jobs.extend(rendered.jobs)
         result.messages.extend(rendered.messages)
         result.discovered = max(result.discovered, rendered.discovered)
@@ -48,9 +49,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=Path('config'))
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--rank', type=int, action='append', choices=range(1, 201), metavar='1–200',
+                        help='check only this employer rank (repeatable)')
     args = parser.parse_args()
+    companies = [company for company in employers(args.config) if not args.rank or company['rank'] in args.rank]
     with args.output.open('w') as stream, ThreadPoolExecutor(max_workers=16) as pool:
-        futures = {pool.submit(scan, company): company for company in employers(args.config)}
+        futures = {pool.submit(scan, company): company for company in companies}
         for future in as_completed(futures):
             company = futures[future]
             try:

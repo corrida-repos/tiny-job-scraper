@@ -187,4 +187,9 @@ The scan reuses employer-specific adapters, follows public listing links and job
 PYTHONPATH=src python -m pm_scraper.data_scan --output /tmp/data-jobs.jsonl
 ```
 
+To recheck particular employers, add `--rank` once for each watchlist rank.
+For example, `--rank 30 --rank 79` checks Consort Group and Infineon.
+A complete source status applies to the inventory or search scope the reader
+checks. Capgemini and the SuccessFactors searches use their Portugal scopes.
+
 The first data section starts with the daily posting window. If more than 20 distinct dated matches qualify, it halves that section’s window until at most 20 remain or it reaches one hour. Unknown and future dates are excluded. The selected window is saved in encrypted production metadata when the draft is checkpointed. Validation runs do not change production settings. A delivery retry uses the prepared email.
