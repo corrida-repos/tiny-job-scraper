@@ -1,4 +1,4 @@
-"""Styled HTML layout for Tiny's Daily Report.
+"""Styled HTML layout for Corrida’s Daily Report.
 
 The Markdown draft stays the plain-text part and the audit record. This module
 only presents it: weather tiles, window cards and charts come from the
@@ -9,7 +9,7 @@ from html import escape
 
 from .branding import render_email_html
 
-JOB_SEPARATOR = '\n---\n\n# Job report\n\n'
+JOB_SEPARATOR = '\n---\n\n# Jobs for Tiny\n\n'
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 PAGE = '#eef0ec'
 CARD = '#ffffff'
@@ -232,7 +232,7 @@ def render_draft_html(draft, embed=True):
         charts = build_charts(visuals)
         travel_html = travel_section(visuals, charts, embed)
         markdown = markdown.split(JOB_SEPARATOR, 1)[1]
-        markdown = '# Job report\n\n' + markdown
+        markdown = '# Jobs for Tiny\n\n' + markdown
     else:
         charts = []
     rendered, attachments = render_email_html(markdown, embed=embed)
@@ -240,7 +240,7 @@ def render_draft_html(draft, embed=True):
     attachments = list(attachments) + ([(cid, data) for cid, data, _ in charts] if embed else [])
     date = visuals.get('date', '') if visuals else ''
     generated = f' · generated {visuals["generated"]}' if visuals and visuals.get('generated') else ''
-    title = escape(draft.get('subject', 'Tiny’s Daily Report'))
+    title = escape(draft.get('subject', 'Corrida’s Daily Report'))
     page = f'''<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
@@ -260,6 +260,6 @@ def render_draft_html(draft, embed=True):
 {body}
 </td></tr>
 <tr><td align="center" style="padding:16px 8px;font-size:11px;color:{MUTED};font-family:{FONT};">
-Tiny’s Daily Report · automated by the tiny-job-scraper workflow</td></tr>
+Corrida’s Daily Report · automated by the tiny-job-scraper workflow</td></tr>
 </table></td></tr></table></body></html>'''
     return page, attachments

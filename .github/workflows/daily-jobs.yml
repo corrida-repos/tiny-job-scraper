@@ -1,4 +1,4 @@
-name: Tiny’s Daily Report
+name: Corrida’s Daily Report
 on:
   workflow_dispatch:
     inputs:

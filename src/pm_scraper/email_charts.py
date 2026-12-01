@@ -1,4 +1,4 @@
-"""PNG charts for Tiny's Daily Report, embedded inline in the HTML email.
+"""PNG charts for Corrida’s Daily Report, embedded inline in the HTML email.
 
 Email clients run no scripts and Gmail strips inline SVG, so charts are static
 PNGs rendered at 2x for sharp display. Every chart is optional: if matplotlib is

@@ -394,5 +394,5 @@ def attach_report(draft, source):
         # Provider errors do not suppress jobs or leak credential-bearing URLs.
         report = '# Weather and driving today\n\nWeather/travel data unavailable for this run; no driving windows can be recommended.\n'
         print('::notice title=Traffic forecasts::Weather/travel data unavailable; no driving windows in this report.')
-    draft['body_markdown'] = report + '\n---\n\n# Job report\n\n' + draft['body_markdown']
+    draft['body_markdown'] = report + '\n---\n\n# Jobs for Tiny\n\n' + draft['body_markdown']
     return draft

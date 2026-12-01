@@ -1,9 +1,9 @@
-# Tiny’s Daily Report
+# Corrida’s Daily Report
 
 The existing production email now starts with today's weather and recommended
 departure windows, followed by the complete job report. Gmail sender, recipient,
 encrypted runtime state and duplicate-send reconciliation use the existing setup.
-The subject is **Tiny’s Daily Report**. A weather failure leaves a visible
+The subject is **Corrida’s Daily Report**. A weather failure leaves a visible
 unavailable section and the job report still goes out. A prepared delivery retry
 uses its original checkpointed draft rather than fetching a different forecast.
 
@@ -67,7 +67,7 @@ below).
 
 ### 3. Verify without sending an email
 
-1. Go to **Actions → Tiny’s Daily Report → Run workflow**, leave `send_email`
+1. Go to **Actions → Corrida’s Daily Report → Run workflow**, leave `send_email`
    unchecked, and run it. Run it before 20:00 Lisbon time so at least two
    future departures remain.
 2. Open the run summary. A **Traffic forecasts** notice reports one of:
