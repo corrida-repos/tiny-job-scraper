@@ -41,7 +41,8 @@ screenshot content is processed locally in the browser.
 
 Upload each XTB account separately. Select **Tiny** or **Cucu**, the holdings
 date, and whether the file shows the complete account. Corrida’s portfolio adds
-the two accounts by exact XTB symbol and retains the account breakdown.
+the two accounts by exact XTB symbol. Sell recommendations and planned exits
+use one combined position per symbol. The holdings table shows combined quantities.
 
 - Upload a CSV, a single-sheet XLSX or supported screenshots. Use
   `symbol,quantity` as the spreadsheet header, with one row per exact XTB
@@ -55,13 +56,19 @@ the two accounts by exact XTB symbol and retains the account breakdown.
   complete only after manually checking and entering the full account.
 - You can add `currency`, `exit_on`, `target` and `stop` to reviewed rows.
   These fields let the report evaluate a planned exit or a verified price
-  trigger for that account. Price triggers require an explicit currency.
+  trigger for the combined holding. A value supplied by either upload applies
+  to that symbol’s full position. If the uploads disagree on a trigger, the
+  report flags it for review and leaves that trigger inactive. Price triggers
+  require an explicit currency.
   Upload dates and account coverage are visible in the report. Holdings do
   not establish entry prices, execution, or realised returns.
 - Actual holdings come exclusively from confirmed, member-labeled uploads.
   Previous manual entries and transaction imports are preserved for audit.
   Buy suggestions and paper fills do not change holdings. Reversing an upload
   restores the preceding confirmed state without discarding history.
+- The email and dashboard show sell recommendations and upcoming exits only
+  while at least one confirmed upload is available. If just one member has
+  uploaded, the first sell review uses the confirmed holdings so far.
 
 ## Data and validation
 
@@ -88,8 +95,8 @@ candidate row uses the following keys.
   Source-provided research also includes `thesis`, `sources`, `risks`,
   `catalysts`, `early_exit`, `downside` and `estimated_fair_value`.
 - Cost fields use `expense_verified`, `monthly_turnover_eur`,
-  `exit_fx_scenario`, `buy_costs` and `sell_costs`. Verified sell proceeds use
-  `monthly_turnover_by_member_eur` keyed by `tiny` or `cucu`. Each leg specifies
+  `exit_fx_scenario`, `buy_costs` and `sell_costs`. Estimates for a combined sell use
+  `corrida_monthly_turnover_eur` and model a single position. Each leg specifies
   `half_spread`, `slippage`, `transaction_tax` and `exchange_fee_eur`.
 
 The fixed challenger ranks sector and region peers. Financials and real estate

@@ -110,10 +110,10 @@ async function refresh() {
         for (const row of account.holdings) {
             const [whole, fraction = ''] = row.quantity.split('.');
             const scaled = BigInt(whole + fraction.padEnd(8, '0'));
-            const holding = currentQuantity.get(row.symbol) || { tiny: 0n, cucu: 0n };
-            holding[account.portfolio_member] = scaled;
-            currentQuantity.set(row.symbol, holding);
-            holdingVersions.set(`${account.portfolio_member}/${row.symbol}`, row.upload_id);
+            currentQuantity.set(row.symbol, (currentQuantity.get(row.symbol) || 0n) + scaled);
+            const versions = holdingVersions.get(row.symbol) || new Set();
+            versions.add(row.upload_id);
+            holdingVersions.set(row.symbol, versions);
         }
     }
     const displayQuantity = scaled => {
@@ -126,18 +126,20 @@ async function refresh() {
               const account = accounts.find(row => row.portfolio_member === key);
               return [name, account?.latest_as_of ?? 'Awaiting upload', account?.complete_as_of];
           }));
-    table(byId('positions'), ['Symbol', 'Tiny', 'Cucu', 'Confirmed total'],
+    table(byId('positions'), ['Symbol', 'Confirmed total'],
           [...currentQuantity].sort(([a], [b]) => a.localeCompare(b))
-              .map(([symbol, row]) => [symbol, displayQuantity(row.tiny), displayQuantity(row.cucu),
-                                        displayQuantity(row.tiny + row.cucu)]));
+              .map(([symbol, quantity]) => [symbol, displayQuantity(quantity)]));
     byId('strategy-health').textContent = summary?.strategy?.version
         ? `${summary.strategy.version} · Independent evidence ${summary.strategy.evidence}`
         : 'No strategy has been promoted. Historical validation requires a licensed point-in-time dataset.';
     byId('holding-refresh-warning')?.remove();
-    const currentHolding = ({ lot }) =>
-        lot.upload_id && holdingVersions.get(`${lot.member}/${lot.symbol}`) === lot.upload_id;
+    const currentHolding = ({ lot }) => {
+        const versions = holdingVersions.get(lot.symbol);
+        return versions && Array.isArray(lot.upload_ids) && lot.upload_ids.length === versions.size
+            && lot.upload_ids.every(id => versions.has(id));
+    };
     const sells = (summary?.sells || []).filter(currentHolding);
-    if ((summary?.sells || []).length > sells.length) {
+    if (accounts.length && (summary?.sells || []).length > sells.length) {
         const warning = document.createElement('p');
         warning.textContent = 'Holdings changed since the last report. Affected sell suggestions will be recalculated.';
         byId('health').after(warning);
@@ -146,13 +148,15 @@ async function refresh() {
     const signals = byId('signals-list');
     signals.replaceChildren();
     byId('health').textContent = summary?.status || 'No daily snapshot has been prepared.';
-    const sellHeading = document.createElement('h3');
-    sellHeading.textContent = 'Sell recommendations';
-    signals.append(sellHeading);
-    const sellList = document.createElement('div');
-    signals.append(sellList);
-    table(sellList, ['Account', 'Symbol', 'Quantity', 'Holdings date', 'Reason', 'Planned exit'],
-          sells.map(x => [members[x.lot.member], x.lot.symbol, x.lot.quantity, x.lot.as_of, x.reason, x.lot.exit_on]));
+    if (accounts.length) {
+        const sellHeading = document.createElement('h3');
+        sellHeading.textContent = 'Sell recommendations';
+        signals.append(sellHeading);
+        const sellList = document.createElement('div');
+        signals.append(sellList);
+        table(sellList, ['Symbol', 'Total quantity', 'Oldest holding date', 'Reason', 'Planned exit'],
+              sells.map(x => [x.lot.symbol, x.lot.quantity, x.lot.as_of, x.reason, x.lot.exit_on]));
+    }
     const buyHeading = document.createElement('h3');
     buyHeading.textContent = 'Buy recommendations';
     signals.append(buyHeading);
@@ -167,8 +171,11 @@ async function refresh() {
         signals.append(detail);
     }
     if (!summary?.buys?.length) signals.append('No verified buy recommendations.');
-    table(byId('exit-list'), ['Account', 'Symbol', 'Quantity', 'Planned exit'],
-          (summary?.upcoming || []).filter(currentHolding).map(x => [members[x.lot.member], x.lot.symbol, x.lot.quantity, x.lot.exit_on]));
+    byId('exits').hidden = !accounts.length;
+    if (accounts.length) {
+        table(byId('exit-list'), ['Symbol', 'Total quantity', 'Planned exit'],
+              (summary?.upcoming || []).filter(currentHolding).map(x => [x.lot.symbol, x.lot.quantity, x.lot.exit_on]));
+    } else byId('exit-list').replaceChildren();
 }
 
 try {

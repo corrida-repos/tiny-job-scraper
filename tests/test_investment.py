@@ -203,26 +203,32 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(result['pnl_eur'], Decimal('6.9'))
         self.assertEqual(result['gross_purchase_return_pct'], Decimal(15))
 
-    def test_sell_signals_use_confirmed_quantity_for_the_triggered_account(self):
+    def test_sell_signals_use_the_combined_confirmed_quantity(self):
         from pm_scraper.investment.holdings import review, totals
         from pm_scraper.investment.report import markdown
 
         snapshot = dict(latest_as_of='2026-11-30', complete_as_of='2026-11-30')
-        base = dict(symbol='AAPL.US', currency='USD', as_of='2026-11-30', upload_id='test-upload')
+        base = dict(symbol='AAPL.US', currency='USD', as_of='2026-11-30')
         accounts = [
-            dict(snapshot, portfolio_member='tiny', holdings=[dict(base, quantity='0.5', target='110')]),
-            dict(snapshot, portfolio_member='cucu', holdings=[dict(base, quantity='1.25', target='150')]),
+            dict(snapshot, portfolio_member='tiny', holdings=[dict(base, quantity='0.5', target='110', upload_id='tiny-upload')]),
+            dict(snapshot, portfolio_member='cucu', holdings=[dict(base, quantity='1.25', upload_id='cucu-upload')]),
         ]
         portfolio, coverage, sells, upcoming, notes = review(
             accounts, TODAY, {'AAPL.US': {'currency': 'USD', 'price': '120'}}, None, 7)
         self.assertEqual(totals(portfolio), {'AAPL.US': Decimal('1.75')})
-        self.assertEqual([(row['lot'].member, row['lot'].quantity) for row in sells], [('tiny', Decimal('.5'))])
+        self.assertEqual(len(sells), 1)
+        self.assertEqual(sells[0]['lot'].quantity, Decimal('1.75'))
+        self.assertEqual(sells[0]['lot'].upload_ids, ('cucu-upload', 'tiny-upload'))
         for row in sells:
             row.update(as_of=TODAY, urgency='Review', proceeds_eur=None)
         report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
-        self.assertIn('Tiny · 0.5 as of 2026-11-30', report)
+        self.assertIn('**AAPL.US** · 1.75 total · oldest holding date 2026-11-30', report)
         self.assertIn('AAPL.US · 1.75 confirmed shares', report)
-        self.assertNotIn('Cucu · 1.25 as of', report)
+        accounts[1]['holdings'][0]['target'] = '150'
+        _, _, conflicting_sells, _, conflicts = review(
+            accounts, TODAY, {'AAPL.US': {'currency': 'USD', 'price': '120'}}, None, 7)
+        self.assertFalse(conflicting_sells)
+        self.assertIn('AAPL.US has conflicting target values in its uploads.', conflicts)
 
     def test_missing_account_remains_unknown_and_dated_exit_works_without_prices(self):
         from pm_scraper.investment.holdings import review
@@ -233,6 +239,18 @@ class InvestmentTests(unittest.TestCase):
         _, coverage, sells, _, notes = review(accounts, TODAY, {}, None, 7)
         self.assertNotIn('tiny', coverage)
         self.assertIsNone(coverage['cucu']['complete_as_of'])
-        self.assertEqual(sells[0]['lot'].member, 'cucu')
+        self.assertEqual(sells[0]['lot'].quantity, Decimal('2'))
         self.assertTrue(sells[0]['due'])
         self.assertIn('Tiny has no confirmed portfolio upload.', notes)
+
+    def test_sell_section_is_suspended_until_any_upload_is_confirmed(self):
+        from pm_scraper.investment.report import markdown
+
+        no_upload = markdown(([], [], [], None, None, {}, [], None))
+        self.assertNotIn('## Sell recommendations', no_upload)
+        self.assertNotIn('## Upcoming exits', no_upload)
+        self.assertIn('## Today’s buy recommendations', no_upload)
+        coverage = {'tiny': {'latest_as_of': '2026-11-30', 'complete_as_of': '2026-11-30'}}
+        confirmed_empty = markdown(([], [], [], None, None, coverage, [], None))
+        self.assertIn('## Sell recommendations', confirmed_empty)
+        self.assertIn('No confirmed sell signals.', confirmed_empty)
