@@ -176,3 +176,15 @@ See [coverage status](docs/coverage-status.md) for the public HTML/sitemap reade
 and historical investigations. The active Top 56 excludes COCUS, Float, JTA and
 Namecheap; historical audits and job/delivery records remain preserved. Scheduled
 runs use the saved freshness window, currently 48 hours.
+
+### Ranked data engineering roles
+
+The daily runner scans the 200 official career pages in `config/data-employers.json` for a separate section of the same email. List order determines employer priority within confirmed and potential matches. This scan has its own role, remote-Portugal and compensation criteria in `data_roles.py`. Unknown conditions appear under Cons. Employer reputation and work–life balance require current supporting evidence.
+
+The scan reuses employer-specific adapters, follows public listing links and job sitemaps, and can render a JavaScript listing using Chrome and Playwright. Each source records its coverage. A blocked site, a partial listing or a timeout is reported as incomplete. To run it locally without sending email, install `requirements-actions.txt`, make Chrome or Chromium available, and run:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.data_scan --output /tmp/data-jobs.jsonl
+```
+
+The first data section starts with the daily posting window. If more than 20 distinct dated matches qualify, it halves that section’s window until at most 20 remain or it reaches one hour. Unknown and future dates are excluded. The selected window is saved in encrypted production metadata when the draft is checkpointed. Validation runs do not change production settings. A delivery retry uses the prepared email.

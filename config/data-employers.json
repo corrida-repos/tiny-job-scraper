@@ -1,0 +1,1851 @@
+[
+  {
+    "rank": 1,
+    "name": "lastminute.com",
+    "careers_url": "https://corporate.lastminute.com/careers/jobs/",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "lastminutecom",
+      "country": "pt"
+    }
+  },
+  {
+    "rank": 2,
+    "name": "Hostelworld",
+    "careers_url": "https://people.hostelworld.com/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://people.hostelworld.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    },
+    "origin": "IE"
+  },
+  {
+    "rank": 3,
+    "name": "Paddle",
+    "careers_url": "https://www.paddle.com/careers",
+    "source": {
+      "adapter": "ashby",
+      "board": "paddle"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 4,
+    "name": "Typeform",
+    "careers_url": "https://www.typeform.com/careers",
+    "source_ref": "typeform",
+    "origin": "ES"
+  },
+  {
+    "rank": 5,
+    "name": "Mindera",
+    "careers_url": "https://mindera.com/careers",
+    "source_ref": "mindera"
+  },
+  {
+    "rank": 6,
+    "name": "Revolut",
+    "careers_url": "https://www.revolut.com/en-PT/careers/",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://www.revolut.com/en-PT/careers/team/data/"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 7,
+    "name": "team.blue",
+    "careers_url": "https://careers.team.blue/jobs"
+  },
+  {
+    "rank": 8,
+    "name": "Keyrus",
+    "careers_url": "https://jobs.keyrus.pt/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.keyrus.pt/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 9,
+    "name": "Devoteam",
+    "careers_url": "https://www.devoteam.com/pt/jobs/",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Devoteam",
+      "country": "pt"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 10,
+    "name": "Zartis",
+    "careers_url": "https://www.zartis.com/careers/",
+    "source": {
+      "adapter": "lever",
+      "board": "zartis"
+    },
+    "origin": "IE"
+  },
+  {
+    "rank": 11,
+    "name": "Equal Experts",
+    "careers_url": "https://www.equalexperts.com/current-opportunities/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "equalexperts"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 12,
+    "name": "SDG Group",
+    "careers_url": "https://careers.sdggroup.com/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://careers.sdggroup.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    },
+    "origin": "IT"
+  },
+  {
+    "rank": 13,
+    "name": "DareData",
+    "careers_url": "https://www.daredata.ai/about/careers",
+    "origin": "PT",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://www.daredata.ai/about/careers",
+      "job_pattern": "/about/careers/(?!spontaneous-application)[a-z0-9-]+",
+      "empty_pattern": "spontaneous application",
+      "empty_is_unverified": true
+    }
+  },
+  {
+    "rank": 14,
+    "name": "We Are META",
+    "careers_url": "https://wearemeta.io/careers/",
+    "origin": "PT"
+  },
+  {
+    "rank": 15,
+    "name": "Celfocus",
+    "careers_url": "https://careers.celfocus.com/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://careers.celfocus.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    },
+    "origin": "PT"
+  },
+  {
+    "rank": 16,
+    "name": "Canonical",
+    "careers_url": "https://canonical.com/careers/all",
+    "origin": "GB"
+  },
+  {
+    "rank": 17,
+    "name": "Elastic",
+    "careers_url": "https://www.elastic.co/careers",
+    "source_ref": "elastic",
+    "origin": "NL"
+  },
+  {
+    "rank": 18,
+    "name": "Camunda",
+    "careers_url": "https://camunda.com/careers/",
+    "source_ref": "camunda",
+    "origin": "DE"
+  },
+  {
+    "rank": 19,
+    "name": "Storyblok",
+    "careers_url": "https://www.storyblok.com/jobs",
+    "source_ref": "storyblok",
+    "origin": "AT"
+  },
+  {
+    "rank": 20,
+    "name": "Coverflex",
+    "careers_url": "https://careers.coverflex.com/jobs",
+    "source_ref": "coverflex",
+    "origin": "PT"
+  },
+  {
+    "rank": 21,
+    "name": "Aubay",
+    "careers_url": "https://www.aubay.pt/carreira",
+    "origin": "FR"
+  },
+  {
+    "rank": 22,
+    "name": "Imaginary Cloud",
+    "careers_url": "https://teamtailor.imaginarycloud.com/jobs",
+    "source_ref": "imaginary-cloud",
+    "origin": "PT"
+  },
+  {
+    "rank": 23,
+    "name": "Teya",
+    "careers_url": "https://www.teya.com/careers",
+    "source": {
+      "adapter": "ashby",
+      "board": "teya"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 24,
+    "name": "Codacy",
+    "careers_url": "https://www.codacy.com/careers",
+    "source": {
+      "adapter": "personio_xml",
+      "base": "https://qamine-portugal.jobs.personio.com"
+    },
+    "origin": "PT"
+  },
+  {
+    "rank": 25,
+    "name": "Noesis",
+    "careers_url": "https://opportunities.noesis.pt/jobs",
+    "source_ref": "noesis",
+    "origin": "PT"
+  },
+  {
+    "rank": 26,
+    "name": "Catawiki",
+    "careers_url": "https://catawiki.careers/vacancies",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "catawiki"
+    },
+    "origin": "NL"
+  },
+  {
+    "rank": 27,
+    "name": "Sportradar",
+    "careers_url": "https://sportradar.com/careers/",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Sportradar",
+      "country": "pt"
+    },
+    "origin": "CH"
+  },
+  {
+    "rank": 28,
+    "name": "Celonis",
+    "careers_url": "https://careers.celonis.com/join-us/open-positions",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "celonis"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 29,
+    "name": "KCS iT",
+    "careers_url": "https://jobpage.cvwarehouse.com/?companyGuid=488b6259-1e95-443a-aefc-c526c05b2d9a&lang=pt-PT"
+  },
+  {
+    "rank": 30,
+    "name": "Consort Group",
+    "careers_url": "https://careers.consort-group.com/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://careers.consort-group.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    }
+  },
+  {
+    "rank": 31,
+    "name": "Zühlke",
+    "careers_url": "https://www.zuehlke.com/en/careers/locations/portugal",
+    "source_ref": "z-hlke",
+    "origin": "CH"
+  },
+  {
+    "rank": 32,
+    "name": "Inetum",
+    "careers_url": "https://www.inetum.com/global/en/careers/jobs.html",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Inetum2",
+      "country": "pt"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 33,
+    "name": "Xpand IT",
+    "careers_url": "https://xpand-it.com/pt-pt/carreiras/oportunidades-emprego/",
+    "origin": "PT"
+  },
+  {
+    "rank": 34,
+    "name": "Dellent",
+    "careers_url": "https://dellentconsulting.com/projetos",
+    "origin": "PT"
+  },
+  {
+    "rank": 35,
+    "name": "Neotalent Conclusion",
+    "careers_url": "https://neotalentconclusion.com/en/careers/job-opportunities/"
+  },
+  {
+    "rank": 36,
+    "name": "Volkswagen Group Digital Solutions Portugal",
+    "careers_url": "https://vwg-digitalsolutions.pt/careers/",
+    "source_ref": "volkswagen-group-digital-solutions",
+    "origin": "DE"
+  },
+  {
+    "rank": 37,
+    "name": "Unit4",
+    "careers_url": "https://careers.unit4.com/jobs"
+  },
+  {
+    "rank": 38,
+    "name": "Xebia",
+    "careers_url": "https://xebia.com/careers/",
+    "source": {
+      "adapter": "recruitee",
+      "base": "https://xebiacareers.recruitee.com"
+    },
+    "origin": "NL"
+  },
+  {
+    "rank": 39,
+    "name": "Dashlane",
+    "careers_url": "https://www.dashlane.com/about/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "dashlane"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 40,
+    "name": "Aiven",
+    "careers_url": "https://aiven.io/careers/job",
+    "source_ref": "aiven",
+    "origin": "FI"
+  },
+  {
+    "rank": 41,
+    "name": "Mews",
+    "careers_url": "https://www.mews.com/en/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "mewssystemshub"
+    }
+  },
+  {
+    "rank": 42,
+    "name": "Contentsquare",
+    "careers_url": "https://contentsquare.com/careers/",
+    "source_ref": "contentsquare",
+    "origin": "FR"
+  },
+  {
+    "rank": 43,
+    "name": "Nexthink",
+    "careers_url": "https://nexthink.com/company/careers/jobs",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Nexthink",
+      "country": "pt"
+    },
+    "origin": "CH"
+  },
+  {
+    "rank": 44,
+    "name": "commercetools",
+    "careers_url": "https://commercetools.com/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "commercetools"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 45,
+    "name": "GFT",
+    "careers_url": "https://jobs.gft.com/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.gft.com/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job[s]?/[^?#]+/\\d+",
+      "page_pattern": "[?&]startrow="
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 46,
+    "name": "Sngular",
+    "careers_url": "https://www.sngular.com/talent-and-culture/jobs",
+    "origin": "ES"
+  },
+  {
+    "rank": 47,
+    "name": "BI4ALL",
+    "careers_url": "https://careers.bi4allconsulting.com/en/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://careers.bi4allconsulting.com/en/opportunities/overview",
+      "job_pattern": "/opportunities/detail/"
+    },
+    "origin": "PT"
+  },
+  {
+    "rank": 48,
+    "name": "RELEX Solutions",
+    "careers_url": "https://www.relexsolutions.com/careers/",
+    "origin": "FI"
+  },
+  {
+    "rank": 49,
+    "name": "FinTrU",
+    "careers_url": "https://www.fintru.com/uk/careers"
+  },
+  {
+    "rank": 50,
+    "name": "FOX IT",
+    "careers_url": "https://www.foxit.pt/jobs",
+    "origin": "PT"
+  },
+  {
+    "rank": 51,
+    "name": "Devexperts",
+    "careers_url": "https://careers.devexperts.com/",
+    "source_ref": "devexperts"
+  },
+  {
+    "rank": 52,
+    "name": "Mercedes-Benz.io",
+    "careers_url": "https://www.mercedes-benz.io/jobs/",
+    "source_ref": "mercedes-benz-io",
+    "origin": "DE"
+  },
+  {
+    "rank": 53,
+    "name": "Capgemini",
+    "careers_url": "https://www.capgemini.com/careers/",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://www.capgemini.com/careers/join-capgemini/job-search/"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 54,
+    "name": "Shift Technology",
+    "careers_url": "https://www.shift-technology.com/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "shifttechnology"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 55,
+    "name": "BearingPoint",
+    "careers_url": "https://www.bearingpoint.com/en/careers/open-roles/"
+  },
+  {
+    "rank": 56,
+    "name": "Mimacom",
+    "careers_url": "https://www.mimacom.com/careers"
+  },
+  {
+    "rank": 57,
+    "name": "SoftwareOne",
+    "careers_url": "https://www.softwareone.com/en/careers",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://careers.softwareone.com/en/jobs"
+    }
+  },
+  {
+    "rank": 58,
+    "name": "valantic",
+    "careers_url": "https://www.valantic.com/en/careers/",
+    "origin": "DE"
+  },
+  {
+    "rank": 59,
+    "name": "Endava",
+    "careers_url": "https://www.endava.com/careers/jobs",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Endava",
+      "country": "pt"
+    }
+  },
+  {
+    "rank": 60,
+    "name": "Decskill",
+    "careers_url": "https://decskill.com/comunidade/",
+    "origin": "PT"
+  },
+  {
+    "rank": 61,
+    "name": "Plain Concepts",
+    "careers_url": "https://www.plainconcepts.com/careers/",
+    "source": {
+      "adapter": "workable",
+      "board": "plainconcepts"
+    }
+  },
+  {
+    "rank": 62,
+    "name": "YLD",
+    "careers_url": "https://www.yld.com/join-us",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "yld",
+      "region": "eu"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 63,
+    "name": "Solita",
+    "careers_url": "https://www.solita.fi/join-us/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "solita"
+    },
+    "origin": "FI"
+  },
+  {
+    "rank": 64,
+    "name": "Dataiku",
+    "careers_url": "https://job-boards.greenhouse.io/dataiku",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "dataiku"
+    }
+  },
+  {
+    "rank": 65,
+    "name": "Lokalise",
+    "careers_url": "https://lokalise.com/careers/",
+    "source_ref": "lokalise"
+  },
+  {
+    "rank": 66,
+    "name": "JetBrains",
+    "careers_url": "https://job-boards.eu.greenhouse.io/jetbrains",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "jetbrains"
+    },
+    "origin": "CZ"
+  },
+  {
+    "rank": 67,
+    "name": "Visma",
+    "careers_url": "https://www.visma.com/careers/open-positions",
+    "origin": "NO"
+  },
+  {
+    "rank": 68,
+    "name": "Tieto",
+    "careers_url": "https://careers.tieto.com/jobs",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Tieto2",
+      "country": "pt"
+    },
+    "origin": "FI"
+  },
+  {
+    "rank": 69,
+    "name": "Personio",
+    "careers_url": "https://www.personio.com/about-personio/careers/"
+  },
+  {
+    "rank": 70,
+    "name": "Contentful",
+    "careers_url": "https://www.contentful.com/careers/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "contentful"
+    }
+  },
+  {
+    "rank": 71,
+    "name": "Aircall",
+    "careers_url": "https://job-boards.greenhouse.io/aircallioinc",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "aircallioinc"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 72,
+    "name": "Scaleway",
+    "careers_url": "https://jobs.lever.co/scaleway/",
+    "source": {
+      "adapter": "lever",
+      "board": "scaleway"
+    }
+  },
+  {
+    "rank": 73,
+    "name": "SUSE",
+    "careers_url": "https://www.suse.com/careers/",
+    "source": {
+      "adapter": "workday",
+      "base": "https://suse.wd3.myworkdayjobs.com",
+      "tenant": "suse",
+      "site": "Jobsatsuse",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    }
+  },
+  {
+    "rank": 74,
+    "name": "SAP",
+    "careers_url": "https://jobs.sap.com/en/jobs/",
+    "origin": "DE"
+  },
+  {
+    "rank": 75,
+    "name": "Siemens",
+    "careers_url": "https://jobs.siemens.com/en_US/externaljobs",
+    "origin": "DE"
+  },
+  {
+    "rank": 76,
+    "name": "Accenture",
+    "careers_url": "https://www.accenture.com/pt-pt/careers",
+    "source": {
+      "adapter": "workday",
+      "base": "https://accenture.wd103.myworkdayjobs.com",
+      "tenant": "accenture",
+      "site": "AccentureCareers",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    }
+  },
+  {
+    "rank": 77,
+    "name": "T-Systems",
+    "careers_url": "https://www.t-systems.com/de/en/company/careers",
+    "origin": "DE",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://careers.telekom.com/en/jobs?search=T-Systems"
+    }
+  },
+  {
+    "rank": 78,
+    "name": "Ericsson",
+    "careers_url": "https://jobs.ericsson.com/careers",
+    "source": {
+      "adapter": "eightfold_pcsx",
+      "base": "https://jobs.ericsson.com",
+      "domain": "ericsson.com"
+    },
+    "origin": "SE"
+  },
+  {
+    "rank": 79,
+    "name": "Infineon Technologies",
+    "careers_url": "https://jobs.infineon.com/careers",
+    "source_ref": "infineon",
+    "origin": "DE"
+  },
+  {
+    "rank": 80,
+    "name": "SumUp",
+    "careers_url": "https://www.sumup.com/careers/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "sumup"
+    }
+  },
+  {
+    "rank": 81,
+    "name": "Trustpilot",
+    "careers_url": "https://corporate.trustpilot.com/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "trustpilot"
+    }
+  },
+  {
+    "rank": 82,
+    "name": "N26",
+    "careers_url": "https://n26.com/en-eu/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "n26"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 83,
+    "name": "Kraken Technologies",
+    "careers_url": "https://jobs.ashbyhq.com/krakentech",
+    "source": {
+      "adapter": "ashby",
+      "board": "krakentech"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 84,
+    "name": "Flix",
+    "careers_url": "https://flix.careers/jobs/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "flix"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 85,
+    "name": "Mirakl",
+    "careers_url": "https://www.mirakl.com/company/careers/jobs/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "mirakl"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 86,
+    "name": "GetYourGuide",
+    "careers_url": "https://www.getyourguide.careers/open-roles",
+    "source": {
+      "adapter": "ashby",
+      "board": "getyourguide"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 87,
+    "name": "Perk",
+    "careers_url": "https://www.perk.com/careers/"
+  },
+  {
+    "rank": 88,
+    "name": "Mollie",
+    "careers_url": "https://jobs.mollie.com/vacancies",
+    "source": {
+      "adapter": "ashby",
+      "board": "mollie"
+    },
+    "origin": "NL"
+  },
+  {
+    "rank": 89,
+    "name": "TomTom",
+    "careers_url": "https://www.tomtom.com/careers/joboverview/",
+    "origin": "NL",
+    "source": {
+      "adapter": "lever",
+      "board": "tomtom",
+      "region": "eu"
+    }
+  },
+  {
+    "rank": 90,
+    "name": "Job&Talent",
+    "careers_url": "https://www.jobandtalent.com/careers",
+    "source": {
+      "adapter": "lever",
+      "board": "jobandtalent"
+    },
+    "origin": "ES"
+  },
+  {
+    "rank": 91,
+    "name": "GoCardless",
+    "careers_url": "https://job-boards.greenhouse.io/gocardless",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "gocardless"
+    }
+  },
+  {
+    "rank": 92,
+    "name": "Checkout.com",
+    "careers_url": "https://www.checkout.com/careers",
+    "source": {
+      "adapter": "ashby",
+      "board": "checkout.com"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 93,
+    "name": "Sopra Steria",
+    "careers_url": "https://careers.soprasteria.com/jobs",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "SopraSteria1",
+      "country": "pt"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 94,
+    "name": "Atos",
+    "careers_url": "https://www.atos.ai/en/careers",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.atos.net/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job[s]?/[^?#]+/\\d+",
+      "page_pattern": "[?&]startrow="
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 95,
+    "name": "Reply",
+    "careers_url": "https://www.reply.com/en/about/careers"
+  },
+  {
+    "rank": 96,
+    "name": "Indra Group",
+    "careers_url": "https://careers.indragroup.com/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://careers.indragroup.com/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job[s]?/[^?#]+/\\d+",
+      "page_pattern": "[?&]startrow="
+    },
+    "origin": "ES"
+  },
+  {
+    "rank": 97,
+    "name": "CARTO",
+    "careers_url": "https://carto.pinpointhq.com/",
+    "source": {
+      "adapter": "pinpoint",
+      "base": "https://carto.pinpointhq.com"
+    }
+  },
+  {
+    "rank": 98,
+    "name": "YellowIpe",
+    "careers_url": "https://www.yellowipe.io/pt/jobs",
+    "origin": "PT"
+  },
+  {
+    "rank": 99,
+    "name": "Smartly",
+    "careers_url": "https://www.smartly.io/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "smartlyio"
+    },
+    "origin": "FI"
+  },
+  {
+    "rank": 100,
+    "name": "Supermetrics",
+    "careers_url": "https://supermetrics.com/careers",
+    "origin": "FI"
+  },
+  {
+    "rank": 101,
+    "name": "Seedtag",
+    "careers_url": "https://jobs.seedtag.com/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.seedtag.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    }
+  },
+  {
+    "rank": 102,
+    "name": "Cognite",
+    "careers_url": "https://job-boards.eu.greenhouse.io/cognite",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "cognite"
+    },
+    "origin": "NO"
+  },
+  {
+    "rank": 103,
+    "name": "Criteo",
+    "careers_url": "https://careers.criteo.com/en/jobs/",
+    "origin": "FR"
+  },
+  {
+    "rank": 104,
+    "name": "Landbot",
+    "careers_url": "https://jobs.landbot.io/",
+    "origin": "ES",
+    "source": {
+      "adapter": "recruitee",
+      "base": "https://jobs.landbot.io"
+    }
+  },
+  {
+    "rank": 105,
+    "name": "RavenPack",
+    "careers_url": "https://www.ravenpack.com/company/careers",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://ravenpack.teamtailor.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page"
+    },
+    "origin": "ES"
+  },
+  {
+    "rank": 106,
+    "name": "Factorial",
+    "careers_url": "https://careers.factorial.com/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://careers.factorial.com/",
+      "job_pattern": "/job_posting/"
+    },
+    "origin": "ES"
+  },
+  {
+    "rank": 107,
+    "name": "Octopus Energy",
+    "careers_url": "https://octopus.energy/careers/",
+    "source": {
+      "adapter": "lever",
+      "board": "octoenergy"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 108,
+    "name": "DeepL",
+    "careers_url": "https://jobs.ashbyhq.com/DeepL",
+    "source": {
+      "adapter": "ashby",
+      "board": "DeepL"
+    }
+  },
+  {
+    "rank": 109,
+    "name": "Qonto",
+    "careers_url": "https://jobs.ashbyhq.com/qonto",
+    "source": {
+      "adapter": "ashby",
+      "board": "qonto"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 110,
+    "name": "Wise",
+    "careers_url": "https://wise.jobs/jobs",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Wise",
+      "country": "pt"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 111,
+    "name": "Spendesk",
+    "careers_url": "https://career.spendesk.com/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://career.spendesk.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 112,
+    "name": "Ledger",
+    "careers_url": "https://careers.ledger.com/job-search-results/",
+    "source": {
+      "adapter": "ashby",
+      "board": "ledger"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 113,
+    "name": "Akur8",
+    "careers_url": "https://www.akur8.com/career",
+    "source": {
+      "adapter": "ashby",
+      "board": "akur8"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 114,
+    "name": "Staffbase",
+    "careers_url": "https://staffbase.com/careers/jobs",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "staffbase"
+    }
+  },
+  {
+    "rank": 115,
+    "name": "Version 1",
+    "careers_url": "https://www.version1.com/careers/",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Version1",
+      "country": "pt"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 116,
+    "name": "Cloudflight",
+    "careers_url": "https://www.cloudflight.io/en/career/",
+    "source": {
+      "adapter": "workday",
+      "base": "https://cloudflight.wd103.myworkdayjobs.com",
+      "tenant": "cloudflight",
+      "site": "external_career_site",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    }
+  },
+  {
+    "rank": 117,
+    "name": "Exxeta",
+    "careers_url": "https://jobs.exxeta.com/search"
+  },
+  {
+    "rank": 118,
+    "name": "Netcompany",
+    "careers_url": "https://netcompany.com/careers/vacancies/",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Netcompany1",
+      "country": "pt"
+    },
+    "origin": "DK"
+  },
+  {
+    "rank": 119,
+    "name": "msg group",
+    "careers_url": "https://www.msg.group/de/karriere/"
+  },
+  {
+    "rank": 120,
+    "name": "Bechtle",
+    "careers_url": "https://www.bechtle.com/karriere"
+  },
+  {
+    "rank": 121,
+    "name": "IONOS",
+    "careers_url": "https://jobs.ionos.de/career/all-jobs"
+  },
+  {
+    "rank": 122,
+    "name": "Zalando",
+    "careers_url": "https://jobs.zalando.com/en/jobs"
+  },
+  {
+    "rank": 123,
+    "name": "emnify",
+    "careers_url": "https://www.emnify.com/careers/openings",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "emnify"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 124,
+    "name": "sennder",
+    "careers_url": "https://www.sennder.com/open-positions",
+    "origin": "DE",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://jobs.gem.com/senndertechnologies-gmbh"
+    }
+  },
+  {
+    "rank": 125,
+    "name": "HelloFresh",
+    "careers_url": "https://careers.hellofresh.com/global/en",
+    "source": {
+      "adapter": "phenom",
+      "base": "https://careers.hellofresh.com"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 126,
+    "name": "Adjust",
+    "careers_url": "https://www.adjust.com/company/careers/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "adjustjobs"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 127,
+    "name": "Nexi Group",
+    "careers_url": "https://www.nexigroup.com/en/people/careers/job-openings/",
+    "origin": "IT",
+    "source": {
+      "adapter": "oracle_careers",
+      "base": "https://fa-ewwx-saasfaprod1.fa.ocs.oraclecloud.com",
+      "site": "CX_1"
+    }
+  },
+  {
+    "rank": 128,
+    "name": "Temenos",
+    "careers_url": "https://www.temenos.com/about-us/careers/",
+    "source": {
+      "adapter": "workday",
+      "base": "https://temenos.wd103.myworkdayjobs.com",
+      "tenant": "temenos",
+      "site": "Temenoscareers",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "CH"
+  },
+  {
+    "rank": 129,
+    "name": "Avaloq",
+    "careers_url": "https://www.avaloq.com/careers/job-openings",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Avaloq1",
+      "country": "pt"
+    }
+  },
+  {
+    "rank": 130,
+    "name": "Euronext",
+    "careers_url": "https://www.euronext.com/pt/about/careers/vacancies",
+    "source": {
+      "adapter": "workday",
+      "base": "https://hrhub.wd3.myworkdayjobs.com",
+      "tenant": "hrhub",
+      "site": "Euronext_Career_Page",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "NL"
+  },
+  {
+    "rank": 131,
+    "name": "Ageas",
+    "careers_url": "https://ageas.com/en/our-jobs",
+    "origin": "BE"
+  },
+  {
+    "rank": 132,
+    "name": "Airbus",
+    "careers_url": "https://www.airbus.com/en/careers",
+    "source": {
+      "adapter": "workday",
+      "base": "https://ag.wd3.myworkdayjobs.com",
+      "tenant": "ag",
+      "site": "Airbus",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    }
+  },
+  {
+    "rank": 133,
+    "name": "Vodafone",
+    "careers_url": "https://careers.vodafone.com/",
+    "source": {
+      "adapter": "eightfold_pcsx",
+      "base": "https://jobs.vodafone.com",
+      "domain": "vodafone.com"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 134,
+    "name": "Vestas",
+    "careers_url": "https://careers.vestas.com/search/?q=&locationsearch=",
+    "source_ref": "vestas"
+  },
+  {
+    "rank": 135,
+    "name": "Wolters Kluwer",
+    "careers_url": "https://careers.wolterskluwer.com/en",
+    "source": {
+      "adapter": "workday",
+      "base": "https://wk.wd3.myworkdayjobs.com",
+      "tenant": "wk",
+      "site": "External",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    }
+  },
+  {
+    "rank": 136,
+    "name": "Merck KGaA",
+    "careers_url": "https://careers.merckgroup.com/global/en",
+    "source": {
+      "adapter": "phenom",
+      "base": "https://careers.merckgroup.com"
+    }
+  },
+  {
+    "rank": 137,
+    "name": "Novartis",
+    "careers_url": "https://www.novartis.com/careers/career-search",
+    "origin": "CH"
+  },
+  {
+    "rank": 138,
+    "name": "Roche",
+    "careers_url": "https://careers.roche.com/global/en",
+    "source": {
+      "adapter": "phenom",
+      "base": "https://careers.roche.com"
+    }
+  },
+  {
+    "rank": 139,
+    "name": "Iberdrola",
+    "careers_url": "https://www.iberdrola.com/trabaja-con-nosotros",
+    "source": {
+      "adapter": "workday",
+      "base": "https://iberdrola.wd3.myworkdayjobs.com",
+      "tenant": "iberdrola",
+      "site": "Iberdrola",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "ES"
+  },
+  {
+    "rank": 140,
+    "name": "Swiss Re",
+    "careers_url": "https://www.swissre.com/careers.html",
+    "origin": "CH"
+  },
+  {
+    "rank": 141,
+    "name": "Allianz",
+    "careers_url": "https://careers.allianz.com/global/en",
+    "source": {
+      "adapter": "phenom",
+      "base": "https://careers.allianz.com"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 142,
+    "name": "DHL Group",
+    "careers_url": "https://careers.dhl.com/global/en/",
+    "source": {
+      "adapter": "phenom",
+      "base": "https://careers.dhl.com"
+    }
+  },
+  {
+    "rank": 143,
+    "name": "Continental",
+    "careers_url": "https://www.continental.com/en/career/",
+    "source_ref": "continental",
+    "origin": "DE"
+  },
+  {
+    "rank": 144,
+    "name": "Siemens Healthineers",
+    "careers_url": "https://www.siemens-healthineers.com/careers",
+    "source": {
+      "adapter": "workday",
+      "base": "https://onehealthineers.wd3.myworkdayjobs.com",
+      "tenant": "onehealthineers",
+      "site": "SHSJB",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 145,
+    "name": "F-Secure",
+    "careers_url": "https://company.f-secure.com/en/careers",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://cdn.jobylon.com/jobs/companies/2391/embed/v3/"
+    },
+    "origin": "FI"
+  },
+  {
+    "rank": 146,
+    "name": "WithSecure",
+    "careers_url": "https://www.withsecure.com/en/about-us/careers/open-positions/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://www.withsecure.com/en/about-us/careers/open-positions/",
+      "job_pattern": "emp\\.jobylon\\.com/jobs/[0-9]+"
+    },
+    "origin": "FI"
+  },
+  {
+    "rank": 147,
+    "name": "Futurice",
+    "careers_url": "https://www.futurice.com/careers/open-positions",
+    "origin": "FI"
+  },
+  {
+    "rank": 148,
+    "name": "Vincit",
+    "careers_url": "https://www.vincit.com/careers",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://vincitoyj.teamtailor.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page"
+    },
+    "origin": "FI"
+  },
+  {
+    "rank": 149,
+    "name": "Exact",
+    "careers_url": "https://www.exact.com/careers/vacancies",
+    "origin": "NL"
+  },
+  {
+    "rank": 150,
+    "name": "Odoo",
+    "careers_url": "https://www.odoo.com/jobs",
+    "origin": "BE"
+  },
+  {
+    "rank": 151,
+    "name": "Swissquote",
+    "careers_url": "https://careers.smartrecruiters.com/Swissquote/all-jobs",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Swissquote",
+      "country": "pt"
+    },
+    "origin": "CH"
+  },
+  {
+    "rank": 152,
+    "name": "TrueLayer",
+    "careers_url": "https://jobs.ashbyhq.com/truelayer",
+    "source": {
+      "adapter": "ashby",
+      "board": "truelayer"
+    }
+  },
+  {
+    "rank": 153,
+    "name": "Sophos",
+    "careers_url": "https://www.sophos.com/pt-br/company/careers",
+    "source": {
+      "adapter": "ashby",
+      "board": "sophos"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 154,
+    "name": "Proton",
+    "careers_url": "https://proton.me/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "proton"
+    },
+    "origin": "CH"
+  },
+  {
+    "rank": 155,
+    "name": "Sonar",
+    "careers_url": "https://www.sonarsource.com/company/careers/",
+    "source": {
+      "adapter": "lever",
+      "board": "sonarsource"
+    },
+    "origin": "CH"
+  },
+  {
+    "rank": 156,
+    "name": "Fenergo",
+    "careers_url": "https://apply.workable.com/fenergocareers/",
+    "source": {
+      "adapter": "workable",
+      "board": "fenergocareers"
+    }
+  },
+  {
+    "rank": 157,
+    "name": "ESW",
+    "careers_url": "https://esw.com/careers/",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "esw"
+    }
+  },
+  {
+    "rank": 158,
+    "name": "Flipdish",
+    "careers_url": "https://www.flipdish.com/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "flipdish"
+    },
+    "origin": "IE"
+  },
+  {
+    "rank": 159,
+    "name": "Wayflyer",
+    "careers_url": "https://wayflyer.com/careers",
+    "source": {
+      "adapter": "ashby",
+      "board": "wayflyer"
+    },
+    "origin": "IE"
+  },
+  {
+    "rank": 160,
+    "name": "Workhuman",
+    "careers_url": "https://www.workhuman.com/company/careers/list/",
+    "source": {
+      "adapter": "ashby",
+      "board": "workhuman"
+    },
+    "origin": "IE"
+  },
+  {
+    "rank": 161,
+    "name": "London Stock Exchange Group",
+    "careers_url": "https://www.lseg.com/en/careers",
+    "source": {
+      "adapter": "workday",
+      "base": "https://lseg.wd3.myworkdayjobs.com",
+      "tenant": "lseg",
+      "site": "Careers",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 162,
+    "name": "Ocado Group",
+    "careers_url": "https://careers.ocadogroup.com/jobs",
+    "origin": "GB"
+  },
+  {
+    "rank": 163,
+    "name": "Kingfisher",
+    "careers_url": "https://careers.kingfisher.com/",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://careers.kingfisher.com/job-search"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 164,
+    "name": "Volvo Group",
+    "careers_url": "https://jobs.volvogroup.com/?locale=en_US",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.volvogroup.com/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job[s]?/[^?#]+/\\d+",
+      "page_pattern": "[?&]startrow="
+    },
+    "origin": "SE"
+  },
+  {
+    "rank": 165,
+    "name": "Netlight",
+    "careers_url": "https://www.netlight.com/career",
+    "source": {
+      "adapter": "lever",
+      "board": "netlight"
+    },
+    "origin": "SE"
+  },
+  {
+    "rank": 166,
+    "name": "Bird",
+    "careers_url": "https://bird.com/careers"
+  },
+  {
+    "rank": 167,
+    "name": "Tradeshift",
+    "careers_url": "https://tradeshift.com/careers/"
+  },
+  {
+    "rank": 168,
+    "name": "Siteimprove",
+    "careers_url": "https://careers.siteimprove.com/open-positions/"
+  },
+  {
+    "rank": 169,
+    "name": "Dailymotion",
+    "careers_url": "https://careers.dailymotion.com/"
+  },
+  {
+    "rank": 170,
+    "name": "Pigment",
+    "careers_url": "https://jobs.lever.co/pigment",
+    "source": {
+      "adapter": "lever",
+      "board": "pigment"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 171,
+    "name": "360Learning",
+    "careers_url": "https://jobs.lever.co/360learning",
+    "source": {
+      "adapter": "lever",
+      "board": "360learning"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 172,
+    "name": "Lucca",
+    "careers_url": "https://www.lucca.fr/recrutement/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.luccasoftware.com/jobs",
+      "job_pattern": "/jobs/\\d+-"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 173,
+    "name": "PayFit",
+    "careers_url": "https://careers.payfit.com/jobs",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://careers.payfit.com/jobs",
+      "job_pattern": "/jobs/\\d+-",
+      "page_pattern": "/jobs\\?.*page",
+      "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 174,
+    "name": "Algolia",
+    "careers_url": "https://www.algolia.com/careers",
+    "source": {
+      "adapter": "greenhouse",
+      "board": "algolia"
+    }
+  },
+  {
+    "rank": 175,
+    "name": "lemlist",
+    "careers_url": "https://jobs.ashbyhq.com/lemlist",
+    "source": {
+      "adapter": "ashby",
+      "board": "lemlist"
+    }
+  },
+  {
+    "rank": 176,
+    "name": "Malt",
+    "careers_url": "https://careers.malt.com/",
+    "source": {
+      "adapter": "lever",
+      "board": "malt"
+    },
+    "origin": "FR"
+  },
+  {
+    "rank": 177,
+    "name": "Thought Machine",
+    "careers_url": "https://www.thoughtmachine.net/careers",
+    "source": {
+      "adapter": "ashby",
+      "board": "thought-machine"
+    },
+    "origin": "GB"
+  },
+  {
+    "rank": 178,
+    "name": "Klarna",
+    "careers_url": "https://www.klarna.com/international/careers/",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://jobs.deel.com/job-boards/klarna"
+    },
+    "origin": "SE"
+  },
+  {
+    "rank": 179,
+    "name": "Forto",
+    "careers_url": "https://careers.forto.com/forto-jobs/",
+    "origin": "DE"
+  },
+  {
+    "rank": 180,
+    "name": "Delivery Hero",
+    "careers_url": "https://careers.deliveryhero.com/jobs",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "DeliveryHero",
+      "country": "pt"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 181,
+    "name": "Hetzner",
+    "careers_url": "https://career.hetzner.com/de/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://career.hetzner.com/de/jobs/",
+      "job_pattern": "/de/jobs/[^?#]+"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 182,
+    "name": "Software AG",
+    "careers_url": "https://www.softwareag.com/en/company/jobs/",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://jobs.dayforcehcm.com/en-US/sagann/SAGPORTAL"
+    },
+    "origin": "DE"
+  },
+  {
+    "rank": 183,
+    "name": "Dassault Systèmes",
+    "careers_url": "https://www.3ds.com/careers/jobs",
+    "origin": "FR"
+  },
+  {
+    "rank": 184,
+    "name": "zeb",
+    "careers_url": "https://zeb-career.com/de/jobs",
+    "origin": "DE"
+  },
+  {
+    "rank": 185,
+    "name": "TeamSystem",
+    "careers_url": "https://www.teamsystem.com:443/careers/",
+    "source": {
+      "adapter": "workday",
+      "base": "https://teamsystem.wd103.myworkdayjobs.com",
+      "tenant": "teamsystem",
+      "site": "TeamSystem",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "IT"
+  },
+  {
+    "rank": 186,
+    "name": "BMW Group",
+    "careers_url": "https://www.bmwgroup.jobs/en.html",
+    "origin": "DE"
+  },
+  {
+    "rank": 187,
+    "name": "DSV",
+    "careers_url": "https://www.dsv.com/en/careers",
+    "source": {
+      "adapter": "career_site",
+      "listing_url": "https://www.dsv.com/en/careers/job-search"
+    },
+    "origin": "DK"
+  },
+  {
+    "rank": 188,
+    "name": "Hexagon",
+    "careers_url": "https://hexagon.com/about/careers",
+    "source": {
+      "adapter": "phenom",
+      "base": "https://hexagon.com"
+    },
+    "origin": "SE"
+  },
+  {
+    "rank": 189,
+    "name": "AFRY",
+    "careers_url": "https://afry.com/en/careers",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "AFRY",
+      "country": "pt"
+    },
+    "origin": "SE"
+  },
+  {
+    "rank": 190,
+    "name": "Basware",
+    "careers_url": "https://careers.basware.com/",
+    "origin": "FI"
+  },
+  {
+    "rank": 191,
+    "name": "Kahoot!",
+    "careers_url": "https://kahoot.com/jobs/",
+    "source": {
+      "adapter": "workable",
+      "board": "kahoot"
+    },
+    "origin": "NO"
+  },
+  {
+    "rank": 192,
+    "name": "TOMRA",
+    "careers_url": "https://www.tomra.com/careers/vacant-positions",
+    "source": {
+      "adapter": "smartrecruiters",
+      "board": "Tomra",
+      "country": "pt"
+    },
+    "origin": "NO"
+  },
+  {
+    "rank": 193,
+    "name": "Logitech",
+    "careers_url": "https://www.logitech.com/en-eu/careers",
+    "source": {
+      "adapter": "workday",
+      "base": "https://logitech.wd5.myworkdayjobs.com",
+      "tenant": "logitech",
+      "site": "Logitech",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "CH"
+  },
+  {
+    "rank": 194,
+    "name": "Swift",
+    "careers_url": "https://www.swift.com/about-us/careers",
+    "source": {
+      "adapter": "workday",
+      "base": "https://swift.wd3.myworkdayjobs.com",
+      "tenant": "swift",
+      "site": "Join-Swift",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "BE"
+  },
+  {
+    "rank": 195,
+    "name": "Euroclear",
+    "careers_url": "https://www.euroclear.com/careers/en.html",
+    "source": {
+      "adapter": "oracle_careers",
+      "base": "https://don.fa.em2.oraclecloud.com",
+      "site": "CX_1003"
+    },
+    "origin": "BE"
+  },
+  {
+    "rank": 196,
+    "name": "Proximus",
+    "careers_url": "https://jobs.proximus.com/be/en",
+    "source": {
+      "adapter": "phenom",
+      "base": "https://jobs.proximus.com"
+    },
+    "origin": "BE"
+  },
+  {
+    "rank": 197,
+    "name": "Enel",
+    "careers_url": "https://jobs.enel.com/en_US/careers/JobOpenings",
+    "origin": "IT"
+  },
+  {
+    "rank": 198,
+    "name": "BBVA",
+    "careers_url": "https://www.bbva.com/en/careers/",
+    "source": {
+      "adapter": "workday",
+      "base": "https://bbva.wd3.myworkdayjobs.com",
+      "tenant": "bbva",
+      "site": "BBVA",
+      "search_terms": [
+        "Portugal",
+        "Remote"
+      ]
+    },
+    "origin": "ES"
+  },
+  {
+    "rank": 199,
+    "name": "Sanofi",
+    "careers_url": "https://jobs.sanofi.com/en/search-jobs",
+    "origin": "FR"
+  },
+  {
+    "rank": 200,
+    "name": "MAPFRE",
+    "careers_url": "https://jobs.mapfre.com/",
+    "source": {
+      "adapter": "html",
+      "listing_url": "https://jobs.mapfre.com/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job[s]?/[^?#]+/\\d+",
+      "page_pattern": "[?&]startrow="
+    },
+    "origin": "ES"
+  }
+]
