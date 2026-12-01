@@ -154,14 +154,14 @@ class Fetcher:
         self.partial(f'Secondary WWR RSS checked: {len(seen)} employer listings; recent syndicated subset only, full inventory and original dates unverified')
         if unverified:self.r.messages.append(f'WWR items skipped because employer or job identity could not be verified: {unverified}')
 
-    def detail(self, job, url=None):
+    def detail(self, job, url=None, *, headers=None):
         if self.details >= self.max_details:
             self.partial(f'Detail cap ({self.max_details}) reached; remaining candidates need another run/configuration change')
             return job
         self.details += 1
         try:
             target = url or job.url
-            body = self.read(target)
+            body = self.read(target, headers=headers)
             enrich_job(job,body,target,self.s.get('body_xpath'))
             if self.s.get('detail_title_xpath'):
                 nodes = document(body).xpath(self.s['detail_title_xpath'])

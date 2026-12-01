@@ -1149,12 +1149,21 @@
   {
     "rank": 119,
     "name": "msg group",
-    "careers_url": "https://www.msg.group/de/karriere/"
+    "careers_url": "https://www.msg.group/de/karriere/",
+    "source": {
+      "adapter": "msg_jobs",
+      "jobs_url": "https://karriere.msg.group/.rest/components/jobPublicationList"
+    }
   },
   {
     "rank": 120,
     "name": "Bechtle",
-    "careers_url": "https://www.bechtle.com/karriere"
+    "careers_url": "https://www.bechtle.com/karriere",
+    "source": {
+      "adapter": "sitemap",
+      "sitemap_url": "https://jobs.bechtle.com/sitemap.xml",
+      "job_pattern": "^/(?:[a-z]{2}/)?job/[^/]+/\\d+/?$"
+    }
   },
   {
     "rank": 121,
@@ -1870,6 +1879,10 @@
     "rank": 186,
     "name": "BMW Group",
     "careers_url": "https://www.bmwgroup.jobs/en.html",
+    "source": {
+      "adapter": "bmw_jobs",
+      "listing_url": "https://www.bmwgroup.jobs/de/en/jobs.html"
+    },
     "origin": "DE"
   },
   {

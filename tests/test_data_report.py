@@ -205,6 +205,41 @@ class DataReportTests(unittest.TestCase):
                 self.assertEqual(result.complete, returned == 2)
                 self.assertEqual(result.discovered, returned)
 
+    def test_bmw_counts_untitled_vacancies_and_marks_the_scope_partial(self):
+        company = {'id': 'example', 'name': 'Example', 'source': {
+            'adapter': 'bmw_jobs', 'listing_url': 'https://example.org/de/en/jobs.html',
+        }}
+        for title in ('Accountant', ''):
+            with self.subTest(title=title):
+                client = Mock()
+                client.text.side_effect = [
+                    '<div data-jobfinder-path="/_jcr_content/component.jobfinder_table.content.html"></div>',
+                    f"""<div data-counter="1">
+                      <div class="grp-jobfinder__wrapper" data-job-id="123">
+                        <a href="/de/en/jobfinder/job-description-copy.123.html">
+                          <div class="grp-jobfinder-cell-refno" data-job-title="{title}">123</div>
+                        </a>
+                      </div>
+                    </div>""",
+                ]
+                result = DataFetcher(client, DataRoles()).fetch(company)
+                self.assertEqual(result.discovered, 1)
+                self.assertEqual(result.complete, bool(title))
+
+    def test_msg_checks_the_unique_inventory_against_the_feed_count(self):
+        company = {'id': 'example', 'name': 'Example', 'source': {
+            'adapter': 'msg_jobs', 'jobs_url': 'https://example.org/jobs',
+        }}
+        for identities in ((1, 2), (1, 1)):
+            with self.subTest(identities=identities):
+                client = Mock()
+                rows = [{'position': 'Accountant', 'jobPublicationUrl': f'https://jobs.msg.group/de/jobs/{job_id}/accountant'}
+                        for job_id in identities]
+                client.json.side_effect = [{'count': 2, 'results': rows[:1]}, {'count': 2, 'results': rows}]
+                result = DataFetcher(client, DataRoles()).fetch(company)
+                self.assertEqual(result.complete, identities == (1, 2))
+                self.assertEqual(result.discovered, len(set(identities)))
+
     def test_scoped_empty_search_requires_the_requested_location(self):
         url = 'https://example.org/search/?locationsearch=Portugal'
         source = dict(id='x', name='Example', careers_url=url, source={

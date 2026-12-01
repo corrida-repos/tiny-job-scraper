@@ -426,6 +426,94 @@ class DataFetcher(Fetcher):
         if len(seen) != total:
             self.partial(f'Sanofi returned {len(seen)} unique vacancies of {total}')
 
+    def bmw_jobs(self):
+        listing = self.s['listing_url']
+        paths = document(self.read(listing)).xpath('//*[@data-jobfinder-path]/@data-jobfinder-path')
+        if len(paths) != 1 or not re.fullmatch(r'/_jcr_content/[\w/.-]+\.jobfinder_table\.content\.html', paths[0]):
+            raise FetchError('BMW vacancy endpoint missing', 'schema_changed')
+        endpoint = listing.removesuffix('.html') + paths[0]
+        offset = 0
+        seen = set()
+        expected = None
+        for _ in range(self.max_pages):
+            page = document(self.read(with_query(endpoint, rowIndex=offset, blockCount=100)))
+            totals = page.xpath('//*[@data-counter]/@data-counter')
+            if len(totals) != 1 or not totals[0].isdigit():
+                raise FetchError('BMW vacancy count missing', 'schema_changed')
+            total = int(totals[0])
+            if expected is not None and total != expected:
+                self.partial('BMW vacancy count changed during pagination')
+            expected = total
+            rows = page.xpath('//*[@data-job-id and contains(@class, "grp-jobfinder__wrapper")]')
+            for row in rows:
+                identity = row.get('data-job-id')
+                fields = row.xpath('.//*[contains(@class, "grp-jobfinder-cell-refno")]')
+                hrefs = row.xpath('.//a[@href]/@href')
+                if (not identity.isdigit() or len(fields) != 1 or len(hrefs) != 1
+                        or not re.fullmatch(r'/de/en/jobfinder/[\w-]+\.' + identity + r'\.html', hrefs[0])):
+                    raise FetchError('BMW vacancy identity or URL could not be verified', 'schema_changed')
+                if identity in seen:
+                    self.partial('BMW pagination returned duplicate vacancy IDs')
+                    continue
+                seen.add(identity)
+                self.r.discovered += 1
+                title = (fields[0].get('data-job-title') or '').strip()
+                if not title:
+                    self.partial(f'BMW vacancy {identity} is missing its title')
+                    continue
+                if self.wanted(title):
+                    target = urljoin(listing, hrefs[0])
+                    location = fields[0].get('data-job-location') or ''
+                    self.r.jobs.append(self.detail(self.new(title, target, identity, location=location)))
+            offset += len(rows)
+            if offset >= total:
+                if len(seen) != total:
+                    self.partial(f'BMW returned {len(seen)} unique vacancies of {total}')
+                return
+            if not rows:
+                raise FetchError('BMW pagination stopped before the advertised count', 'pagination_error')
+        self.partial('BMW pagination limit reached')
+
+    def msg_jobs(self):
+        endpoint = self.s['jobs_url']
+        inventory = self.read(with_query(endpoint, locale='en', limit=20), as_json=True)
+        total = inventory['count']
+        if type(total) is not int or total < 0:
+            raise FetchError('msg vacancy count missing', 'schema_changed')
+        rows = require_list(inventory, 'results')
+        if len(rows) < total:
+            full = self.read(with_query(endpoint, locale='en', limit=total), as_json=True)
+            rows = require_list(full, 'results')
+            if full.get('count') != total:
+                self.partial('msg vacancy count changed during retrieval')
+
+        seen = set()
+        posting_paths = {
+            'jobs.msg.group': r'/(?:de|en)/jobs/(\d+)/[^/]+/?',
+            'm3maco.dvinci-hr.com': r'/(?:de|en)/jobs/(\d+)/[^/]+/?',
+            'msgservices.dvinci-hr.com': r'/(?:de|en)/jobs/(\d+)/[^/]+/?',
+            'msg-industry-advisors-ag.jobs.personio.de': r'/job/(\d+)/?',
+        }
+        for row in rows:
+            title, target = row['position'], row['jobPublicationUrl']
+            parts = urlsplit(target)
+            pattern = posting_paths.get(parts.netloc)
+            identity = re.fullmatch(pattern, parts.path) if pattern and parts.scheme == 'https' else None
+            if not identity or not title.strip():
+                raise FetchError('msg vacancy identity or title missing', 'schema_changed')
+            job_id = f'{parts.netloc}/{identity[1]}'
+            if job_id in seen:
+                self.partial('msg returned duplicate vacancy IDs')
+                continue
+            seen.add(job_id)
+            self.r.discovered += 1
+            if self.wanted(title):
+                locations = '; '.join(item['displayName'] for item in require_list(row, 'locations'))
+                job = self.new(title, target, job_id, location=locations)
+                self.r.jobs.append(self.detail(job, headers={'Accept': 'text/html'}))
+        if len(seen) != total:
+            self.partial(f'msg returned {len(seen)} unique vacancies of {total}')
+
     def counted_html(self):
         body = self.read(self.s['listing_url'])
         headings = document(body).xpath(self.s['total_xpath'])
