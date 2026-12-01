@@ -52,8 +52,8 @@ Include the actual EUR per unit of the instrument currency and total fees alread
 converted to EUR. A cash-only dividend or fee uses `cash` and leaves price and
 quantity empty. A reviewed XTB transaction identifier is required for every import
 row. The UI shows the parsed rows before confirmation. OCR uses locally hosted
-Tesseract for Portuguese and English. Its text output requires review and
-conversion into transaction rows. A holding snapshot accepts `symbol,quantity` instead. A complete snapshot checks
+Tesseract for Portuguese and English. It can propose holdings with visible labels and quantities. Its text output requires review and
+conversion into transaction rows when the fields cannot be verified automatically. A holding snapshot accepts `symbol,quantity` instead. A complete snapshot checks
 every open position as of the selected date. A partial snapshot checks only the
 symbols shown. Discrepancies are recorded and the report withholds sell quantities
 for affected holdings until reviewed. A missing line never creates a transaction. Reversals preserve batch and transaction history and reject a
@@ -70,7 +70,7 @@ its own verified broker status, check time, MIC, provider identifier, ISIN,
 currency, execution costs and time-stamped market data. The Portuguese
 [terms and fees](https://www.xtb.com/pt/conta-e-taxas) and
 [dated EUR ex-ante costs](https://www.xtb.com/pt/informacao_ex_ante_sobre_os_custos_e_taxas_standard.pdf)
-are the sources for the example commission schedule. Review the effective
+are the sources for the example commission schedule. The runner compares the dated policy with the current public EUR terms. Review the effective
 period and account applicability before promotion. Instrument taxes and
 execution friction must be verified per trade by the feed.
 

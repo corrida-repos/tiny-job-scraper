@@ -1,4 +1,4 @@
-import { parseCsv } from './imports.js';
+import { parseCsv, recognisedHoldings } from './imports.js';
 
 const byId = id => document.getElementById(id);
 const status = byId('status');
@@ -130,6 +130,23 @@ async function refresh() {
         table(detail.appendChild(document.createElement('div')), ['Field', 'Evidence'],
               Object.entries(buy).map(([key, value]) => [key.replaceAll('_', ' '),
                                                          Array.isArray(value) ? value.join(', ') : value]));
+        const confirmPurchase = document.createElement('button');
+        confirmPurchase.type = 'button';
+        confirmPurchase.textContent = 'Register a completed purchase';
+        confirmPurchase.addEventListener('click', () => {
+            const form = byId('transaction');
+            form.elements.kind.value = 'buy';
+            form.elements.symbol.value = buy.symbol;
+            form.elements.currency.value = buy.currency;
+            form.elements.fx_eur.value = buy.currency === 'EUR' ? '1' : '';
+            form.elements.thesis.value = buy.thesis;
+            form.elements.exit_on.value = buy.exit_on;
+            form.elements.target.value = buy.target;
+            form.elements.recommendation.value = [daily[0].report_date, buy.symbol, buy.strategy].join('/');
+            form.scrollIntoView({ block: 'center' });
+            form.elements.price.focus({ preventScroll: true });
+        });
+        detail.append(confirmPurchase);
         signals.append(detail);
     }
     if (!summary?.buys?.length) signals.append('No verified buy recommendations.');
@@ -174,7 +191,7 @@ bind(byId('transaction'), async values => {
     if (row.notional) row.quantity = (Number(row.notional) / Number(row.price)).toFixed(8);
     delete row.notional;
     row.occurred_at = new Date(row.occurred_at).toISOString();
-    for (const field of ['exit_on', 'target', 'stop', 'thesis']) if (!row[field]) delete row[field];
+    for (const field of ['exit_on', 'target', 'stop', 'thesis', 'recommendation']) if (!row[field]) delete row[field];
     const id = byId('transaction').dataset.requestId ||= crypto.randomUUID();
     await save('manual', [row], id);
     delete byId('transaction').dataset.requestId;
@@ -195,9 +212,16 @@ bind(byId('imports'), async () => {
         const reader = await import('./reader-assets/reader.js');
         show('Reading screenshots locally…');
         const assets = new URL('./reader-assets', location.href).href;
-        byId('ocr-output').value = await reader.recognise(images, assets);
+        const text = await reader.recognise(images, assets);
+        byId('ocr-output').value = text;
+        if (kind !== 'transactions') {
+            const suggestions = recognisedHoldings(text);
+            if (suggestions.length) {
+                byId('import-csv').value = 'symbol,quantity\n' + suggestions.map(row => row.join(',')).join('\n');
+            }
+        }
         byId('ocr-label').hidden = false;
-        show('Review the extracted text. Enter complete transaction rows in the reviewed CSV field to preview them.');
+        show('Review the extracted data and complete the CSV fields before previewing.');
         return;
     }
     const groups = normalized ? [parseCsv(normalized, kind)] : await Promise.all(files.map(async file => {

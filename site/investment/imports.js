@@ -44,3 +44,18 @@ export function parseCsv(text, kind = "transactions") {
         return row;
     });
 }
+
+// Only propose holdings with a visible symbol and a labelled quantity.
+// Plain numeric columns require a human to identify which number is the quantity.
+export function recognisedHoldings(text) {
+    const suggestions = new Map();
+    const label = /(?:quantity|quantidade|volume|qty)\s*[:=]?\s*(\d+(?:[.,]\d{1,8})?)(?![\d.,])/i;
+    for (const line of text.split('\n')) {
+        const symbol = /\b([A-Z0-9][A-Z0-9._&-]*\.[A-Z]{2,3})\b/.exec(line)?.[1];
+        const quantity = label.exec(line)?.[1].replace(',', '.');
+        if (!symbol || !quantity) continue;
+        if (suggestions.has(symbol) && suggestions.get(symbol) !== quantity) suggestions.set(symbol, null);
+        else if (!suggestions.has(symbol)) suggestions.set(symbol, quantity);
+    }
+    return [...suggestions].filter(([, quantity]) => quantity !== null);
+}

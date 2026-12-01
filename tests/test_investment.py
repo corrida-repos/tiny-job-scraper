@@ -128,3 +128,15 @@ class InvestmentTests(unittest.TestCase):
         self.assertTrue(paper['positions'][0]['closed_at'])
         self.assertFalse(replay([], TODAY).lots)
         self.assertFalse(simulate(archive, {'AAPL.US': [dict(bar, price='105')]}, NOW, '50')['positions'])
+
+    def test_fee_text_requires_both_commission_and_conversion(self):
+        from pm_scraper.investment.fees import parse_terms
+
+        html = ('<p>Em volumes de negociação mensal até 100.000 EUR (após, com. 0,2%, mín.10 EUR)</p>'
+                '<p>Taxa de conversão de moeda</p><p>0,5%</p>')
+        fees = parse_terms(html)
+        self.assertEqual(fees['zero_turnover_eur'], Decimal(100000))
+        self.assertEqual(fees['commission'], Decimal('.002'))
+        self.assertEqual(fees['conversion'], Decimal('.005'))
+        with self.assertRaises(ValueError):
+            parse_terms('<p>0,5%</p>')

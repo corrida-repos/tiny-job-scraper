@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from pm_scraper.daily import clean
 from .calendar import next_session
 from .catalog import fetch_catalog
+from .fees import confirmed_terms
 from .paper import simulate
 from .portfolio import exits, number, replay, ZERO
 from .research import promotion_valid, quote, recommendations, timestamp, trading_cost
@@ -91,16 +92,17 @@ def collect(source, started):
     cutoff = timestamp(started)
     today = cutoff.astimezone(ZoneInfo('Europe/Lisbon')).date()
     messages = []
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), private_ledger, market_rows)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), private_ledger, market_rows,
+                                                  lambda: confirmed_terms(policy['fees'], today))]
         results = []
-        for task, name in zip(futures, ('XTB catalogue', 'Private portfolio', 'Market data')):
+        for task, name in zip(futures, ('XTB catalogue', 'Private portfolio', 'Market data', 'XTB fees')):
             try:
                 results.append(task.result())
             except Exception:
                 messages.append(name + ' unavailable.')
                 results.append(None)
-    catalog, ledger, market = results
+    catalog, ledger, market, verified_fees = results
     rows = market['rows'] if market else []
     if catalog and catalog['excluded']:
         messages.append(f"XTB catalogue quarantined {len(catalog['excluded'])} ambiguous entries.")
@@ -117,7 +119,9 @@ def collect(source, started):
             marks[symbol] = quote(row, instruments[symbol], cutoff)
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
-    buys = recommendations(list(marks.values()), instruments, cutoff, policy, policy['max_buys'])
+    buys = recommendations(list(marks.values()), instruments, cutoff, policy, policy['max_buys']) if verified_fees else []
+    if not verified_fees:
+        messages.append('The public XTB fee terms could not be reconciled with the dated EUR policy.')
     if not promotion_valid(policy['promotion'], cutoff):
         messages.append('Buy strategy is in research. Independent validation and promotion are pending.')
     if not rows:
@@ -154,6 +158,11 @@ def collect(source, started):
                 sells = [row for row in sells if row['lot'].symbol not in uncertain]
                 messages.append('Statement and ledger quantities differ. Sell quantities are withheld for those instruments.')
             open_lots = [lot for lots in portfolio.lots.values() for lot in lots]
+            for symbol in sorted({lot.symbol for lot in open_lots}):
+                if catalog and symbol not in instruments:
+                    messages.append(f'{symbol} is absent from the current verified XTB share table.')
+                elif catalog and instruments[symbol].close_only:
+                    messages.append(f'{symbol} has a close-only or unavailable XTB listing.')
             for lot in open_lots:
                 if lot.original_exit_on and lot.original_exit_on <= today < lot.exit_on:
                     messages.append(f'{lot.symbol} reached its original exit date {lot.original_exit_on}. '
@@ -173,7 +182,7 @@ def collect(source, started):
             row['gross_eur'] = lot.quantity * row['price'] * number(mark['fx_eur'])
             fees = policy['fees']
             try:
-                if mark['expense_verified'] is True and fees['effective'] <= str(today) <= fees['review_by']:
+                if verified_fees and mark['expense_verified'] is True:
                     expense = trading_cost(row['gross_eur'], mark['monthly_turnover_eur'],
                                            lot.currency, fees, mark['sell_costs'])
                     row['proceeds_eur'] = row['gross_eur'] - expense
@@ -213,7 +222,7 @@ def markdown(snapshot):
         lines.extend(f"- **{clean(row['symbol'])}** · {clean(row['thesis'])} Risks · {clean(row['risks'])}" for row in buys)
     else:
         lines.append('No verified buy recommendations.')
-    lines.extend(['', '## Portfolio overview', ''])
+    lines.extend(['', 'Estimated returns exclude personal income tax.', '', '## Portfolio overview', ''])
     if portfolio is None:
         lines.append('Portfolio overview unavailable.')
     else:

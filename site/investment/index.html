@@ -24,6 +24,7 @@
 <section id="portfolio"><h2>My XTB Portfolio</h2><div id="positions"></div></section>
 <section><h2>Register purchase or sale</h2>
 <form id="transaction">
+  <input name="recommendation" type="hidden">
   <label>Transaction <select name="kind"><option value="buy">Purchase</option><option value="sell">Sale</option></select></label>
   <label>Exact XTB symbol <input name="symbol" placeholder="Symbol.Exchange" required></label>
   <label>Execution date and time <input name="occurred_at" type="datetime-local" required></label>
