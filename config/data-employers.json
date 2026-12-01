@@ -1326,7 +1326,13 @@
     "rank": 140,
     "name": "Swiss Re",
     "careers_url": "https://www.swissre.com/careers.html",
-    "origin": "CH"
+    "origin": "CH",
+    "source": {
+      "adapter": "successfactors_listing",
+      "listing_url": "https://careers.swissre.com/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job[s]?/[^?#]+/\\d+",
+      "page_pattern": "[?&]startrow="
+    }
   },
   {
     "rank": 141,
@@ -1757,8 +1763,10 @@
     "name": "DSV",
     "careers_url": "https://www.dsv.com/en/careers",
     "source": {
-      "adapter": "career_site",
-      "listing_url": "https://www.dsv.com/en/careers/job-search"
+      "adapter": "successfactors_listing",
+      "listing_url": "https://jobs.dsv.com/search/?q=&locationsearch=Portugal",
+      "job_pattern": "/job[s]?/[^?#]+/\\d+",
+      "page_pattern": "[?&]startrow="
     },
     "origin": "DK"
   },
