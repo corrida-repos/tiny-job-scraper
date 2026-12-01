@@ -141,14 +141,14 @@ raise SystemExit(2)
    self.assertEqual(execute(checkout,source,self.root/'output',True),0)
   forecast.assert_called_once();send.assert_called_once()
   draft=send.call_args.args[1]
-  self.assertEqual(draft['subject'],'Tiny’s Daily Report')
+  self.assertEqual(draft['subject'],'Corrida’s Daily Report')
   self.assertIn('Forecast evidence',draft['body_markdown'])
   self.assertIn('No matches.',draft['body_markdown'])
   self.assertEqual(draft['run_marker'],'tiny-actions-123')
  def test_prepared_retry_keeps_original_forecast_without_refetch(self):
   checkout,source,_=self.run_fixture(attempt={'status':'prepared','scraper_exit_code':2})
   (source/'config/daily-report.json').write_text('{}')
-  draft={'subject':'Tiny’s Daily Report','run_marker':'tiny-actions-123','body_markdown':'Original forecast\n- Saving: pending'}
+  draft={'subject':'Corrida’s Daily Report','run_marker':'tiny-actions-123','body_markdown':'Original forecast\n- Saving: pending'}
   (self.data/'email.json').write_text(json.dumps(draft))
   (checkout/'state.enc').write_bytes(seal(self.data,self.key))
   environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'123','GMAIL_ADDRESS':'sender@example.org','GMAIL_APP_PASSWORD':'fixture-only'}

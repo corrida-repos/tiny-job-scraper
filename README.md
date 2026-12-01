@@ -20,11 +20,11 @@ Use `python run.py sources` to list all 56 IDs. For a focused check, use `python
 
 Exit code **0** means all configured sources completed, **2** means reports were written but at least one source needs attention, and other nonzero exits indicate a runtime/configuration failure. A partial run still returns usable results from sources that worked. Treat exit 2 as an operational warning, never as an empty successful search.
 
-## Tiny’s Daily Report
+## Corrida’s Daily Report
 
 The existing daily email now combines today’s weather and driving windows for
 Areias (Santo Tirso) ↔ Braga and Areias ↔ Porto with the complete job report.
-Its subject is **Tiny’s Daily Report**. Runs start at 06:53 Portugal time to
+Its subject is **Corrida’s Daily Report**. Runs start at 06:53 Portugal time to
 target arrival before 08:00, with daylight saving handled automatically.
 Add the repository secret `TOMTOM_API_KEY` for traffic forecasts; otherwise the
 email explicitly provides weather-only comparisons. See

@@ -31,7 +31,7 @@ def section(results, now, hours, first):
         while hours > 1 and len(candidates) > 20:
             hours = max(1, hours // 2)
             candidates = [row for row in candidates if row[0] <= hours]
-    lines = ['# Data engineering, ETL and architecture', '']
+    lines = ['# Jobs for Cucu', '']
     complete = sum(company['complete'] for company in results)
     lines += [f'{len(results)} employers checked · {complete} source scopes complete · {hours}-hour posting window.',
               f'{len(candidates)} matching vacancies. {undated} with unknown posting dates excluded.', '']
@@ -82,6 +82,6 @@ def attach_data_report(draft, source, reports, meta, started, freshness_days):
         if any(c['complete'] or c['listed'] for c in results):
             meta['data_freshness_hours'] = hours
     except (OSError, ValueError, subprocess.SubprocessError):
-        content = '# Data engineering, ETL and architecture\n\nData retrieval was unavailable for this run.\n'
+        content = '# Jobs for Cucu\n\nData retrieval was unavailable for this run.\n'
     before, marker, after = draft['body_markdown'].partition('\n# Run notes\n')
     draft['body_markdown'] = before.rstrip() + '\n\n---\n\n' + content + '\n' + marker + after

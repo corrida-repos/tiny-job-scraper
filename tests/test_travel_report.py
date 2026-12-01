@@ -184,7 +184,7 @@ class TravelReportTests(unittest.TestCase):
             (root / 'config/daily-report.json').write_text(json.dumps(self.config))
             with patch.object(travel, 'build_report', side_effect=RuntimeError('secret')):
                 result = travel.attach_report({'subject': 'old', 'body_markdown': 'Job evidence'}, root)
-        self.assertEqual(result['subject'], 'Tiny’s Daily Report')
+        self.assertEqual(result['subject'], 'Corrida’s Daily Report')
         self.assertIn('data unavailable', result['body_markdown'])
         self.assertIn('Job evidence', result['body_markdown'])
         self.assertNotIn('secret', result['body_markdown'])

@@ -51,7 +51,7 @@ commits; no force-push permission is needed.
 
 ## Validate, then switch
 
-1. Add `STATE_ENCRYPTION_KEY`. In Actions → Tiny’s Daily Report → Run workflow, leave
+1. Add `STATE_ENCRYPTION_KEY`. In Actions → Corrida’s Daily Report → Run workflow, leave
    `send_email` unchecked. The run restores a temporary copy, runs the real
    scraper and uploads an encrypted validation artifact. It never sends email
    or updates the production branch. Exit 2 from the scraper is recorded as

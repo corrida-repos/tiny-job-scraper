@@ -44,7 +44,7 @@ class EmailDesignTests(unittest.TestCase):
                 patch.object(travel, 'forecasts', side_effect=self.forecasts):
             report = travel.build_report(self.config, self.now, key=key, visuals=visuals)
         # Round-trip through JSON exactly as the checkpointed email.json does.
-        return {'subject': 'Tiny’s Daily Report', 'body_markdown': report + JOB_SEPARATOR + JOBS,
+        return {'subject': 'Corrida’s Daily Report', 'body_markdown': report + JOB_SEPARATOR + JOBS,
                 'travel_visuals': json.loads(json.dumps(visuals))}
 
     def test_visuals_match_report_windows_and_hourly_weather(self):

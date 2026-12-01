@@ -52,8 +52,8 @@ class DataReportTests(unittest.TestCase):
                 attach_data_report(draft, path, path, meta, NOW.isoformat(), 2)
             self.assertEqual(meta['data_freshness_hours'], 12)
             body = render_draft_html(draft, embed=False)[0]
-            self.assertLess(body.index('PM roles'), body.index('Data engineering, ETL'))
-            self.assertLess(body.index('Data engineering, ETL'), body.index('Run notes'))
+            self.assertLess(body.index('PM roles'), body.index('Jobs for Cucu'))
+            self.assertLess(body.index('Jobs for Cucu'), body.index('Run notes'))
             self.assertIn('View job →', body)
             self.assertIn('Careers page ↗', body)
             self.assertIn('Pros:', body)
