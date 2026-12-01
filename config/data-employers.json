@@ -463,7 +463,11 @@
   {
     "rank": 49,
     "name": "FinTrU",
-    "careers_url": "https://www.fintru.com/uk/careers"
+    "careers_url": "https://www.fintru.com/uk/careers",
+    "exclude_for_layoffs": [
+      "https://find-and-update.company-information.service.gov.uk/company/08815659/filing-history/MzU0OTMwMjE4OWFkaXF6a2N4/document#page=45",
+      "https://www.fsunion.org/latest/news/financial-services-union-expresses-concern-over-announcement-of-proposal-for-over-100-job-losses-at/"
+    ]
   },
   {
     "rank": 50,

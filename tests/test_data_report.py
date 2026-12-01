@@ -26,12 +26,12 @@ def company(count):
 class DataReportTests(unittest.TestCase):
     def test_watchlist(self):
         rows = employers(Path(__file__).resolve().parents[1]/'config')
-        self.assertEqual(len(rows), 177)
+        self.assertEqual(len(rows), 176)
         names = {c['name'] for c in rows}
         self.assertIn('Sportradar', names)
         self.assertFalse(names & {'Blip', 'Betsson Group', 'Feedzai', 'OLX Group', 'Bosch',
                                   'Nokia', 'OutSystems', 'Santander', 'Bending Spoons', 'Vestas',
-                                  'Accenture', 'Vodafone', 'Ericsson', 'Personio'})
+                                  'Accenture', 'Vodafone', 'Ericsson', 'Personio', 'FinTrU'})
         infineon = next(c['source'] for c in rows if c['name'] == 'Infineon Technologies')
         self.assertEqual(infineon['max_pages'], 200)
         self.assertEqual(infineon['budget_seconds'], 600)
