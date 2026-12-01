@@ -1,4 +1,4 @@
-name: Investment challenger evaluation
+name: Investment frozen holdout evaluation
 on:
   workflow_dispatch:
   schedule:
@@ -27,9 +27,9 @@ jobs:
           [[ "${AGE_RECIPIENT}" =~ ^age1[0-9a-z]+$ ]]
           python - <<'PY' | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/challengers.json.age"
           from datetime import date
-          import hashlib, json, os
+          import json, os
           from urllib.parse import urlsplit
-          from pm_scraper.investment.backtest import evaluate, CHALLENGERS, HORIZONS
+          from pm_scraper.investment.backtest import evaluate_frozen
           from pm_scraper.investment.transport import read_url
 
           try:
@@ -37,15 +37,11 @@ jobs:
               token = os.environ.get('TOKEN')
               payload = read_url(url, hosts={urlsplit(url).hostname}, limit=150_000_000, timeout=60,
                                  headers={'Authorization': 'Bearer ' + token} if token else None)
-              digest = hashlib.sha256(payload).hexdigest()
-              if digest != os.environ['DATASET_SHA256']:
-                  raise ValueError('Frozen dataset digest mismatch')
-              data = json.loads(payload)
               start = date.fromisoformat(os.environ['HOLDOUT_START'])
               end = date.fromisoformat(os.environ['HOLDOUT_END'])
-              results = [evaluate(data, horizon=h, start=start, end=end, version=v)
-                         for v in CHALLENGERS for h in HORIZONS]
-              print(json.dumps({'sha256': digest, 'results': results}, allow_nan=False))
+              result = evaluate_frozen(payload, expected_sha256=os.environ['DATASET_SHA256'], start=start, end=end)
+              result['evaluator_commit'] = os.environ['GITHUB_SHA']
+              print(json.dumps(result, allow_nan=False))
           except Exception:
               raise SystemExit('Frozen holdout could not be evaluated')
           PY

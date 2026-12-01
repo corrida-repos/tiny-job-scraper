@@ -172,13 +172,26 @@ a live project requires a reviewed recovery plan.
 The challengers cover value, quality, momentum, GARP and a combined score.
 Earnings surprises, analyst revisions, event catalysts and ML predictions
 remain candidates for evaluation when a point-in-time provider is available.
-The monthly challenger workflow accepts a frozen licensed dataset with an
-expected SHA-256 and encrypts the evaluation output. Configure
+Use the CLI’s default research mode to compare challengers before opening the
+holdout. The monthly frozen workflow evaluates a single challenger recorded
+in the licensed dataset and encrypts the output. The dataset must contain a
+`holdout_plan` object with `version`, `horizon_days`, `minimum_score`,
+`budget_eur`, `test_start` and `test_end`. Record the plan and pin the dataset
+SHA-256 before evaluating the unseen window. Configure
 `INVESTMENT_HOLDOUT_URL`, optional `INVESTMENT_HOLDOUT_TOKEN`, and the repository
 variables `INVESTMENT_HOLDOUT_SHA256`, `INVESTMENT_HOLDOUT_START`,
 `INVESTMENT_HOLDOUT_END`, and `INVESTMENT_BACKUP_AGE_RECIPIENT` using the backup
 recipient above. Enable with `INVESTMENT_BACKTESTS_ENABLED`.
-A run evaluates fixed rules and does not tune or promote them.
+To reproduce this one run locally, pass `--frozen-sha256 HASH` to the CLI.
+Keep the encrypted workflow result and review the dataset’s independence,
+point-in-time coverage, survivorship and execution assumptions. If promoting
+a strategy manually, record the reviewed workflow result as
+`promotion.evidence.evaluation` and the report reference as
+`promotion.independent_test_report`. The promotion checks reject research
+runs, reported execution issues, and changes to the chosen strategy,
+horizon, date range, score threshold or cash budget. The workflow never
+activates a strategy. Code changes and portfolio-level assumptions still
+require independent review.
 Rows must specify the point-in-time cash-equity eligibility fields below and
 the then-applicable `quantity_step` and `minimum` in the trading currency.
 The entry size uses the same cash-and-fee budget rule as live recommendations.

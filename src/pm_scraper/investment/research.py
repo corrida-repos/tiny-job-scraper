@@ -97,18 +97,30 @@ def cash_quantity(budget, unit_cost, step, cost):
     return low * step
 
 
-def promotion_valid(promotion, cutoff):
+def promotion_valid(promotion, cutoff, order_size_eur):
     if not promotion or promotion.get('version') not in CHALLENGERS or promotion.get('holding_days') not in HORIZONS:
         return False
     try:
         evidence = promotion['evidence']
-        if not re.fullmatch('[a-f0-9]{64}', evidence['dataset_sha256']):
+        evaluation = evidence['evaluation']
+        metrics = evaluation['metrics']
+        if (evaluation['mode'] != 'frozen_holdout' or evaluation['version'] != promotion['version']
+                or evaluation['horizon_days'] != promotion['holding_days']
+                or not re.fullmatch('[a-f0-9]{64}', evaluation['dataset_sha256'])
+                or not re.fullmatch('[a-f0-9]{40}', evaluation['evaluator_commit'])
+                or evaluation['issues'] != []
+                or number(evaluation['budget_eur'], above_zero=True) != number(order_size_eur, above_zero=True)
+                or number(evaluation['minimum_score']) != number(promotion['minimum_score'])):
             return False
-        return (timestamp(evidence['research_cutoff']) < timestamp(evidence['holdout_start'])
-                < timestamp(evidence['holdout_end']) < cutoff
+        holdout_start = timestamp(evidence['holdout_start'])
+        holdout_end = timestamp(evidence['holdout_end'])
+        return (timestamp(evidence['research_cutoff']) < holdout_start < holdout_end < cutoff
+                and evaluation['test_start'] == holdout_start.date().isoformat()
+                and evaluation['test_end'] == holdout_end.date().isoformat()
                 and evidence['point_in_time'] is True and evidence['survivorship_controlled'] is True
                 and evidence['execution_costs_validated'] is True and evidence['independently_reviewed'] is True
-                and evidence['cohorts'] >= 20 and number(evidence['net_excess_return'], above_zero=True) > 0
+                and type(metrics['observations']) is int and metrics['observations'] >= 20
+                and number(metrics['excess_return'], above_zero=True) > 0
                 and bool(promotion['independent_test_report']))
     except (ValueError, KeyError, TypeError, ArithmeticError):
         return False
@@ -117,7 +129,7 @@ def promotion_valid(promotion, cutoff):
 def recommendations(rows, instruments, cutoff, policy, limit=10):
     """An unpromoted challenger must emit zero production buys."""
     promotion = policy.get('promotion')
-    if limit < 1 or not promotion_valid(promotion, cutoff):
+    if limit < 1 or not promotion_valid(promotion, cutoff, policy.get('order_size_eur')):
         return []
     version = promotion['version']
     fee = policy['fees']

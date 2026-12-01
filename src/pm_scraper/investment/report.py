@@ -93,7 +93,7 @@ def collect(source, started):
     buys = recommendations(list(marks.values()), instruments, cutoff, policy, policy['max_buys']) if verified_fees else []
     if not verified_fees:
         messages.append('The public XTB fee terms could not be reconciled with the dated EUR policy.')
-    if not promotion_valid(policy['promotion'], cutoff):
+    if not promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur')):
         messages.append('Buy strategy is in research. Independent validation and promotion are pending.')
     if not rows:
         messages.append('No verified market feed was available.')

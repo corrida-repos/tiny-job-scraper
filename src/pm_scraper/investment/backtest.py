@@ -50,12 +50,15 @@ def statistics(positions, benchmark):
     }
 
 
-def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION):
+def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, minimum_score=Decimal(0)):
     if horizon not in HORIZONS or start <= date.fromisoformat(data['research_through']) or end <= start:
         raise ValueError('Test window overlaps strategy research or is invalid')
     if not data['benchmark']['total_return_eur']:
         raise ValueError('An EUR total-return benchmark is required')
     size = number(size, above_zero=True)
+    threshold = number(minimum_score)
+    if threshold > 1:
+        raise ValueError('Score threshold must be between zero and one')
     bars = {}
     for symbol, series in data['bars'].items():
         ordered = sorted(((timestamp(point['open_at']), point) for point in series), key=lambda bar: bar[0])
@@ -77,7 +80,7 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION):
                       if row['tradable_at_cutoff'] is True and cash_equity(row)
                       and timestamp(row['available_at']) <= cutoff]
         ranked = scores(candidates, CHALLENGERS[version])
-        if not ranked:
+        if not ranked or ranked[0][0] < threshold:
             continue
         _, row = ranked[0]
         series = bars.get(row['provider_symbol'], [])
@@ -147,15 +150,41 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION):
             'eligible_for_promotion': False}
 
 
+def evaluate_frozen(raw, *, expected_sha256, start, end):
+    """Run only the candidate recorded in the verified holdout dataset."""
+    digest = sha256(raw).hexdigest()
+    if digest != expected_sha256:
+        raise ValueError('Frozen dataset digest mismatch')
+    data = json.loads(raw, parse_float=Decimal)
+    plan = data['holdout_plan']
+    if plan['test_start'] != start.isoformat() or plan['test_end'] != end.isoformat():
+        raise ValueError('Holdout dates differ from the frozen plan')
+    if plan['version'] not in CHALLENGERS or type(plan['horizon_days']) is not int:
+        raise ValueError('Invalid frozen challenger')
+    budget = number(plan['budget_eur'], above_zero=True)
+    threshold = number(plan['minimum_score'])
+    result = evaluate(data, horizon=plan['horizon_days'], start=start, end=end,
+                      size=budget, version=plan['version'], minimum_score=threshold)
+    return {
+        'mode': 'frozen_holdout', 'dataset_sha256': digest,
+        'budget_eur': str(budget), 'minimum_score': str(threshold), **result,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('dataset', type=Path)
     parser.add_argument('--start', type=date.fromisoformat, required=True)
     parser.add_argument('--end', type=date.fromisoformat, required=True)
+    parser.add_argument('--frozen-sha256', help='Evaluate only the candidate recorded in the frozen holdout')
     args = parser.parse_args()
     raw = args.dataset.read_bytes()
-    data = json.loads(raw)
-    print(json.dumps({'dataset_sha256': sha256(raw).hexdigest(),
+    if args.frozen_sha256:
+        print(json.dumps(evaluate_frozen(raw, expected_sha256=args.frozen_sha256, start=args.start, end=args.end),
+                         indent=2, allow_nan=False))
+        return
+    data = json.loads(raw, parse_float=Decimal)
+    print(json.dumps({'mode': 'research', 'dataset_sha256': sha256(raw).hexdigest(),
                       'results': [evaluate(data, horizon=h, start=args.start, end=args.end, version=version)
                                   for version in CHALLENGERS for h in HORIZONS]},
                      indent=2, allow_nan=False))

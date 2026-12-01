@@ -89,6 +89,23 @@ class InvestmentTests(unittest.TestCase):
             'signals': [{'cutoff': '2026-03-01T16:00:00Z', 'rows': candidates}],
             'bars': {'T4': [point(9, 110), point(1, 25), point(2, 100)]},
         }
+        import json
+        from hashlib import sha256
+        from pm_scraper.investment.backtest import evaluate_frozen
+
+        data['holdout_plan'] = {'version': 'value-v1', 'horizon_days': 7, 'budget_eur': '250',
+                                'minimum_score': '0.5', 'test_start': '2026-03-01', 'test_end': '2026-03-30'}
+        raw = json.dumps(data).encode()
+        digest = sha256(raw).hexdigest()
+        frozen = evaluate_frozen(raw, expected_sha256=digest, start=date(2026, 3, 1), end=date(2026, 3, 30))
+        self.assertEqual(frozen['mode'], 'frozen_holdout')
+        self.assertEqual(frozen['version'], 'value-v1')
+        self.assertEqual(frozen['minimum_score'], '0.5')
+        self.assertEqual(frozen['metrics']['observations'], 1)
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            evaluate_frozen(raw + b' ', expected_sha256=digest, start=date(2026, 3, 1), end=date(2026, 3, 30))
+        with self.assertRaisesRegex(ValueError, 'dates'):
+            evaluate_frozen(raw, expected_sha256=digest, start=date(2026, 3, 2), end=date(2026, 3, 30))
         result = evaluate(data, horizon=7, start=date(2026, 3, 1),
                           end=date(2026, 3, 30), version='value-v1')
         self.assertEqual(result['metrics']['observations'], 1)
@@ -180,9 +197,16 @@ class InvestmentTests(unittest.TestCase):
             'promotion': {
                 'version': VERSION, 'holding_days': 30, 'minimum_score': '.5',
                 'independent_test_report': 'synthetic fixture',
-                'evidence': {'dataset_sha256': 'a' * 64, 'point_in_time': True,
+                'evidence': {'point_in_time': True,
                              'survivorship_controlled': True, 'execution_costs_validated': True,
-                             'independently_reviewed': True, 'cohorts': 20, 'net_excess_return': '.1',
+                             'independently_reviewed': True,
+                             'evaluation': {
+                                 'dataset_sha256': 'a' * 64, 'evaluator_commit': 'b' * 40,
+                                 'mode': 'frozen_holdout', 'version': VERSION, 'horizon_days': 30,
+                                 'budget_eur': '250', 'minimum_score': '.5',
+                                 'test_start': '2024-01-01', 'test_end': '2026-11-01',
+                                 'issues': [], 'metrics': {'observations': 20, 'excess_return': '.1'},
+                             },
                              'research_cutoff': '2023-01-01T00:00:00Z',
                              'holdout_start': '2024-01-01T00:00:00Z',
                              'holdout_end': '2026-11-01T00:00:00Z'},
@@ -195,6 +219,16 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(result[0]['symbol'], 'T4.US')
         self.assertGreater(Decimal(result[0]['net_eur']), 0)
         self.assertLessEqual(Decimal(result[0]['max_entry_cost_eur']), Decimal(250))
+        self.assertFalse(recommendations(rows, instruments, NOW, dict(policy, order_size_eur='251')))
+        evidence = policy['promotion']['evidence']['evaluation']
+        for field, rejected in [('mode', 'research'), ('version', 'value-v1'), ('horizon_days', 90),
+                                ('minimum_score', '.51'), ('test_end', '2026-10-01'),
+                                ('issues', ['Missing execution price'])]:
+            with self.subTest(field=field):
+                original = evidence[field]
+                evidence[field] = rejected
+                self.assertFalse(recommendations(rows, instruments, NOW, policy))
+                evidence[field] = original
         rows[4]['additional_liability'] = True
         self.assertFalse(any(row['symbol'] == 'T4.US' for row in recommendations(rows, instruments, NOW, policy)))
         for row in rows:
