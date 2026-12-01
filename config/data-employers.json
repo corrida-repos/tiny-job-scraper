@@ -315,7 +315,8 @@
       "job_pattern": "^https://neotalentconclusion\\.com/single-job\\?[^#]*\\bid=\\d+",
       "page_pattern": "[?&]pagenum=\\d+",
       "title_xpath": "ancestor::div[contains(@class,\"job-card\")][1]//h2",
-      "listing_url": "https://neotalentconclusion.com/en/careers/job-opportunities/"
+      "listing_url": "https://neotalentconclusion.com/en/careers/job-opportunities/",
+      "body_xpath": "//div[@data-widget_type=\"theme-post-content.default\"]/div[contains(@class, \"elementor-widget-container\")]/div[1]"
     }
   },
   {
@@ -1277,10 +1278,9 @@
     "careers_url": "https://careers.vestas.com/search/?q=&locationsearch=",
     "source_ref": "vestas",
     "source": {
-      "listing_url": "https://careers.vestas.com/search/?q=&locationsearch=Portugal",
-      "job_pattern": "/job/[^?#]+",
-      "page_pattern": "[?&]startrow=\\d+",
-      "adapter": "successfactors_listing"
+      "adapter": "sitemap",
+      "sitemap_url": "https://careers.vestas.com/sitemap.xml",
+      "job_pattern": "^/job/[^/]+/\\d+/?$"
     }
   },
   {
