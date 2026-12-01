@@ -13,7 +13,7 @@ place orders.
 
 1. Create a Supabase PostgreSQL project. Disable new sign-ups in Authentication.
    Create and confirm the authorised user's account using the Supabase console.
-2. Apply both SQL files in `supabase/migrations` in order. In Supabase's SQL
+2. Apply the SQL files in `supabase/migrations` in order. In Supabase's SQL
    editor run `insert into investment_private.owners values ('YOUR_AUTH_USER_UUID');`.
    Confirm that the UUID belongs to the intended account.
 3. Add repository variables `INVESTMENT_SUPABASE_URL` and
@@ -37,28 +37,31 @@ RPCs that check the owner and lock concurrent mutations. Browser tokens are
 held in memory and sign-in is required again after a reload. Statement and
 screenshot content is processed locally in the browser.
 
-## Reconcile a transaction import
+## Upload Tiny and Cucu’s holdings
 
-Supported input is CSV or a single-sheet XLSX in the following explicit format.
-Native XTB exports can differ by locale and report type. Map their fields to this
-format and check currencies, fees and exchange rates before submitting an import.
+Upload each XTB account separately. Select **Tiny** or **Cucu**, the holdings
+date, and whether the file shows the complete account. Corrida’s portfolio adds
+the two accounts by exact XTB symbol and retains the account breakdown.
 
-```csv
-broker_id,kind,symbol,occurred_at,currency,fx_eur,fee_eur,quantity,price,cash
-FIXTURE,buy,EXAMPLE.US,2026-10-19T13:30:00+00:00,USD,0.9,1,0.5,100,
-```
-
-Include the actual EUR per unit of the instrument currency and total fees already
-converted to EUR. A cash-only dividend or fee uses `cash` and leaves price and
-quantity empty. A reviewed XTB transaction identifier is required for every import
-row. The UI shows the parsed rows before confirmation. OCR uses locally hosted
-Tesseract for Portuguese and English. It can propose holdings with visible labels and quantities. Its text output requires review and
-conversion into transaction rows when the fields cannot be verified automatically. A holding snapshot accepts `symbol,quantity` instead. A complete snapshot checks
-every open position as of the selected date. A partial snapshot checks only the
-symbols shown. Discrepancies are recorded and the report withholds sell quantities
-for affected holdings until reviewed. A missing line never creates a transaction. Reversals preserve batch and transaction history and reject a
-reversal that would leave a negative position. A conflict with an existing
-manual record needs correction before the import can complete.
+- Upload a CSV, a single-sheet XLSX or supported screenshots. Use
+  `symbol,quantity` as the spreadsheet header, with one row per exact XTB
+  symbol. Semicolon-separated CSVs can use commas for decimals. Native exports
+  with different columns need review and mapping into the holdings fields.
+- A complete upload replaces that member’s entire list, even if it is empty.
+  A partial upload updates only the symbols shown. An explicit zero clears
+  that symbol. Out-of-order uploads do not overwrite newer holdings.
+- Screenshot OCR runs locally in the browser. Review the suggested quantities
+  before confirmation. Use partial coverage for suggestions. Mark a screenshot
+  complete only after manually checking and entering the full account.
+- You can add `currency`, `exit_on`, `target` and `stop` to reviewed rows.
+  These fields let the report evaluate a planned exit or a verified price
+  trigger for that account. Price triggers require an explicit currency.
+  Upload dates and account coverage are visible in the report. Holdings do
+  not establish entry prices, execution, or realised returns.
+- Actual holdings come exclusively from confirmed, member-labeled uploads.
+  Previous manual entries and transaction imports are preserved for audit.
+  Buy suggestions and paper fills do not change holdings. Reversing an upload
+  restores the preceding confirmed state without discarding history.
 
 ## Data and validation
 
@@ -85,7 +88,8 @@ candidate row uses the following keys.
   Source-provided research also includes `thesis`, `sources`, `risks`,
   `catalysts`, `early_exit`, `downside` and `estimated_fair_value`.
 - Cost fields use `expense_verified`, `monthly_turnover_eur`,
-  `exit_fx_scenario`, `buy_costs` and `sell_costs`. Each leg specifies
+  `exit_fx_scenario`, `buy_costs` and `sell_costs`. Verified sell proceeds use
+  `monthly_turnover_by_member_eur` keyed by `tiny` or `cucu`. Each leg specifies
   `half_spread`, `slippage`, `transaction_tax` and `exchange_fee_eur`.
 
 The fixed challenger ranks sector and region peers. Financials and real estate
@@ -178,13 +182,6 @@ identity, and planned exits. Bars carry `open_at`, `isin`, `currency`,
 sized lots and a 366-day recommendation window. Its results cannot enter the
 actual ledger or the sell engine. The dashboard reads up to 60 recent daily
 records. Supabase preserves earlier daily records.
-
-The optional daily `benchmark` object accepts `name`, `source`,
-`total_return_eur: true`, `as_of` and `levels` keyed by session date. The daily
-comparison matches each actual acquisition and partial exit to hypothetical
-index units. It requires a level for every covered trade date and a recent
-terminal level. The stated percentage is P/L divided by gross purchases.
-It is not a time-weighted account return and does not model personal taxes.
 
 ### Cash-only buy eligibility
 

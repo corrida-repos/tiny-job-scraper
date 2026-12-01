@@ -202,3 +202,37 @@ class InvestmentTests(unittest.TestCase):
         result = compare([buy, sale], TODAY, benchmark)
         self.assertEqual(result['pnl_eur'], Decimal('6.9'))
         self.assertEqual(result['gross_purchase_return_pct'], Decimal(15))
+
+    def test_sell_signals_use_confirmed_quantity_for_the_triggered_account(self):
+        from pm_scraper.investment.holdings import review, totals
+        from pm_scraper.investment.report import markdown
+
+        snapshot = dict(latest_as_of='2026-11-30', complete_as_of='2026-11-30')
+        base = dict(symbol='AAPL.US', currency='USD', as_of='2026-11-30', upload_id='test-upload')
+        accounts = [
+            dict(snapshot, portfolio_member='tiny', holdings=[dict(base, quantity='0.5', target='110')]),
+            dict(snapshot, portfolio_member='cucu', holdings=[dict(base, quantity='1.25', target='150')]),
+        ]
+        portfolio, coverage, sells, upcoming, notes = review(
+            accounts, TODAY, {'AAPL.US': {'currency': 'USD', 'price': '120'}}, None, 7)
+        self.assertEqual(totals(portfolio), {'AAPL.US': Decimal('1.75')})
+        self.assertEqual([(row['lot'].member, row['lot'].quantity) for row in sells], [('tiny', Decimal('.5'))])
+        for row in sells:
+            row.update(as_of=TODAY, urgency='Review', proceeds_eur=None)
+        report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
+        self.assertIn('Tiny · 0.5 as of 2026-11-30', report)
+        self.assertIn('AAPL.US · 1.75 confirmed shares', report)
+        self.assertNotIn('Cucu · 1.25 as of', report)
+
+    def test_missing_account_remains_unknown_and_dated_exit_works_without_prices(self):
+        from pm_scraper.investment.holdings import review
+
+        accounts = [{'portfolio_member': 'cucu', 'latest_as_of': '2026-11-24', 'complete_as_of': None,
+                     'holdings': [{'symbol': 'V.US', 'quantity': '2', 'as_of': '2026-11-24',
+                                   'upload_id': 'test-upload', 'exit_on': '2026-12-01'}]}]
+        _, coverage, sells, _, notes = review(accounts, TODAY, {}, None, 7)
+        self.assertNotIn('tiny', coverage)
+        self.assertIsNone(coverage['cucu']['complete_as_of'])
+        self.assertEqual(sells[0]['lot'].member, 'cucu')
+        self.assertTrue(sells[0]['due'])
+        self.assertIn('Tiny has no confirmed portfolio upload.', notes)

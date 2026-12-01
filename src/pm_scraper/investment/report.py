@@ -13,68 +13,37 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from pm_scraper.daily import clean
-from .benchmark import compare
 from .calendar import next_session
 from .catalog import fetch_catalog
 from .fees import confirmed_terms
 from .paper import simulate
-from .portfolio import exits, number, replay, ZERO
+from .holdings import MEMBERS, review, totals
+from .portfolio import number, ZERO
 from .research import promotion_valid, quote, recommendations, timestamp, trading_cost
 from .transport import read_url
 
 
-def private_ledger():
+def private_portfolio():
     origin = os.environ.get('INVESTMENT_SUPABASE_URL', '').rstrip('/')
     key = os.environ.get('INVESTMENT_SUPABASE_SERVICE_KEY', '')
     owner = os.environ.get('INVESTMENT_OWNER_ID', '')
     if not all((origin, key, owner)):
-        return [], None, 'Portfolio connection is not configured.', [], [], None
-    params = urlencode({'owner': 'eq.' + owner, 'order': 'occurred_at.asc,id.asc'})
+        return [], [], None, 'Portfolio connection is not configured.'
+    params = urlencode({'owner': 'eq.' + owner})
     headers = {'apikey': key, 'Authorization': 'Bearer ' + key}
     host = urlsplit(origin).hostname
     if not host or not host.endswith('.supabase.co'):
         raise ValueError('Expected a Supabase project HTTPS address')
-    ledger = []
-    for start in range(0, 100000, 500):
-        rows = json.loads(read_url(
-            origin + '/rest/v1/investment_ledger?' + params,
-            hosts={host}, headers={**headers, 'Range': f'{start}-{start+499}'},
-        ), parse_float=Decimal)
-        ledger.extend(rows)
-        if len(rows) < 500:
-            break
-    else:
-        raise ValueError('Portfolio history exceeds retrieval limit')
-    batch_query = urlencode({'owner': 'eq.' + owner, 'kind': 'neq.manual',
-                             'as_of': 'not.is.null', 'reversed_at': 'is.null',
-                             'order': 'as_of.desc,confirmed_at.desc', 'select': 'as_of,kind,reconciliation', 'limit': 30})
-    confirmed = json.loads(read_url(origin + '/rest/v1/investment_batches?' + batch_query,
-                                    hosts={host}, headers=headers))
-    reconciled = next((b['as_of'] for b in confirmed if b['kind'] != 'partial_snapshot'
-                       and not b['reconciliation'].get('discrepancies')), None)
-    discrepancies = next((b['reconciliation'].get('discrepancies', [])
-                          for b in confirmed if b['kind'] in {'complete_snapshot', 'partial_snapshot'}), [])
+    accounts = json.loads(read_url(origin + '/rest/v1/investment_corrida_accounts?' + params,
+                                    hosts={host}, headers=headers, limit=4_000_000), parse_float=Decimal)
     daily_query = urlencode({'owner': 'eq.' + owner, 'order': 'report_date.desc', 'limit': 366,
                              'select': 'report_date,buys:report->buys'})
     archived = json.loads(read_url(origin + '/rest/v1/investment_daily?' + daily_query,
                                     hosts={host}, headers=headers, limit=8_000_000))
-    preferences_query = urlencode({'owner': 'eq.' + owner, 'select': 'reconciliation_days', 'limit': 1})
-    preferences = json.loads(read_url(origin + '/rest/v1/investment_preferences?' + preferences_query,
+    preferences = json.loads(read_url(origin + '/rest/v1/investment_preferences?' + params,
                                         hosts={host}, headers=headers))
-    plan_query = urlencode({'owner': 'eq.' + owner, 'order': 'id.desc', 'limit': 1000})
-    revisions = json.loads(read_url(origin + '/rest/v1/investment_plan_revisions?' + plan_query,
-                                    hosts={host}, headers=headers))
-    latest_revisions = {}
-    for revision in revisions:
-        latest_revisions.setdefault(str(revision['purchase_id']), revision)
-    for row in ledger:
-        revision = latest_revisions.get(str(row['id']))
-        if revision:
-            row['original_exit_on'] = row.get('exit_on')
-            row['revision_reason'] = revision['reason']
-            row.update({name: revision[name] for name in ('exit_on', 'thesis', 'target', 'stop')})
     reminder = preferences[0]['reconciliation_days'] if preferences else None
-    return ledger, reconciled, None, discrepancies, archived, reminder
+    return accounts, archived, reminder, None
 
 
 def market_rows():
@@ -95,7 +64,7 @@ def collect(source, started):
     today = cutoff.astimezone(ZoneInfo('Europe/Lisbon')).date()
     messages = []
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), private_ledger, market_rows,
+        futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), private_portfolio, market_rows,
                                                   lambda: confirmed_terms(policy['fees'], today))]
         results = []
         for task, name in zip(futures, ('XTB catalogue', 'Private portfolio', 'Market data', 'XTB fees')):
@@ -104,7 +73,7 @@ def collect(source, started):
             except Exception:
                 messages.append(name + ' unavailable.')
                 results.append(None)
-    catalog, ledger, market, verified_fees = results
+    catalog, private, market, verified_fees = results
     rows = market['rows'] if market else []
     if catalog and catalog['excluded']:
         messages.append(f"XTB catalogue quarantined {len(catalog['excluded'])} ambiguous entries.")
@@ -128,21 +97,21 @@ def collect(source, started):
         messages.append('Buy strategy is in research. Independent validation and promotion are pending.')
     if not rows:
         messages.append('No verified market feed was available.')
-    portfolio = latest = None
+    portfolio = value = paper = None
+    coverage = {}
     sells, upcoming = [], []
-    paper = benchmark = None
-    value = None
-    if ledger is not None:
-        transactions, latest, warning, discrepancies, archived, reminder = ledger
+    if private is not None:
+        accounts, archived, reminder, warning = private
         if warning:
             messages.append(warning)
         else:
-            portfolio = replay(transactions, today)
-            if market and market.get('benchmark'):
-                try:
-                    benchmark = compare(transactions, today, market['benchmark'])
-                except (KeyError, ValueError, TypeError, ArithmeticError):
-                    messages.append('The EUR benchmark could not be matched to the confirmed holding periods.')
+            def calendar(symbol, day):
+                mark = marks.get(symbol)
+                return next_session(mark['exchange'], day) if mark else None
+
+            portfolio, coverage, sells, upcoming, notes = review(
+                accounts, today, marks, calendar, reminder or policy['reconciliation_days'])
+            messages.extend(notes)
             if market and market.get('paper_bars'):
                 try:
                     paper = simulate([(b['report_date'], b['buys']) for b in archived
@@ -150,57 +119,41 @@ def collect(source, started):
                                      market['paper_bars'], cutoff, policy['order_size_eur'])
                 except (KeyError, ValueError, TypeError, ArithmeticError):
                     messages.append('Paper portfolio data could not be reconciled.')
-            if not latest or (today - date.fromisoformat(latest)).days >= (reminder or policy['reconciliation_days']):
-                messages.append('Portfolio reconciliation is due.')
-            def calendar(symbol, day):
-                mark = marks.get(symbol)
-                return next_session(mark['exchange'], day) if mark else None
-
-            sells, upcoming = exits(portfolio, today, marks, calendar)
-            if discrepancies:
-                uncertain = {row['symbol'] for row in discrepancies}
-                for row in sells:
-                    if row['lot'].symbol in uncertain and row['due']:
-                        messages.append(f"{row['lot'].symbol} reached its planned exit date. Reconcile its quantity.")
-                sells = [row for row in sells if row['lot'].symbol not in uncertain]
-                messages.append('Statement and ledger quantities differ. Sell quantities are withheld for those instruments.')
             open_lots = [lot for lots in portfolio.lots.values() for lot in lots]
-            for symbol in sorted({lot.symbol for lot in open_lots}):
+            for symbol in sorted(portfolio.lots):
                 if catalog and symbol not in instruments:
                     messages.append(f'{symbol} is absent from the current verified XTB share table.')
                 elif catalog and instruments[symbol].close_only:
                     messages.append(f'{symbol} has a close-only or unavailable XTB listing.')
-            for lot in open_lots:
-                if lot.original_exit_on and lot.original_exit_on <= today < lot.exit_on:
-                    messages.append(f'{lot.symbol} reached its original exit date {lot.original_exit_on}. '
-                                    f'Revised exit {lot.exit_on}. {lot.revision_reason}')
-            if all(lot.symbol in marks and marks[lot.symbol]['currency'] == lot.currency for lot in open_lots):
-                value = sum((lot.quantity * number(marks[lot.symbol]['price'])
-                             * number(marks[lot.symbol]['fx_eur']) for lot in open_lots), ZERO)
-            else:
-                messages.append('Some confirmed holdings have no verified valuation.')
+            if all(coverage.get(member, {}).get('complete_as_of') for member in MEMBERS):
+                if all(lot.symbol in marks and lot.currency in (None, marks[lot.symbol]['currency']) for lot in open_lots):
+                    value = sum((lot.quantity * number(marks[lot.symbol]['price'])
+                                 * number(marks[lot.symbol]['fx_eur']) for lot in open_lots), ZERO)
+                else:
+                    messages.append('Some confirmed holdings have no verified valuation.')
     for row in sells:
         lot = row['lot']
         mark = marks.get(lot.symbol)
         row['as_of'] = today
         row['urgency'] = 'Exit review today' if row['due'] else 'Review at the next session'
-        row['gross_eur'] = row['proceeds_eur'] = row['return_pct'] = None
+        row['gross_eur'] = row['proceeds_eur'] = None
         if row['price'] is not None and mark:
             row['gross_eur'] = lot.quantity * row['price'] * number(mark['fx_eur'])
             fees = policy['fees']
             try:
+                # Broker commissions depend on the selling account's own turnover.
+                turnover = mark['monthly_turnover_by_member_eur'][lot.member]
                 if verified_fees and mark['expense_verified'] is True:
-                    expense = trading_cost(row['gross_eur'], mark['monthly_turnover_eur'],
+                    expense = trading_cost(row['gross_eur'], turnover,
                                            lot.currency, fees, mark['sell_costs'])
                     row['proceeds_eur'] = row['gross_eur'] - expense
-                    row['return_pct'] = (row['proceeds_eur'] / lot.basis_eur - 1) * 100
             except (KeyError, ValueError, TypeError, ArithmeticError):
                 pass
-    return buys, sells, upcoming, portfolio, value, latest, messages, paper, benchmark
+    return buys, sells, upcoming, portfolio, value, coverage, messages, paper
 
 
 def markdown(snapshot):
-    buys, sells, upcoming, portfolio, value, latest, messages, paper, benchmark = snapshot
+    buys, sells, upcoming, portfolio, value, coverage, messages, paper = snapshot
     lines = ['# Daily Investment Report', '', '## Sell recommendations', '']
     for row in sells:
         lot = row['lot']
@@ -210,12 +163,11 @@ def markdown(snapshot):
         elif row['next_session'] > row['as_of']:
             market_note = f" · next exchange session {row['next_session']}"
         proceeds = f"€{row['proceeds_eur']:,.2f}" if row['proceeds_eur'] is not None else 'unavailable'
-        change = f"{row['return_pct']:.2f}%" if row['return_pct'] is not None else 'unavailable'
-        lines.append(f"- **{clean(lot.symbol)}** · {lot.quantity} · {clean(row['reason'])} · "
+        lines.append(f"- **{clean(lot.symbol)}** · {lot.member.title()} · {lot.quantity} as of {lot.as_of} · {clean(row['reason'])} · "
                      f"{row['urgency']} · planned {lot.exit_on or 'unrecorded'} · "
-                     f"estimated net proceeds {proceeds} · estimated return {change}{market_note}.")
+                     f"estimated net proceeds {proceeds}{market_note}.")
     if not sells:
-        lines.append('No confirmed sell signals.')
+        lines.append('No confirmed sell signals.' if coverage else 'Sell review is waiting for confirmed holdings.')
     lines.extend(['', '## Today’s buy recommendations', ''])
     if buys:
         lines.extend(['| Rank | Symbol | Company | Score | Entry range | Target | Net upside EUR | Days | Exit |',
@@ -229,30 +181,20 @@ def markdown(snapshot):
         lines.extend(f"- **{clean(row['symbol'])}** · {clean(row['thesis'])} Risks · {clean(row['risks'])}" for row in buys)
     else:
         lines.append('No verified buy recommendations.')
-    lines.extend(['', 'Estimated returns exclude personal income tax.', '', '## Portfolio overview', ''])
+    lines.extend(['', 'Estimated proceeds exclude personal income tax.', '', '## Corrida’s portfolio', ''])
     if portfolio is None:
         lines.append('Portfolio overview unavailable.')
     else:
-        positions = sum(bool(lots) for lots in portfolio.lots.values())
-        lines.extend([f'- Invested €{portfolio.invested:,.2f}',
-                      f'- Realised profit or loss €{portfolio.realised:,.2f}',
-                      f'- Net confirmed dividends €{portfolio.dividends:,.2f}',
-                      f'- Open positions {positions}',
-                      f'- Latest confirmed reconciliation {latest or "unavailable"}'])
+        for member in MEMBERS:
+            account = coverage.get(member, {})
+            lines.append(f"- {member.title()} latest upload {account.get('latest_as_of') or 'unavailable'} "
+                         f"· complete upload {account.get('complete_as_of') or 'unavailable'}")
+        lines.extend(f'- {symbol} · {quantity} confirmed shares' for symbol, quantity in sorted(totals(portfolio).items()))
         if value is not None:
-            basis = sum((lot.basis_eur for lots in portfolio.lots.values() for lot in lots), ZERO)
-            unrealised = value - basis
-            lines.extend([f'- Portfolio value €{value:,.2f}', f'- Unrealised profit or loss €{unrealised:,.2f}'])
-            if portfolio.invested:
-                simple = (portfolio.realised + portfolio.dividends + unrealised) / portfolio.invested * 100
-                lines.append(f'- Net P/L on gross purchases {simple:.2f}%')
-        if benchmark:
-            lines.append(f"- {clean(benchmark['name'])} shadow return on matched holding periods "
-                         f"{benchmark['gross_purchase_return_pct']:.2f}% through {benchmark['as_of']}")
-        else:
-            lines.append('- Comparable EUR benchmark return unavailable.')
+            lines.append(f'- Combined portfolio value €{value:,.2f}')
+        lines.append('- Purchase costs and returns cannot be inferred from holdings uploads.')
     lines.extend(['', '## Upcoming exits', ''])
-    lines.extend([f"- **{clean(row['lot'].symbol)}** · {row['lot'].exit_on} · {row['lot'].quantity}"
+    lines.extend([f"- **{clean(row['lot'].symbol)}** · {row['lot'].member.title()} · {row['lot'].exit_on} · {row['lot'].quantity}"
                   for row in upcoming] or ['No scheduled exits in the next seven days.'])
     lines.extend(['', '## System status', ''])
     lines.extend(f'- {clean(note)}' for note in messages)
@@ -269,17 +211,14 @@ def save_daily(snapshot, started):
     host = urlsplit(origin).hostname
     if not host or not host.endswith('.supabase.co'):
         raise ValueError('Expected a Supabase project HTTPS address')
-    buys, sells, upcoming, portfolio, value, latest, messages, paper, benchmark = snapshot
+    buys, sells, upcoming, portfolio, value, coverage, messages, paper = snapshot
     lots = [asdict(lot) for group in portfolio.lots.values() for lot in group] if portfolio else []
     report = {
-        'paper': paper, 'buys': buys, 'benchmark': benchmark,
-        'strategy': ({'version': buys[0]['strategy'], 'evidence': buys[0]['confidence']} if buys else None), 'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
+        'paper': paper, 'buys': buys,
+        'strategy': ({'version': buys[0]['strategy'], 'evidence': buys[0]['confidence']} if buys else None),
+        'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
         'upcoming': [{**row, 'lot': asdict(row['lot'])} for row in upcoming],
-        'lots': lots, 'value_eur': value, 'reconciled_through': latest,
-        'actual': ({'invested_eur': portfolio.invested, 'realised_eur': portfolio.realised,
-                    'dividends_eur': portfolio.dividends,
-                    'open_basis_eur': sum((lot.basis_eur for group in portfolio.lots.values() for lot in group), ZERO)}
-                   if portfolio else None),
+        'lots': lots, 'value_eur': value, 'account_coverage': coverage,
         'status': ' '.join(messages),
     }
     day = timestamp(started).astimezone(ZoneInfo('Europe/Lisbon')).date()
@@ -318,7 +257,7 @@ def main():
         try:
             save_daily(snapshot, args.started)
         except Exception:
-            snapshot[-3].append('Private dashboard snapshot could not be saved.')
+            snapshot[-2].append('Private dashboard snapshot could not be saved.')
     print(markdown(snapshot))
 
 

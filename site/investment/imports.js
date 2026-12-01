@@ -1,5 +1,8 @@
 // Parse RFC 4180 quoting without executing spreadsheet formulas.
 export function parseCsv(text, kind = "transactions") {
+    text = text.replace(/^\uFEFF/, '');
+    // Supported headers contain only field names, so their delimiter is unambiguous.
+    const separator = text.split(/\r?\n/, 1)[0].includes(';') ? ';' : ',';
     const rows = [];
     let line = [], cell = '', quoted = false, closed = false;
     for (let i = 0; i < text.length; i++) {
@@ -8,11 +11,11 @@ export function parseCsv(text, kind = "transactions") {
             if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
             else if (char === '"') { quoted = false; closed = true; }
             else cell += char;
-        } else if (char === ',' || char === '\n' || char === '\r') {
+        } else if (char === separator || char === '\n' || char === '\r') {
             line.push(cell);
             cell = '';
             closed = false;
-            if (char !== ',') {
+            if (char !== separator) {
                 if (line.some(Boolean)) rows.push(line);
                 line = [];
                 if (char === '\r' && text[i + 1] === '\n') i++;
@@ -30,9 +33,9 @@ export function parseCsv(text, kind = "transactions") {
     const required = kind === 'transactions'
         ? ['broker_id', 'kind', 'symbol', 'occurred_at', 'currency', 'fx_eur', 'fee_eur'] : ['symbol', 'quantity'];
     const optional = kind === 'transactions'
-        ? ['quantity', 'price', 'cash', 'thesis', 'exit_on', 'target', 'stop', 'recommendation'] : [];
+        ? ['quantity', 'price', 'cash', 'thesis', 'exit_on', 'target', 'stop', 'recommendation'] : ['currency', 'exit_on', 'target', 'stop'];
     if (!required.every(key => header.includes(key)) || header.some(key => ![...required, ...optional].includes(key))
-        || new Set(header).size !== header.length || !rows.length || rows.length > 2000) {
+        || new Set(header).size !== header.length || (!rows.length && kind !== 'complete_snapshot') || rows.length > 2000) {
         throw new Error('Select a supported transaction CSV with the documented fields.');
     }
     return rows.map(fields => {
@@ -40,6 +43,13 @@ export function parseCsv(text, kind = "transactions") {
         const row = Object.fromEntries(header.map((key, i) => [key, fields[i].trim() || null]));
         if (required.some(key => !row[key]) || (kind === 'transactions' && !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(row.occurred_at))) {
             throw new Error('Each transaction needs a broker ID, an explicit timestamp and actual currency information.');
+        }
+        for (const field of ['quantity', 'price', 'cash', 'fx_eur', 'fee_eur', 'target', 'stop']) {
+            if (row[field] && separator === ';') row[field] = row[field].replace(',', '.');
+        }
+        if (kind !== 'transactions' && (!/^[A-Z0-9][A-Z0-9._&-]{0,29}\.[A-Z]{2,3}$/.test(row.symbol)
+            || !/^\d+(?:\.\d{1,8})?$/.test(row.quantity))) {
+            throw new Error('Each holding needs an exact XTB symbol and a nonnegative share quantity.');
         }
         return row;
     });

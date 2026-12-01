@@ -3,7 +3,7 @@ import { parseCsv, recognisedHoldings } from './imports.js';
 const byId = id => document.getElementById(id);
 const status = byId('status');
 let settings, session, preview;
-let importId;
+const members = { tiny: 'Tiny', cucu: 'Cucu' };
 const show = text => { status.textContent = text; };
 
 async function request(path, { method = 'GET', body, authenticated = true } = {}) {
@@ -24,16 +24,15 @@ function signOut() {
     preview = null;
     byId('dashboard').hidden = true;
     byId('signin').hidden = false;
-    for (const id of ['positions', 'transactions', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history', 'revisions']) byId(id).replaceChildren();
-    byId('transaction').reset();
+    for (const id of ['positions', 'account-coverage', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history']) byId(id).replaceChildren();
     byId('imports').reset();
     byId('preferences').reset();
-    byId('plan').reset();
     byId('ocr-output').value = '';
     byId('ocr-label').hidden = true;
     byId('health').textContent = '';
     byId('strategy-health').textContent = '';
     byId('exit-list').replaceChildren();
+    byId('holding-refresh-warning')?.remove();
     byId('confirm-import').hidden = true;
 }
 
@@ -72,28 +71,19 @@ function bind(form, handler) {
     });
 }
 
-async function loadLedger() {
-    const rows = [];
-    for (let offset = 0; offset < 100000; offset += 500) {
-        const batch = await request(`/rest/v1/investment_ledger?select=*,decimal_quantity:quantity::text&order=occurred_at.desc,id.desc&limit=500&offset=${offset}`);
-        rows.push(...batch);
-        if (batch.length < 500) return rows;
-    }
-    throw new Error('Ledger history exceeds the dashboard retrieval limit.');
-}
-
 async function refresh() {
-    const [ledger, batches, daily, preferences, revisions] = await Promise.all([
-        loadLedger(),
-        request('/rest/v1/investment_batches?order=confirmed_at.desc&limit=100'),
+    const currentSession = session;
+    const [accounts, batches, daily, preferences] = await Promise.all([
+        request('/rest/v1/investment_corrida_accounts?order=portfolio_member.asc'),
+        request('/rest/v1/investment_batches?portfolio_member=not.is.null&order=confirmed_at.desc&limit=100'),
         request('/rest/v1/investment_daily?order=report_date.desc&limit=60'),
         request('/rest/v1/investment_preferences?limit=1'),
-        request('/rest/v1/investment_plan_revisions?order=id.desc&limit=100'),
     ]);
-    table(byId('transactions'), ['ID', 'Date', 'Symbol', 'Type', 'Quantity', 'Price', 'Currency', 'Fees EUR'],
-          ledger.map(row => [row.id, row.occurred_at.slice(0, 10), row.symbol, row.kind, row.quantity, row.price, row.currency, row.fee_eur]));
-    table(byId('batches'), ['Confirmed', 'Type', 'Coverage through', 'Status'], batches.map(batch => {
-        if (batch.reversed_at) return [batch.confirmed_at.slice(0, 10), batch.kind, batch.as_of, 'Reversed'];
+    if (session !== currentSession) return;
+    table(byId('batches'), ['Account', 'Confirmed', 'Coverage', 'Holdings date', 'Status'], batches.map(batch => {
+        const fields = [members[batch.portfolio_member], batch.confirmed_at.slice(0, 10),
+                        batch.kind === 'complete_snapshot' ? 'Complete' : 'Partial', batch.as_of];
+        if (batch.reversed_at) return [...fields, 'Reversed'];
         const reverse = document.createElement('button');
         reverse.textContent = 'Reverse batch';
         reverse.addEventListener('click', async () => {
@@ -104,37 +94,55 @@ async function refresh() {
                 show('Batch reversed.');
             } catch (error) { show(error.message); }
         });
-        return [batch.confirmed_at.slice(0, 10), batch.kind, batch.as_of, reverse];
+        return [...fields, reverse];
     }));
     byId('preferences').elements.days.value = preferences[0]?.reconciliation_days || 7;
-    table(byId('revisions'), ['Purchase ID', 'Revised on', 'Revised exit', 'Reason'],
-          revisions.map(x => [x.purchase_id, x.revised_at.slice(0, 10), x.exit_on, x.reason]));
     const summary = daily[0]?.report;
-    if (summary?.actual) table(byId('actual-performance'), ['Invested EUR', 'Value EUR', 'Realised EUR', 'Dividends EUR'],
-        [[summary.actual.invested_eur, summary.value_eur, summary.actual.realised_eur, summary.actual.dividends_eur]]);
-    else byId('actual-performance').textContent = 'Actual valuation unavailable.';
+    byId('actual-performance').textContent = 'Holdings uploads do not establish purchase costs or realised returns.';
     if (summary?.paper) table(byId('paper-performance'), ['Signal date', 'Symbol', 'Entry', 'Exit', 'P/L EUR'],
         summary.paper.positions.map(x => [x.signal_date, x.symbol, x.filled_at, x.closed_at, x.pnl_eur]));
     else byId('paper-performance').textContent = 'Paper execution data unavailable.';
     table(byId('recommendation-history'), ['Date', 'Symbol', 'Strategy', 'Planned exit'],
           daily.flatMap(d => (d.report.buys || []).map(x => [d.report_date, x.symbol, x.strategy, x.exit_on])));
     const currentQuantity = new Map();
-    for (const row of ledger) {
-        if (row.kind !== 'buy' && row.kind !== 'sell') continue;
-        const [whole, fraction = ''] = (row.decimal_quantity || String(row.quantity)).split('.');
-        const scaled = BigInt(whole + fraction.padEnd(8, '0'));
-        const delta = row.kind === 'buy' ? scaled : -scaled;
-        currentQuantity.set(row.symbol, (currentQuantity.get(row.symbol) || 0n) + delta);
+    const holdingVersions = new Map();
+    for (const account of accounts) {
+        for (const row of account.holdings) {
+            const [whole, fraction = ''] = row.quantity.split('.');
+            const scaled = BigInt(whole + fraction.padEnd(8, '0'));
+            const holding = currentQuantity.get(row.symbol) || { tiny: 0n, cucu: 0n };
+            holding[account.portfolio_member] = scaled;
+            currentQuantity.set(row.symbol, holding);
+            holdingVersions.set(`${account.portfolio_member}/${row.symbol}`, row.upload_id);
+        }
     }
     const displayQuantity = scaled => {
+        if (!scaled) return '—';
         const padded = scaled.toString().padStart(9, '0');
         return padded.slice(0, -8) + ('.' + padded.slice(-8)).replace(/\.?0+$/, '');
     };
-    table(byId('positions'), ['Symbol', 'Confirmed quantity'],
-          [...currentQuantity].filter(([, value]) => value > 0n).sort().map(([symbol, value]) => [symbol, displayQuantity(value)]));
+    table(byId('account-coverage'), ['Account', 'Latest upload', 'Latest complete upload'],
+          Object.entries(members).map(([key, name]) => {
+              const account = accounts.find(row => row.portfolio_member === key);
+              return [name, account?.latest_as_of ?? 'Awaiting upload', account?.complete_as_of];
+          }));
+    table(byId('positions'), ['Symbol', 'Tiny', 'Cucu', 'Confirmed total'],
+          [...currentQuantity].sort(([a], [b]) => a.localeCompare(b))
+              .map(([symbol, row]) => [symbol, displayQuantity(row.tiny), displayQuantity(row.cucu),
+                                        displayQuantity(row.tiny + row.cucu)]));
     byId('strategy-health').textContent = summary?.strategy?.version
         ? `${summary.strategy.version} · Independent evidence ${summary.strategy.evidence}`
         : 'No strategy has been promoted. Historical validation requires a licensed point-in-time dataset.';
+    byId('holding-refresh-warning')?.remove();
+    const currentHolding = ({ lot }) =>
+        lot.upload_id && holdingVersions.get(`${lot.member}/${lot.symbol}`) === lot.upload_id;
+    const sells = (summary?.sells || []).filter(currentHolding);
+    if ((summary?.sells || []).length > sells.length) {
+        const warning = document.createElement('p');
+        warning.textContent = 'Holdings changed since the last report. Affected sell suggestions will be recalculated.';
+        byId('health').after(warning);
+        warning.id = 'holding-refresh-warning';
+    }
     const signals = byId('signals-list');
     signals.replaceChildren();
     byId('health').textContent = summary?.status || 'No daily snapshot has been prepared.';
@@ -143,8 +151,8 @@ async function refresh() {
     signals.append(sellHeading);
     const sellList = document.createElement('div');
     signals.append(sellList);
-    table(sellList, ['Symbol', 'Quantity', 'Reason', 'Planned exit'],
-          (summary?.sells || []).map(x => [x.lot.symbol, x.lot.quantity, x.reason, x.lot.exit_on]));
+    table(sellList, ['Account', 'Symbol', 'Quantity', 'Holdings date', 'Reason', 'Planned exit'],
+          sells.map(x => [members[x.lot.member], x.lot.symbol, x.lot.quantity, x.lot.as_of, x.reason, x.lot.exit_on]));
     const buyHeading = document.createElement('h3');
     buyHeading.textContent = 'Buy recommendations';
     signals.append(buyHeading);
@@ -156,34 +164,11 @@ async function refresh() {
         table(detail.appendChild(document.createElement('div')), ['Field', 'Evidence'],
               Object.entries(buy).map(([key, value]) => [key.replaceAll('_', ' '),
                                                          Array.isArray(value) ? value.join(', ') : value]));
-        const confirmPurchase = document.createElement('button');
-        confirmPurchase.type = 'button';
-        confirmPurchase.textContent = 'Register a completed purchase';
-        confirmPurchase.addEventListener('click', () => {
-            const form = byId('transaction');
-            form.elements.kind.value = 'buy';
-            form.elements.symbol.value = buy.symbol;
-            form.elements.currency.value = buy.currency;
-            form.elements.fx_eur.value = buy.currency === 'EUR' ? '1' : '';
-            form.elements.thesis.value = buy.thesis;
-            form.elements.exit_on.value = buy.exit_on;
-            form.elements.target.value = buy.target;
-            form.elements.recommendation.value = [daily[0].report_date, buy.symbol, buy.strategy].join('/');
-            form.scrollIntoView({ block: 'center' });
-            form.elements.price.focus({ preventScroll: true });
-        });
-        detail.append(confirmPurchase);
         signals.append(detail);
     }
     if (!summary?.buys?.length) signals.append('No verified buy recommendations.');
-    table(byId('exit-list'), ['Symbol', 'Quantity', 'Planned exit'],
-          (summary?.upcoming || []).map(x => [x.lot.symbol, x.lot.quantity, x.lot.exit_on]));
-}
-
-async function save(kind, rows, id, asOf = null) {
-    return request('/rest/v1/rpc/confirm_investment_batch', {
-        method: 'POST', body: { p_batch: id, p_kind: kind, p_rows: rows, p_as_of: asOf },
-    });
+    table(byId('exit-list'), ['Account', 'Symbol', 'Quantity', 'Planned exit'],
+          (summary?.upcoming || []).filter(currentHolding).map(x => [members[x.lot.member], x.lot.symbol, x.lot.quantity, x.lot.exit_on]));
 }
 
 try {
@@ -211,40 +196,43 @@ byId('logout').addEventListener('click', async () => {
     signOut();
     show('Signed out.');
 });
-bind(byId('transaction'), async values => {
-    const row = Object.fromEntries(values);
-    if (Boolean(row.quantity) === Boolean(row.notional)) throw new Error('Enter either shares or an invested amount.');
-    if (row.notional) row.quantity = (Number(row.notional) / Number(row.price)).toFixed(8);
-    delete row.notional;
-    row.occurred_at = new Date(row.occurred_at).toISOString();
-    for (const field of ['exit_on', 'target', 'stop', 'thesis', 'recommendation', 'broker_id']) if (!row[field]) delete row[field];
-    const id = byId('transaction').dataset.requestId ||= crypto.randomUUID();
-    await save('manual', [row], id);
-    delete byId('transaction').dataset.requestId;
-    byId('transaction').reset();
-    await refresh();
-    show('Transaction confirmed.');
-});
-bind(byId('imports'), async () => {
+function clearPreview() {
     preview = null;
+    byId('preview').replaceChildren();
     byId('confirm-import').hidden = true;
+}
+
+let importRevision = 0;
+byId('imports').addEventListener('input', () => {
+    importRevision++;
+    clearPreview();
+});
+
+bind(byId('imports'), async () => {
+    clearPreview();
+    const revision = ++importRevision;
+    const currentSession = session;
+    const member = byId('portfolio-member').value;
+    const asOf = byId('as-of').value;
     const kind = byId('import-kind').value;
     const normalized = byId('import-csv').value.trim();
     const files = [...byId('files').files];
-    if (!normalized && !files.length) throw new Error('Select a file or enter reviewed transaction CSV.');
+    if (!files.length) throw new Error('Select the XTB spreadsheet or screenshots that show these holdings.');
     if (files.length > 10 || files.some(file => file.size > 8_000_000)) throw new Error('Select up to ten files of 8 MB each.');
     const images = files.filter(file => file.type.startsWith('image/'));
+    if (images.length && images.length !== files.length) throw new Error('Review screenshots and spreadsheets as separate uploads.');
+    if (!images.length && files.some(file => !/\.(?:csv|xlsx)$/i.test(file.name))) throw new Error('Select CSV, XLSX or supported screenshots.');
     if (!normalized && images.length) {
+        if (kind === 'complete_snapshot') throw new Error('Use partial coverage for OCR. For a complete account, review all rows and enter the complete CSV first.');
         const reader = await import('./reader-assets/reader.js');
         show('Reading screenshots locally…');
         const assets = new URL('./reader-assets', location.href).href;
         const text = await reader.recognise(images, assets);
+        if (session !== currentSession || importRevision !== revision) return;
         byId('ocr-output').value = text;
-        if (kind !== 'transactions') {
-            const suggestions = recognisedHoldings(text);
-            if (suggestions.length) {
-                byId('import-csv').value = 'symbol,quantity\n' + suggestions.map(row => row.join(',')).join('\n');
-            }
+        const suggestions = recognisedHoldings(text);
+        if (suggestions.length) {
+            byId('import-csv').value = 'symbol,quantity\n' + suggestions.map(row => row.join(',')).join('\n');
         }
         byId('ocr-label').hidden = false;
         show('Review the extracted data and complete the CSV fields before previewing.');
@@ -258,32 +246,33 @@ bind(byId('imports'), async () => {
         if (sheets.length !== 1) throw new Error('Use a workbook containing a single transaction sheet.');
         return parseCsv(toCsv(sheets[0]), kind);
     }));
-    preview = { rows: groups.flat(), asOf: byId('as-of').value, kind };
-    importId = crypto.randomUUID();
-    if (kind === 'transactions') {
-        table(byId('preview'), ['Date', 'Symbol', 'Type', 'Quantity', 'Price', 'Currency'],
-              preview.rows.map(row => [row.occurred_at, row.symbol, row.kind, row.quantity, row.price, row.currency]));
-    } else table(byId('preview'), ['Symbol', 'Quantity'], preview.rows.map(row => [row.symbol, row.quantity]));
+    if (session !== currentSession || importRevision !== revision) return;
+    const rows = groups.flat();
+    if (rows.length > 2000 || new Set(rows.map(row => row.symbol)).size !== rows.length) {
+        throw new Error('Use one row per XTB symbol for this account, up to 2,000 rows.');
+    }
+    preview = { rows, asOf, kind, member, source: images.length ? 'screenshot' : 'spreadsheet', id: crypto.randomUUID() };
+    table(byId('preview'), ['Symbol', 'Quantity', 'Currency', 'Planned exit', 'Target', 'Stop'],
+          rows.map(row => [row.symbol, row.quantity, row.currency, row.exit_on, row.target, row.stop]));
     byId('confirm-import').hidden = false;
-    show('Review every row before confirming.');
+    show(kind === 'complete_snapshot'
+         ? `Review ${members[member]}’s complete holdings as of ${asOf}. Omitted symbols will be cleared for this account.`
+         : `Review ${members[member]}’s partial holdings as of ${asOf}. Other symbols will be preserved.`);
 });
 byId('confirm-import').addEventListener('click', async event => {
     if (!preview) return;
     event.target.disabled = true;
     try {
-        const result = preview.kind === 'transactions'
-            ? await save('transactions', preview.rows, importId, preview.asOf)
-            : await request('/rest/v1/rpc/confirm_investment_snapshot', {
-                method: 'POST', body: { p_batch: importId, p_kind: preview.kind, p_rows: preview.rows, p_as_of: preview.asOf },
-            });
-        preview = null;
-        byId('preview').replaceChildren();
-        event.target.hidden = true;
+        const upload = preview;
+        const currentSession = session;
+        const result = await request('/rest/v1/rpc/confirm_corrida_holdings', {
+            method: 'POST', body: { p_batch: upload.id, p_member: upload.member, p_kind: upload.kind,
+                                    p_rows: upload.rows, p_as_of: upload.asOf, p_source: upload.source },
+        });
+        if (session !== currentSession) return;
+        if (preview === upload) clearPreview();
         await refresh();
-        if (result.discrepancies) {
-            show(`Confirmed snapshot. ${result.discrepancies.length} quantities differ from the ledger.`);
-            table(byId('preview'), ['Symbol', 'Ledger', 'Statement'], result.discrepancies.map(x => [x.symbol, x.ledger_quantity, x.statement_quantity]));
-        } else show(`Confirmed ${result.inserted} new records and matched ${result.duplicates} existing records.`);
+        show(`Confirmed ${result.confirmed} holdings rows for ${members[upload.member]}.`);
     } catch (error) { show(error.message); }
     finally { event.target.disabled = false; }
 });
@@ -293,11 +282,4 @@ bind(byId('preferences'), async values => {
         method: 'POST', body: { p_reconciliation_days: Number(values.get('days')) },
     });
     show('Reminder saved.');
-});
-bind(byId('plan'), async values => {
-    const body = Object.fromEntries([...values].map(([key, value]) => [key, value || null]));
-    await request('/rest/v1/rpc/revise_investment_plan', { method: 'POST', body });
-    byId('plan').reset();
-    await refresh();
-    show('Revised plan recorded.');
 });

@@ -21,32 +21,16 @@
 <div id="dashboard" hidden>
 <nav><a href="#signals">Recommendations</a><a href="#portfolio">Portfolio</a><a href="#history">History</a><button type="button" id="logout">Sign out</button></nav>
 <section id="signals"><h2>Today’s recommendations</h2><div id="signals-list"></div></section>
-<section id="portfolio"><h2>My XTB Portfolio</h2><div id="positions"></div></section>
-<section><h2>Register purchase or sale</h2>
-<form id="transaction">
-  <input name="recommendation" type="hidden">
-  <label>Transaction <select name="kind"><option value="buy">Purchase</option><option value="sell">Sale</option></select></label>
-  <label>Exact XTB symbol <input name="symbol" placeholder="Symbol.Exchange" required></label>
-  <label>Execution date and time <input name="occurred_at" type="datetime-local" required></label>
-  <label>Execution price <input name="price" type="number" step="any" min="0.00000001" required></label>
-  <label>Number of shares <input name="quantity" type="number" step="any" min="0.00000001"></label>
-  <label>Or invested amount in trading currency <input name="notional" type="number" step="any" min="0.00000001"></label>
-  <label>Trading currency <input name="currency" value="EUR" pattern="[A-Z]{3}" required></label>
-  <label>XTB transaction ID, when available <input name="broker_id" maxlength="160"></label>
-  <label>Actual EUR per unit of trading currency <input name="fx_eur" type="number" step="any" min="0.00000001" value="1" required></label>
-  <label>Total fees in EUR <input name="fee_eur" type="number" step="any" min="0" value="0" required></label>
-  <label>Investment thesis <textarea name="thesis"></textarea></label>
-  <label>Planned exit <input name="exit_on" type="date"></label>
-  <label>Target price <input name="target" type="number" step="any" min="0.00000001"></label>
-  <label>Stop threshold <input name="stop" type="number" step="any" min="0.00000001"></label>
-  <button>Confirm transaction</button>
-</form>
-</section>
-<section><h2>Import XTB Statements</h2>
-<form id="imports"><label>Import type <select id="import-kind"><option value="transactions">Transaction history</option><option value="complete_snapshot">Complete holding snapshot</option><option value="partial_snapshot">Partial holding snapshot</option></select></label><label>Statements or screenshots <input id="files" type="file" accept=".csv,.xlsx,image/png,image/jpeg,image/webp" multiple></label>
-<label>Statement coverage through <input id="as-of" type="date" required></label>
-<label>Reviewed transaction CSV <textarea id="import-csv" rows="4"></textarea></label>
-<button>Preview import</button></form>
+<section id="portfolio"><h2>Corrida’s portfolio</h2><div id="account-coverage"></div><div id="positions"></div></section>
+<section><h2>Upload XTB holdings</h2>
+<p>Choose whose holdings the upload shows. A complete upload replaces that account’s list. A partial upload updates only the symbols shown.</p>
+<form id="imports">
+<label>Account <select id="portfolio-member" required><option value="">Select an account</option><option value="tiny">Tiny</option><option value="cucu">Cucu</option></select></label>
+<label>Coverage <select id="import-kind"><option value="partial_snapshot">Partial holdings</option><option value="complete_snapshot">Complete holdings</option></select></label>
+<label>Spreadsheet or screenshots <input id="files" type="file" accept=".csv,.xlsx,image/png,image/jpeg,image/webp" multiple></label>
+<label>Holdings date <input id="as-of" type="date" required></label>
+<label>Reviewable holdings CSV <textarea id="import-csv" rows="4" placeholder="symbol,quantity"></textarea></label>
+<button>Preview upload</button></form>
 <label id="ocr-label" hidden>Extracted screenshot text <textarea id="ocr-output" rows="8" readonly></textarea></label>
 <div id="preview"></div><button id="confirm-import" type="button" hidden>Confirm import</button>
 </section>
@@ -57,16 +41,9 @@
 <section><h2>Strategy performance and backtesting</h2><p id="strategy-health"></p></section>
 <section><h2>Settings</h2>
 <form id="preferences"><label>Reconciliation reminder in days <input name="days" type="number" min="1" max="90" value="7" required></label><button>Save reminder</button></form>
-<h3>Revise an exit plan</h3>
-<form id="plan"><label>Purchase ID from history <input name="p_purchase" type="number" min="1" required></label>
-<label>Revised planned exit <input name="p_exit_on" type="date" required></label>
-<label>Updated thesis <textarea name="p_thesis" required></textarea></label>
-<label>Reason for revision <textarea name="p_reason" required></textarea></label>
-<label>New target <input name="p_target" type="number" min="0.00000001" step="any"></label>
-<label>New stop <input name="p_stop" type="number" min="0.00000001" step="any"></label>
-<button>Record revision</button></form><div id="revisions"></div></section>
+</section>
 <section><h2>System health</h2><p id="health"></p></section>
-<section id="history"><h2>Transaction history</h2><div id="transactions"></div><h3>Import history</h3><div id="batches"></div></section>
+<section id="history"><h2>Upload history</h2><div id="batches"></div></section>
 </div>
 </main>
 </body></html>
