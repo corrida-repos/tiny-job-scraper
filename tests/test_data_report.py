@@ -26,11 +26,12 @@ def company(count):
 class DataReportTests(unittest.TestCase):
     def test_watchlist(self):
         rows = employers(Path(__file__).resolve().parents[1]/'config')
-        self.assertEqual(len(rows), 200)
+        self.assertEqual(len(rows), 188)
         names = {c['name'] for c in rows}
         self.assertIn('Sportradar', names)
         self.assertFalse(names & {'Blip', 'Betsson Group', 'Feedzai', 'OLX Group', 'Bosch',
-                                  'Nokia', 'OutSystems', 'Santander', 'Bending Spoons'})
+                                  'Nokia', 'OutSystems', 'Santander', 'Bending Spoons', 'Vestas',
+                                  'Vodafone', 'Ericsson', 'Personio'})
         infineon = next(c['source'] for c in rows if c['name'] == 'Infineon Technologies')
         self.assertEqual(infineon['max_pages'], 200)
         self.assertEqual(infineon['budget_seconds'], 600)
@@ -133,10 +134,12 @@ class DataReportTests(unittest.TestCase):
             path = Path(temp)
             (path/'config').mkdir()
             (path/'config/data-employers.json').write_text('[]')
-            (path/'data-scan.jsonl').write_text(json.dumps(company(21))+'\n')
+            excluded = dict(company(1), rank=134, name='Vestas')
+            (path/'data-scan.jsonl').write_text('\n'.join(map(json.dumps, [company(21), excluded])) + '\n')
             draft = dict(subject='Daily report', body_markdown='PM roles\n\n# Run notes\n\n- Saving: pending')
             meta = {}
-            with patch('pm_scraper.data_report.subprocess.run'):
+            with (patch('pm_scraper.data_report.subprocess.run'),
+                  patch('pm_scraper.data_report.employers', return_value=[{'rank': 1}, {'rank': 2}])):
                 attach_data_report(draft, path, path, meta, NOW.isoformat(), 2)
             self.assertEqual(meta['data_freshness_hours'], 12)
             body = render_draft_html(draft, embed=False)[0]
@@ -145,6 +148,8 @@ class DataReportTests(unittest.TestCase):
             self.assertIn('View job →', body)
             self.assertIn('Careers page ↗', body)
             self.assertIn('Pros:', body)
+            self.assertNotIn('Vestas', body)
+            self.assertIn('1 employer did not finish this run.', body)
 
     def test_routes(self):
         job = Job('x','Example','AWS Data Engineer','https://example.org/jobs/1',

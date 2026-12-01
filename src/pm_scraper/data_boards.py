@@ -22,6 +22,7 @@ def employers(config):
             or len({c['careers_url'] for c in rows}) != 200
             or len({norm(c['name']) for c in rows}) != 200):
         raise ValueError('Expected 200 distinct ranked companies and career pages')
+    rows = [row for row in rows if not row.get('exclude_for_layoffs')]
     for row in rows:
         row['id'] = 'data-' + re.sub(r'[^a-z0-9]+', '-', norm(row['name'])).strip('-')
         if 'source_ref' in row:

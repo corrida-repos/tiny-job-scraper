@@ -406,7 +406,11 @@
       "adapter": "greenhouse",
       "board": "commercetools"
     },
-    "origin": "DE"
+    "origin": "DE",
+    "exclude_for_layoffs": [
+      "https://techcrunch.com/2025/02/26/commercetools-a-pioneer-in-headless-commerce-lays-off-dozens-of-staff/",
+      "https://www.glassdoor.com.au/Reviews/Employee-Review-commercetools-E1304424-RVW99816157.htm"
+    ]
   },
   {
     "rank": 45,
@@ -640,7 +644,11 @@
   {
     "rank": 69,
     "name": "Personio",
-    "careers_url": "https://www.personio.com/about-personio/careers/"
+    "careers_url": "https://www.personio.com/about-personio/careers/",
+    "exclude_for_layoffs": [
+      "https://www.businessinsider.de/gruenderszene/business/neue-entlassungswelle-bei-personio-115-leute-muessen-gehen/",
+      "https://www.wiwo.de/unternehmen/dienstleister/personio-unternehmen-fuer-hr-software-entlaesst-ein-zehntel-des-teams/100169859.html"
+    ]
   },
   {
     "rank": 70,
@@ -710,7 +718,11 @@
         "Portugal",
         "Remote"
       ]
-    }
+    },
+    "exclude_for_layoffs": [
+      "https://investor.accenture.com/~/media/Files/A/Accenture-IR-V3/quarterly-earnings/2023/q2fy23/q2fy23-conference-call-transcript.pdf#page=3",
+      "https://www.sec.gov/Archives/edgar/data/1467373/000146737325000217/acn-20250831.htm"
+    ]
   },
   {
     "rank": 77,
@@ -731,7 +743,10 @@
       "base": "https://jobs.ericsson.com",
       "domain": "ericsson.com"
     },
-    "origin": "SE"
+    "origin": "SE",
+    "exclude_for_layoffs": [
+      "https://apps.eurofound.europa.eu/restructuring-events/detail/203969"
+    ]
   },
   {
     "rank": 79,
@@ -1174,7 +1189,11 @@
       "adapter": "phenom",
       "base": "https://careers.hellofresh.com"
     },
-    "origin": "DE"
+    "origin": "DE",
+    "exclude_for_layoffs": [
+      "https://www.ajc.com/news/atlanta-news/hellofresh-to-close-newnan-facility-lay-off-727-workers/T3EVAQHWAJGK3I4RK3SYO6KNEM/",
+      "https://www.grocerydive.com/news/hellofresh-close-texas-distribution-centers-cut-nearly-300-jobs/742616/"
+    ]
   },
   {
     "rank": 126,
@@ -1270,7 +1289,11 @@
       "domain": "vodafone.com",
       "max_pages": 200
     },
-    "origin": "GB"
+    "origin": "GB",
+    "exclude_for_layoffs": [
+      "https://www.reuters.com/business/media-telecom/vodafone-germany-400-mln-eur-restructuring-affect-2000-jobs-2024-03-26/",
+      "https://www.reuters.com/business/vodafone-deutschland-axe-2300-jobs-it-steps-up-cost-cutting-efforts-2026-11-09/"
+    ]
   },
   {
     "rank": 134,
@@ -1281,7 +1304,11 @@
       "adapter": "sitemap",
       "sitemap_url": "https://careers.vestas.com/sitemap.xml",
       "job_pattern": "^/job/[^/]+/\\d+/?$"
-    }
+    },
+    "exclude_for_layoffs": [
+      "https://www.thelocal.dk/20251112/danish-wind-energy-giant-vestas-to-cut-190-office-jobs",
+      "https://www.doi.dk/en/vindkraft/artikel/vestas-nedlaegger-125-stillinger-i-polen"
+    ]
   },
   {
     "rank": 135,
@@ -1311,7 +1338,11 @@
     "rank": 137,
     "name": "Novartis",
     "careers_url": "https://www.novartis.com/careers/career-search",
-    "origin": "CH"
+    "origin": "CH",
+    "exclude_for_layoffs": [
+      "https://www.reuters.com/business/world-at-work/novartis-cut-680-jobs-product-development-2024-04-09/",
+      "https://www.fiercebiotech.com/biotech/novartis-cuts-select-number-roles-biomedical-research-arm"
+    ]
   },
   {
     "rank": 138,
@@ -1374,7 +1405,11 @@
     "name": "Continental",
     "careers_url": "https://www.continental.com/en/career/",
     "source_ref": "continental",
-    "origin": "DE"
+    "origin": "DE",
+    "exclude_for_layoffs": [
+      "https://www.investing.com/news/stock-market-news/germanys-continental-announces-job-cuts-in-automotive-division-3231920",
+      "https://www.investing.com/news/economy-news/continental-to-cut-further-3000-jobs-in-rd-in-automotive-branch-3875249"
+    ]
   },
   {
     "rank": 144,
@@ -1446,6 +1481,12 @@
     "rank": 150,
     "name": "Odoo",
     "careers_url": "https://www.odoo.com/jobs",
+    "source": {
+      "adapter": "sitemap",
+      "sitemap_url": "https://www.odoo.com/sitemap.xml",
+      "job_pattern": "^/jobs/[^/]+-[0-9]+/?$",
+      "detail_kind": "jobposting"
+    },
     "origin": "BE"
   },
   {
@@ -1661,7 +1702,11 @@
       "listing_url": "https://careers.payfit.com/jobs",
       "empty_pattern": "no matching jobs|no jobs found|no open positions|no jobs available"
     },
-    "origin": "FR"
+    "origin": "FR",
+    "exclude_for_layoffs": [
+      "https://apps.eurofound.europa.eu/restructuring-events/detail/108638",
+      "https://apps.eurofound.europa.eu/restructuring-events/detail/201139"
+    ]
   },
   {
     "rank": 174,
@@ -1715,7 +1760,12 @@
     "rank": 179,
     "name": "Forto",
     "careers_url": "https://careers.forto.com/forto-jobs/",
-    "origin": "DE"
+    "origin": "DE",
+    "exclude_for_layoffs": [
+      "https://theloadstar.com/forto-axed-10-of-staff-but-is-now-lean-enough-to-weather-the-downturn/",
+      "https://theloadstar.com/forto-lays-off-more-staff-as-it-closes-offices-in-bremen-and-madrid/",
+      "https://theloadstar.com/forto-sharpens-commercial-priorities-as-it-lays-off-one-third-of-staff/"
+    ]
   },
   {
     "rank": 180,
@@ -1726,7 +1776,11 @@
       "board": "DeliveryHero",
       "country": "pt"
     },
-    "origin": "DE"
+    "origin": "DE",
+    "exclude_for_layoffs": [
+      "https://uk.investing.com/news/stock-market-news/delivery-hero-to-close-hubs-in-turkey-and-taiwan-cut-jobs-3272595",
+      "https://news.bloomberglaw.com/antitrust/delivery-hero-to-combine-european-and-asian-businesses-cut-jobs"
+    ]
   },
   {
     "rank": 181,

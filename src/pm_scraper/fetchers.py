@@ -549,7 +549,8 @@ class Fetcher:
         self.r.discovered=len(urls)
         self.r.messages.append('Coverage scope: all sitemap-listed job URLs; allowed titles selected from URL slugs; sitemap lastmod is not original publication')
         for url in sorted(urls):
-            slug=unquote(urlsplit(url).path.split('/job/',1)[-1].split('/')[0]).replace('-',' ')
+            job_path = re.split(r'/jobs?/', urlsplit(url).path, maxsplit=1)[-1]
+            slug = unquote(job_path.split('/')[0]).replace('-', ' ')
             if not self.wanted(slug):continue
             if self.details>=self.max_details:
                 self.partial('Sitemap candidate detail limit reached');break

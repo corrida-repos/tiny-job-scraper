@@ -52,7 +52,12 @@ def main():
     parser.add_argument('--rank', type=int, action='append', choices=range(1, 201), metavar='1–200',
                         help='check only this employer rank (repeatable)')
     args = parser.parse_args()
-    companies = [company for company in employers(args.config) if not args.rank or company['rank'] in args.rank]
+    watchlist = employers(args.config)
+    active_ranks = {company['rank'] for company in watchlist}
+    excluded_ranks = set(args.rank or ()) - active_ranks
+    if excluded_ranks:
+        parser.error('Inactive employer ranks: ' + ', '.join(map(str, sorted(excluded_ranks))))
+    companies = [company for company in watchlist if not args.rank or company['rank'] in args.rank]
     with args.output.open('w') as stream, ThreadPoolExecutor(max_workers=16) as pool:
         futures = {pool.submit(scan, company): company for company in companies}
         for future in as_completed(futures):

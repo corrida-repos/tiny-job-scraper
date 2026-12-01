@@ -6,10 +6,11 @@ from pathlib import Path
 
 from .branding import company_heading
 from .daily import clean, display_title, link
+from .data_boards import employers
 from .models import parse_date
 
 
-def section(results, now, hours, first):
+def section(results, now, hours, first, *, expected_count=None):
     candidates = []
     undated = 0
     seen = set()
@@ -35,8 +36,10 @@ def section(results, now, hours, first):
     complete = sum(company['complete'] for company in results)
     lines += [f'{len(results)} employers checked · {complete} source scopes complete · {hours}-hour posting window.',
               f'{len(candidates)} matching vacancies. {undated} with unknown posting dates excluded.', '']
-    if len(results) != 200:
-        lines += [f'{200-len(results)} employers did not finish this run.', '']
+    if expected_count is not None and len(results) < expected_count:
+        missing = expected_count - len(results)
+        noun = 'employer' if missing == 1 else 'employers'
+        lines += [f'{missing} {noun} did not finish this run.', '']
     if first and before > 20:
         lines += [f'The first scan found {before} fresh matches. The data section now uses a {hours}-hour window.', '']
     previous = None
@@ -69,16 +72,19 @@ def attach_data_report(draft, source, reports, meta, started, freshness_days):
         return
     path = reports / 'data-scan.jsonl'
     try:
+        active_ranks = {company['rank'] for company in employers(Path(source) / 'config')}
         try:
             subprocess.run([sys.executable, '-m', 'pm_scraper.data_scan', '--output', str(path.resolve())],
                        cwd=source, check=True, timeout=1200)
         except subprocess.TimeoutExpired:
             pass
         results = [json.loads(line) for line in path.read_text().splitlines() if line.endswith('}')]
+        results = [company for company in results if company['rank'] in active_ranks]
         if not results:
             raise ValueError('No boards completed')
         previous = meta.get('data_freshness_hours')
-        content, hours = section(results, parse_date(started), previous or freshness_days * 24, previous is None)
+        content, hours = section(results, parse_date(started), previous or freshness_days * 24, previous is None,
+                                 expected_count=len(active_ranks))
         if any(c['complete'] or c['listed'] for c in results):
             meta['data_freshness_hours'] = hours
     except (OSError, ValueError, subprocess.SubprocessError):

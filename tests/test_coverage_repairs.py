@@ -82,6 +82,20 @@ class CoverageRepairsTests(unittest.TestCase):
   http=Pages({'https://example.org/sitemap.xml':'<sitemapindex><sitemap><loc>https://other.invalid/map.xml</loc></sitemap></sitemapindex>'})
   result=self.fetch(http,{'adapter':'sitemap','sitemap_url':'https://example.org/sitemap.xml','job_pattern':'/job/'})
   self.assertFalse(result.complete);self.assertEqual(len(http.calls),1)
+ def test_sitemap_reads_job_title_from_plural_jobs_path(self):
+  sitemap = 'https://example.org/sitemap.xml'
+  url = 'https://example.org/jobs/project-manager-123'
+  posting = {'@type': 'JobPosting', 'url': url, 'title': 'Project Manager',
+             'description': 'Coordinate project delivery and manage stakeholder expectations across complex projects.'}
+  http = Pages({
+   sitemap: f'<urlset><url><loc>{url}</loc></url></urlset>',
+   url: f'<script type="application/ld+json">{json.dumps(posting)}</script>',
+  })
+  result = self.fetch(http, {'adapter': 'sitemap', 'sitemap_url': sitemap,
+                            'job_pattern': '^/jobs/', 'detail_kind': 'jobposting'})
+  self.assertTrue(result.complete)
+  self.assertEqual([job.title for job in result.jobs], ['Project Manager'])
+
  def test_sitemap_parses_verified_jobposting_and_rejects_unrelated_schema(self):
   url='https://example.org/careers/job/123-project-manager-portugal'
   sitemap=f'<urlset><url><loc>{url}</loc></url></urlset>'
