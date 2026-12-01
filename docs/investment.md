@@ -52,7 +52,10 @@ use one combined position per symbol. The holdings table shows combined quantiti
   A partial upload updates only the symbols shown. An explicit zero clears
   that symbol. Out-of-order uploads do not overwrite newer holdings.
 - Screenshot OCR runs locally in the browser. Review the suggested quantities
-  before confirmation. Use partial coverage for suggestions. Mark a screenshot
+  before confirmation. Open-position cards can contribute quantities from
+  the Portuguese `Volume` column. Plan overview screens with only market
+  values or percentages need the details screen or a statement with units.
+  Use partial coverage for suggestions. Mark a screenshot
   complete only after manually checking and entering the full account.
 - You can add `currency`, `exit_on`, `target` and `stop` to reviewed rows.
   These fields let the report evaluate a planned exit or a verified price

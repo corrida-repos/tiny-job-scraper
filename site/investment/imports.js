@@ -55,15 +55,24 @@ export function parseCsv(text, kind = "transactions") {
     });
 }
 
-// Only propose holdings with a visible symbol and a labelled quantity.
-// Plain numeric columns require a human to identify which number is the quantity.
+// Propose holdings only when the symbol and quantity are visible together
+// or the XTB open-position card has a readable volume column.
 export function recognisedHoldings(text) {
     const suggestions = new Map();
-    const label = /(?:quantity|quantidade|volume|qty)\s*[:=]?\s*(\d+(?:[.,]\d{1,8})?)(?![\d.,])/i;
-    for (const line of text.split('\n')) {
-        const symbol = /\b([A-Z0-9][A-Z0-9._&-]*\.[A-Z]{2,3})\b/.exec(line)?.[1];
-        const quantity = label.exec(line)?.[1].replace(',', '.');
-        if (!symbol || !quantity) continue;
+    const label = /\b(?:quantity|quantidade|volume|qty)\s*[:=]?\s*(\d+(?:[.,]\d{1,8})?)(?![\d.,]|\s*%)/i;
+    const symbolPattern = /\b([A-Z0-9][A-Z0-9._&-]*\.[A-Z]{2,3})\b/;
+    const volumeHeader = /^volume\s+valor\s+de\s+mercado\b/i;
+    const volumeRow = /^(\d+(?:[.,]\d{1,8})?)\s+\d+(?:[.,]\d{1,2})?\s+[A-Z]{3}\b/;
+    const lines = text.split('\n').map(line => line.trim());
+
+    for (const [index, line] of lines.entries()) {
+        const symbol = symbolPattern.exec(line)?.[1];
+        if (!symbol) continue;
+        const inline = label.exec(line)?.[1];
+        const fromCard = volumeHeader.test(lines[index + 1] || '')
+            ? volumeRow.exec(lines[index + 2] || '')?.[1] : undefined;
+        const quantity = (inline || fromCard)?.replace(',', '.');
+        if (!quantity) continue;
         if (suggestions.has(symbol) && suggestions.get(symbol) !== quantity) suggestions.set(symbol, null);
         else if (!suggestions.has(symbol)) suggestions.set(symbol, quantity);
     }

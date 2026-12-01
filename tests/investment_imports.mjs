@@ -17,3 +17,16 @@ assert.deepEqual(parseCsv('\ufeffsymbol;quantity;currency;target\r\nABC.US;0,125
 assert.deepEqual(parseCsv('symbol,quantity\n', 'complete_snapshot'), []);
 assert.throws(() => parseCsv('symbol,quantity\n', 'partial_snapshot'));
 assert.throws(() => parseCsv('symbol,quantity\nABC.US,-1', 'partial_snapshot'));
+
+const openPositions = [
+    'Example global fund ETF', 'TEST.DE, UCITS ACC EUR',
+    'Volume Valor de Mercado Lucro neto',
+    '1.2345 306.20 EUR +39.17 EUR', '@ 215.14',
+    'Example domestic company Ação', 'SAMP.DE, Sample Corp',
+    'Volume Valor de Mercado Lucro neto',
+    '2 80.00 EUR -5.00 EUR',
+].join('\n');
+assert.deepEqual(recognisedHoldings(openPositions), [['TEST.DE', '1.2345'], ['SAMP.DE', '2']]);
+assert.deepEqual(recognisedHoldings('Example plan fund ETF\nTEST.DE, UCITS ACC EUR\nAtual: 24.0%\n721.99 EUR'), []);
+assert.deepEqual(recognisedHoldings('TEST.DE, UCITS ACC EUR\nVolume Valor de Mercado\n306.20 EUR'), []);
+assert.deepEqual(recognisedHoldings('TEST.DE Portfolio volume 24.0%'), []);
