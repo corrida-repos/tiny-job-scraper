@@ -13,6 +13,7 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from pm_scraper.daily import clean
+from .benchmark import compare
 from .calendar import next_session
 from .catalog import fetch_catalog
 from .fees import confirmed_terms
@@ -129,7 +130,7 @@ def collect(source, started):
         messages.append('No verified market feed was available.')
     portfolio = latest = None
     sells, upcoming = [], []
-    paper = None
+    paper = benchmark = None
     value = None
     if ledger is not None:
         transactions, latest, warning, discrepancies, archived, reminder = ledger
@@ -137,6 +138,11 @@ def collect(source, started):
             messages.append(warning)
         else:
             portfolio = replay(transactions, today)
+            if market and market.get('benchmark'):
+                try:
+                    benchmark = compare(transactions, today, market['benchmark'])
+                except (KeyError, ValueError, TypeError, ArithmeticError):
+                    messages.append('The EUR benchmark could not be matched to the confirmed holding periods.')
             if market and market.get('paper_bars'):
                 try:
                     paper = simulate([(b['report_date'], b['buys']) for b in archived
@@ -190,11 +196,11 @@ def collect(source, started):
                     row['return_pct'] = (row['proceeds_eur'] / lot.basis_eur - 1) * 100
             except (KeyError, ValueError, TypeError, ArithmeticError):
                 pass
-    return buys, sells, upcoming, portfolio, value, latest, messages, paper
+    return buys, sells, upcoming, portfolio, value, latest, messages, paper, benchmark
 
 
 def markdown(snapshot):
-    buys, sells, upcoming, portfolio, value, latest, messages, paper = snapshot
+    buys, sells, upcoming, portfolio, value, latest, messages, paper, benchmark = snapshot
     lines = ['# Daily Investment Report', '', '## Sell recommendations', '']
     for row in sells:
         lot = row['lot']
@@ -240,7 +246,11 @@ def markdown(snapshot):
             if portfolio.invested:
                 simple = (portfolio.realised + portfolio.dividends + unrealised) / portfolio.invested * 100
                 lines.append(f'- Net P/L on gross purchases {simple:.2f}%')
-        lines.append('- Comparable EUR benchmark return unavailable.')
+        if benchmark:
+            lines.append(f"- {clean(benchmark['name'])} shadow return on matched holding periods "
+                         f"{benchmark['gross_purchase_return_pct']:.2f}% through {benchmark['as_of']}")
+        else:
+            lines.append('- Comparable EUR benchmark return unavailable.')
     lines.extend(['', '## Upcoming exits', ''])
     lines.extend([f"- **{clean(row['lot'].symbol)}** · {row['lot'].exit_on} · {row['lot'].quantity}"
                   for row in upcoming] or ['No scheduled exits in the next seven days.'])
@@ -259,10 +269,10 @@ def save_daily(snapshot, started):
     host = urlsplit(origin).hostname
     if not host or not host.endswith('.supabase.co'):
         raise ValueError('Expected a Supabase project HTTPS address')
-    buys, sells, upcoming, portfolio, value, latest, messages, paper = snapshot
+    buys, sells, upcoming, portfolio, value, latest, messages, paper, benchmark = snapshot
     lots = [asdict(lot) for group in portfolio.lots.values() for lot in group] if portfolio else []
     report = {
-        'paper': paper, 'buys': buys,
+        'paper': paper, 'buys': buys, 'benchmark': benchmark,
         'strategy': ({'version': buys[0]['strategy'], 'evidence': buys[0]['confidence']} if buys else None), 'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
         'upcoming': [{**row, 'lot': asdict(row['lot'])} for row in upcoming],
         'lots': lots, 'value_eur': value, 'reconciled_through': latest,
@@ -308,7 +318,7 @@ def main():
         try:
             save_daily(snapshot, args.started)
         except Exception:
-            snapshot[-2].append('Private dashboard snapshot could not be saved.')
+            snapshot[-3].append('Private dashboard snapshot could not be saved.')
     print(markdown(snapshot))
 
 

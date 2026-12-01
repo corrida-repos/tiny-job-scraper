@@ -178,3 +178,20 @@ identity, and planned exits. Bars carry `open_at`, `isin`, `currency`,
 sized lots and a 366-day recommendation window. Its results cannot enter the
 actual ledger or the sell engine. The dashboard reads up to 60 recent daily
 records. Supabase preserves earlier daily records.
+
+The optional daily `benchmark` object accepts `name`, `source`,
+`total_return_eur: true`, `as_of` and `levels` keyed by session date. The daily
+comparison matches each actual acquisition and partial exit to hypothetical
+index units. It requires a level for every covered trade date and a recent
+terminal level. The stated percentage is P/L divided by gross purchases.
+It is not a time-weighted account return and does not model personal taxes.
+
+### Cash-only buy eligibility
+
+A buy requires a current official real-stock listing and verified feed evidence
+of `execution_type: "fully_paid_cash_equity"` and `additional_liability: false`.
+This excludes CFDs, margin, short positions, derivatives and any instrument
+with possible additional capital calls or holding liabilities. The indicative
+quantity uses the upper entry price plus applicable estimated entry costs
+and stays within the configured cash budget. Eligibility does not guarantee
+a venue fill or protect against losing the entire amount invested.

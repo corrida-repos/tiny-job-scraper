@@ -114,7 +114,9 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             quote(row, instrument, cutoff)
             if timestamp(row['fundamentals_available_at']) > cutoff:
                 continue
-            if row['expense_verified'] is not True or not row['sources'] or not row['thesis']:
+            if (row['expense_verified'] is not True or not row['sources'] or not row['thesis']
+                    or row.get('execution_type') != 'fully_paid_cash_equity'
+                    or row.get('additional_liability') is not False):
                 continue
             eligible.append(row)
         except (ValueError, KeyError, TypeError, ArithmeticError):
@@ -130,15 +132,27 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             if instrument.minimum_currency != instrument.currency or size < minimum:
                 continue
             fraction = instrument.fraction_step or Decimal(1)
-            quantity = (size / (price * fx) // fraction) * fraction
-            if not quantity or quantity * price < (instrument.fraction_minimum or instrument.minimum):
-                continue
             high = price * Decimal('1.01')
             target = number(row['estimated_fair_value'], above_zero=True)
             turnover = row['monthly_turnover_eur']
+            # Find the largest allowed lot with the high-end entry and all
+            # estimated entry costs inside the cash budget. Costs are monotone.
+            step_cost = fraction * high * fx
+            low_steps, high_steps = 0, int(size // step_cost)
+            while low_steps < high_steps:
+                mid = (low_steps + high_steps + 1) // 2
+                gross = mid * step_cost
+                if gross + trading_cost(gross, turnover, instrument.currency, fee, row['buy_costs']) <= size:
+                    low_steps = mid
+                else:
+                    high_steps = mid - 1
+            quantity = low_steps * fraction
+            if not quantity or quantity * price < (instrument.fraction_minimum or instrument.minimum):
+                continue
             entry = quantity * high * fx
+            entry_fees = trading_cost(entry, turnover, instrument.currency, fee, row['buy_costs'])
             proceeds = quantity * target * number(row['exit_fx_scenario'], above_zero=True)
-            net = proceeds - entry - trading_cost(entry, turnover, instrument.currency, fee, row['buy_costs'])
+            net = proceeds - entry - entry_fees
             net -= trading_cost(proceeds, turnover + entry, instrument.currency, fee, row['sell_costs'])
             if net <= 0 or score < Decimal(str(promotion['minimum_score'])):
                 continue
@@ -151,11 +165,13 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
                 rank=len(output)+1, symbol=instrument.symbol, name=instrument.name,
                 isin=instrument.isin, cutoff=cutoff.isoformat(), quantity_step=str(fraction),
                 minimum=str(instrument.fraction_minimum or instrument.minimum),
+                quantity=str(quantity), max_entry_cost_eur=str((entry + entry_fees).quantize(Decimal('.01'))),
                 exchange=row['exchange'], currency=instrument.currency, quote_timestamp=row['quoted_at'],
                 price=str(price), entry_low=str(price * Decimal('0.99')), entry_high=str(high),
                 target=str(target), net_eur=str(net.quantize(Decimal('.01'))), holding_days=days,
                 exit_on=session.isoformat(),
                 early_exit=row['early_exit'], downside=row['downside'], score=str(round(score, 4)),
+                capital_at_risk='The entire purchase amount and applicable costs can be lost.',
                 strategy=version, thesis=row['thesis'], catalysts=row.get('catalysts', []),
                 risks=row['risks'], confidence=promotion['independent_test_report'], sources=row['sources'],
             ))

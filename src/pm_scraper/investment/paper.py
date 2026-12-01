@@ -26,11 +26,15 @@ def simulate(archive, series, cutoff, order_eur):
             budget = number(order_eur, above_zero=True)
             basis_per_share = opening_price * number(entry['fx_eur'], above_zero=True)
             step = number(recommendation['quantity_step'], above_zero=True)
-            quantity = (budget / basis_per_share // step) * step
+            opening_fees = number(entry['buy_cost_eur'])
+            if opening_fees >= budget:
+                continue
+            quantity = ((budget - opening_fees) / basis_per_share // step) * step
+            if 'quantity' in recommendation:
+                quantity = min(quantity, number(recommendation['quantity'], above_zero=True))
             if not quantity or quantity * opening_price < number(recommendation['minimum']):
                 continue
             basis = quantity * basis_per_share
-            opening_fees = number(entry['buy_cost_eur'])
             closed = date.fromisoformat(recommendation['exit_on'])
             exit_bar = next((bar for bar in future[1:] if timestamp(bar['open_at']).date() >= closed
                              and bar['liquidity_ok']), None)

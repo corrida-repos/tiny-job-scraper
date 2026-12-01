@@ -124,7 +124,7 @@ class InvestmentTests(unittest.TestCase):
         series = {'AAPL.US': [bar, dict(bar, open_at='2026-11-20T13:00:00Z', price='110')]}
         archive = [('2026-11-16', [recommendation])]
         paper = simulate(archive, series, NOW, '50')
-        self.assertEqual(Decimal(paper['pnl_eur']), Decimal(3))
+        self.assertEqual(Decimal(paper['pnl_eur']), Decimal('2.90'))
         self.assertTrue(paper['positions'][0]['closed_at'])
         self.assertFalse(replay([], TODAY).lots)
         self.assertFalse(simulate(archive, {'AAPL.US': [dict(bar, price='105')]}, NOW, '50')['positions'])
@@ -158,7 +158,8 @@ class InvestmentTests(unittest.TestCase):
                              price='100', fx_eur='.9', sector='Industrials', region='US',
                              fundamentals_available_at='2026-11-02T00:00:00Z', fcf_yield=i,
                              roic=i, momentum_126=i, revenue_growth=i, interest_coverage=i,
-                             expense_verified=True, sources=['synthetic fixture'], thesis='Test thesis',
+                             expense_verified=True, execution_type='fully_paid_cash_equity', additional_liability=False,
+                             sources=['synthetic fixture'], thesis='Test thesis',
                              estimated_fair_value='120', exit_fx_scenario='.9', monthly_turnover_eur=0,
                              buy_costs=costs, sell_costs=costs, early_exit='Test exit',
                              downside='Test downside', risks='Test risks'))
@@ -181,4 +182,23 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]['symbol'], 'T4.US')
         self.assertGreater(Decimal(result[0]['net_eur']), 0)
+        self.assertLessEqual(Decimal(result[0]['max_entry_cost_eur']), Decimal(250))
+        rows[4]['additional_liability'] = True
+        self.assertFalse(any(row['symbol'] == 'T4.US' for row in recommendations(rows, instruments, NOW, policy)))
+        for row in rows:
+            row.pop('execution_type')
+        self.assertFalse(recommendations(rows, instruments, NOW, policy, limit=1))
         self.assertEqual(result[0]['exit_on'], '2026-12-31')
+
+    def test_benchmark_uses_the_same_confirmed_holding_intervals(self):
+        from pm_scraper.investment.benchmark import compare
+
+        buy = dict(id=1, kind='buy', occurred_at='2026-11-16T08:00:00Z', symbol='AAPL.US',
+                   quantity='0.5', price='100', currency='USD', fx_eur='.9', fee_eur='1')
+        sale = dict(buy, id=2, kind='sell', occurred_at='2026-11-27T08:00:00Z', quantity='0.25')
+        benchmark = {'name': 'Fixture', 'total_return_eur': True, 'source': 'fixture',
+                     'as_of': '2026-12-01',
+                     'levels': {'2026-11-16': 100, '2026-11-27': 110, '2026-12-01': 120}}
+        result = compare([buy, sale], TODAY, benchmark)
+        self.assertEqual(result['pnl_eur'], Decimal('6.9'))
+        self.assertEqual(result['gross_purchase_return_pct'], Decimal(15))
