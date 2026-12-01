@@ -33,4 +33,5 @@ jobs:
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
             -f tests/sql/investment_auth_fixture.sql \
             -f supabase/migrations/202612010001_investment.sql \
+            -f supabase/migrations/202612010002_investment_preferences.sql \
             -f tests/sql/investment_lifecycle.sql

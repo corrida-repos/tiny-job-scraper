@@ -13,7 +13,7 @@ place orders.
 
 1. Create a Supabase PostgreSQL project. Disable new sign-ups in Authentication.
    Create and confirm the authorised user's account using the Supabase console.
-2. Run `supabase/migrations/202612010001_investment.sql` once. In Supabase's SQL
+2. Apply both SQL files in `supabase/migrations` in order. In Supabase's SQL
    editor run `insert into investment_private.owners values ('YOUR_AUTH_USER_UUID');`.
    Confirm that the UUID belongs to the intended account.
 3. Add repository variables `INVESTMENT_SUPABASE_URL` and
@@ -145,7 +145,7 @@ and broker-specific calendar validation remain pending.
 Set `INVESTMENT_BACKUPS_ENABLED=true`, set the public age recipient in
 `INVESTMENT_BACKUP_AGE_RECIPIENT` and add a read-only PostgreSQL connection
 string in `INVESTMENT_BACKUP_DSN`. Require TLS and grant that role access only
-to the three portfolio tables and their transaction ID sequence for the dump.
+to the portfolio tables and their ID sequences for the dump.
 The backup job pipes a custom-format dump directly into age and uploads only
 the ciphertext. Keep the corresponding age identity offline.
 

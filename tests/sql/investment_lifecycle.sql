@@ -44,3 +44,37 @@ begin
     assert (select count(*) from public.investment_ledger) = 1;
 end $$;
 reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+do $$
+declare purchase bigint;
+begin
+    select id into purchase from public.investment_ledger where kind = 'buy' limit 1;
+    perform public.save_investment_preferences(14);
+    perform public.revise_investment_plan(purchase, '2020-07-14', 'Updated fixture', 'Review fixture', 120, 80);
+    assert (select reconciliation_days from public.investment_preferences) = 14;
+    assert (select exit_on from public.investment_plan_revisions) = '2020-07-14';
+    assert (select exit_on from public.investment_ledger where id = purchase) = '2020-06-30';
+    perform set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+    assert (select count(*) from public.investment_preferences) = 0;
+    assert (select count(*) from public.investment_plan_revisions) = 0;
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+do $$
+declare outcome jsonb;
+begin
+    outcome := public.confirm_investment_batch('11111111-1111-4111-8111-111111111117','transactions',
+      '[{"broker_id":"fixture","symbol":"AAPL.US","kind":"buy","occurred_at":"2020-06-03T08:00:00Z",
+         "quantity":0.5,"price":100,"currency":"USD","fx_eur":0.9,"fee_eur":1}]', '2020-06-04');
+    assert (outcome->>'duplicates')::int = 1;
+    outcome := public.confirm_investment_batch('11111111-1111-4111-8111-111111111118','transactions',
+      '[{"broker_id":"another-trade","symbol":"AAPL.US","kind":"buy","occurred_at":"2020-06-03T09:00:00Z",
+         "quantity":0.5,"price":100,"currency":"USD","fx_eur":0.9,"fee_eur":1}]', '2020-06-04');
+    assert (outcome->>'inserted')::int = 1;
+    assert (select sum(quantity) from public.investment_ledger where kind = 'buy') = 1;
+end $$;
+reset role;

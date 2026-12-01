@@ -24,9 +24,11 @@ function signOut() {
     preview = null;
     byId('dashboard').hidden = true;
     byId('signin').hidden = false;
-    for (const id of ['positions', 'transactions', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history']) byId(id).replaceChildren();
+    for (const id of ['positions', 'transactions', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history', 'revisions']) byId(id).replaceChildren();
     byId('transaction').reset();
     byId('imports').reset();
+    byId('preferences').reset();
+    byId('plan').reset();
     byId('ocr-output').value = '';
     byId('ocr-label').hidden = true;
     byId('health').textContent = '';
@@ -70,13 +72,15 @@ function bind(form, handler) {
 }
 
 async function refresh() {
-    const [ledger, batches, daily] = await Promise.all([
+    const [ledger, batches, daily, preferences, revisions] = await Promise.all([
         request('/rest/v1/investment_ledger?order=occurred_at.desc,id.desc&limit=500'),
         request('/rest/v1/investment_batches?order=confirmed_at.desc&limit=100'),
         request('/rest/v1/investment_daily?order=report_date.desc&limit=60'),
+        request('/rest/v1/investment_preferences?limit=1'),
+        request('/rest/v1/investment_plan_revisions?order=id.desc&limit=100'),
     ]);
-    table(byId('transactions'), ['Date', 'Symbol', 'Type', 'Quantity', 'Price', 'Currency', 'Fees EUR'],
-          ledger.map(row => [row.occurred_at.slice(0, 10), row.symbol, row.kind, row.quantity, row.price, row.currency, row.fee_eur]));
+    table(byId('transactions'), ['ID', 'Date', 'Symbol', 'Type', 'Quantity', 'Price', 'Currency', 'Fees EUR'],
+          ledger.map(row => [row.id, row.occurred_at.slice(0, 10), row.symbol, row.kind, row.quantity, row.price, row.currency, row.fee_eur]));
     table(byId('batches'), ['Confirmed', 'Type', 'Coverage through', 'Status'], batches.map(batch => {
         if (batch.reversed_at) return [batch.confirmed_at.slice(0, 10), batch.kind, batch.as_of, 'Reversed'];
         const reverse = document.createElement('button');
@@ -91,6 +95,9 @@ async function refresh() {
         });
         return [batch.confirmed_at.slice(0, 10), batch.kind, batch.as_of, reverse];
     }));
+    byId('preferences').elements.days.value = preferences[0]?.reconciliation_days || 7;
+    table(byId('revisions'), ['Purchase ID', 'Revised on', 'Revised exit', 'Reason'],
+          revisions.map(x => [x.purchase_id, x.revised_at.slice(0, 10), x.exit_on, x.reason]));
     const summary = daily[0]?.report;
     if (summary?.actual) table(byId('actual-performance'), ['Invested EUR', 'Value EUR', 'Realised EUR', 'Dividends EUR'],
         [[summary.actual.invested_eur, summary.value_eur, summary.actual.realised_eur, summary.actual.dividends_eur]]);
@@ -229,4 +236,18 @@ byId('confirm-import').addEventListener('click', async event => {
         } else show(`Confirmed ${result.inserted} new records and matched ${result.duplicates} existing records.`);
     } catch (error) { show(error.message); }
     finally { event.target.disabled = false; }
+});
+
+bind(byId('preferences'), async values => {
+    await request('/rest/v1/rpc/save_investment_preferences', {
+        method: 'POST', body: { p_reconciliation_days: Number(values.get('days')) },
+    });
+    show('Reminder saved.');
+});
+bind(byId('plan'), async values => {
+    const body = Object.fromEntries([...values].map(([key, value]) => [key, value || null]));
+    await request('/rest/v1/rpc/revise_investment_plan', { method: 'POST', body });
+    byId('plan').reset();
+    await refresh();
+    show('Revised plan recorded.');
 });

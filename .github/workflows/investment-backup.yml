@@ -27,7 +27,8 @@ jobs:
           docker run --rm -e INVESTMENT_DUMP_DSN postgres:17-alpine sh -eu -c '
             pg_dump --dbname="$INVESTMENT_DUMP_DSN" --format=custom --data-only \
               --table=public.investment_batches --table=public.investment_transactions \
-              --table=public.investment_daily
+              --table=public.investment_daily --table=public.investment_preferences \
+              --table=public.investment_plan_revisions --table=investment_private.broker_matches
           ' 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/portfolio.dump.age"
       - uses: actions/upload-artifact@v4
         with:

@@ -52,6 +52,16 @@
 <section><h2>Actual portfolio performance</h2><div id="actual-performance"></div></section>
 <section><h2>Simulated portfolio performance</h2><div id="paper-performance"></div></section>
 <section><h2>Historical recommendations</h2><div id="recommendation-history"></div></section>
+<section><h2>Settings</h2>
+<form id="preferences"><label>Reconciliation reminder in days <input name="days" type="number" min="1" max="90" value="7" required></label><button>Save reminder</button></form>
+<h3>Revise an exit plan</h3>
+<form id="plan"><label>Purchase ID from history <input name="p_purchase" type="number" min="1" required></label>
+<label>Revised planned exit <input name="p_exit_on" type="date" required></label>
+<label>Updated thesis <textarea name="p_thesis" required></textarea></label>
+<label>Reason for revision <textarea name="p_reason" required></textarea></label>
+<label>New target <input name="p_target" type="number" min="0.00000001" step="any"></label>
+<label>New stop <input name="p_stop" type="number" min="0.00000001" step="any"></label>
+<button>Record revision</button></form><div id="revisions"></div></section>
 <section><h2>System health</h2><p id="health"></p></section>
 <section id="history"><h2>Transaction history</h2><div id="transactions"></div><h3>Import history</h3><div id="batches"></div></section>
 </div>

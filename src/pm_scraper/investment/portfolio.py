@@ -26,6 +26,8 @@ class Lot:
     target: Decimal | None
     stop: Decimal | None
     thesis: str
+    original_exit_on: date | None = None
+    revision_reason: str | None = None
 
 
 @dataclass
@@ -65,7 +67,9 @@ def replay(transactions, as_of):
             lots.append(Lot(symbol, quantity, cost, occurred, row['currency'], price,
                             date.fromisoformat(row['exit_on']) if row.get('exit_on') else None,
                             number(row['target']) if row.get('target') else None,
-                            number(row['stop']) if row.get('stop') else None, row.get('thesis') or ''))
+                            number(row['stop']) if row.get('stop') else None, row.get('thesis') or '',
+                            date.fromisoformat(row['original_exit_on']) if row.get('original_exit_on') else None,
+                            row.get('revision_reason')))
         elif kind == 'sell':
             if sum((lot.quantity for lot in lots), ZERO) < quantity:
                 raise ValueError('Confirmed sales exceed confirmed holdings')

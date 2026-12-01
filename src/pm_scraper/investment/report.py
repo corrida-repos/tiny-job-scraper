@@ -25,7 +25,7 @@ def private_ledger():
     key = os.environ.get('INVESTMENT_SUPABASE_SERVICE_KEY', '')
     owner = os.environ.get('INVESTMENT_OWNER_ID', '')
     if not all((origin, key, owner)):
-        return [], None, 'Portfolio connection is not configured.', [], []
+        return [], None, 'Portfolio connection is not configured.', [], [], None
     params = urlencode({'owner': 'eq.' + owner, 'order': 'occurred_at.asc,id.asc'})
     headers = {'apikey': key, 'Authorization': 'Bearer ' + key}
     host = urlsplit(origin).hostname
@@ -55,7 +55,23 @@ def private_ledger():
                              'select': 'report_date,buys:report->buys'})
     archived = json.loads(read_url(origin + '/rest/v1/investment_daily?' + daily_query,
                                     hosts={host}, headers=headers, limit=8_000_000))
-    return ledger, reconciled, None, discrepancies, archived
+    preferences_query = urlencode({'owner': 'eq.' + owner, 'select': 'reconciliation_days', 'limit': 1})
+    preferences = json.loads(read_url(origin + '/rest/v1/investment_preferences?' + preferences_query,
+                                        hosts={host}, headers=headers))
+    plan_query = urlencode({'owner': 'eq.' + owner, 'order': 'id.desc', 'limit': 1000})
+    revisions = json.loads(read_url(origin + '/rest/v1/investment_plan_revisions?' + plan_query,
+                                    hosts={host}, headers=headers))
+    latest_revisions = {}
+    for revision in revisions:
+        latest_revisions.setdefault(str(revision['purchase_id']), revision)
+    for row in ledger:
+        revision = latest_revisions.get(str(row['id']))
+        if revision:
+            row['original_exit_on'] = row.get('exit_on')
+            row['revision_reason'] = revision['reason']
+            row.update({name: revision[name] for name in ('exit_on', 'thesis', 'target', 'stop')})
+    reminder = preferences[0]['reconciliation_days'] if preferences else None
+    return ledger, reconciled, None, discrepancies, archived, reminder
 
 
 def market_rows():
@@ -111,7 +127,7 @@ def collect(source, started):
     paper = None
     value = None
     if ledger is not None:
-        transactions, latest, warning, discrepancies, archived = ledger
+        transactions, latest, warning, discrepancies, archived, reminder = ledger
         if warning:
             messages.append(warning)
         else:
@@ -123,7 +139,7 @@ def collect(source, started):
                                      market['paper_bars'], cutoff, policy['order_size_eur'])
                 except (KeyError, ValueError, TypeError, ArithmeticError):
                     messages.append('Paper portfolio data could not be reconciled.')
-            if not latest or (today - date.fromisoformat(latest)).days >= policy['reconciliation_days']:
+            if not latest or (today - date.fromisoformat(latest)).days >= (reminder or policy['reconciliation_days']):
                 messages.append('Portfolio reconciliation is due.')
             def calendar(symbol, day):
                 mark = marks.get(symbol)
@@ -138,6 +154,10 @@ def collect(source, started):
                 sells = [row for row in sells if row['lot'].symbol not in uncertain]
                 messages.append('Statement and ledger quantities differ. Sell quantities are withheld for those instruments.')
             open_lots = [lot for lots in portfolio.lots.values() for lot in lots]
+            for lot in open_lots:
+                if lot.original_exit_on and lot.original_exit_on <= today < lot.exit_on:
+                    messages.append(f'{lot.symbol} reached its original exit date {lot.original_exit_on}. '
+                                    f'Revised exit {lot.exit_on}. {lot.revision_reason}')
             if all(lot.symbol in marks and marks[lot.symbol]['currency'] == lot.currency for lot in open_lots):
                 value = sum((lot.quantity * number(marks[lot.symbol]['price'])
                              * number(marks[lot.symbol]['fx_eur']) for lot in open_lots), ZERO)
