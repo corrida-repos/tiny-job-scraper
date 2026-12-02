@@ -490,6 +490,10 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(result[0]['symbol'], 'T4.US')
         self.assertGreater(Decimal(result[0]['net_eur']), 0)
         self.assertLessEqual(Decimal(result[0]['max_entry_cost_eur']), Decimal(250))
+        self.assertEqual(result[0]['financial_metrics']['roic'], '4')
+        self.assertEqual(result[0]['fundamentals_available_at'], '2026-11-02T00:00:00Z')
+        self.assertEqual(result[0]['entry_fx_eur'], '0.9')
+        self.assertGreater(Decimal(result[0]['entry_fees_eur']), 0)
         self.assertFalse(recommendations(rows, instruments, NOW, dict(policy, order_size_eur='251')))
         evidence = policy['promotion']['evidence']['evaluation']
         for field, rejected in [('mode', 'research'), ('evaluation_version', 2), ('version', 'value-v1'), ('horizon_days', 90),

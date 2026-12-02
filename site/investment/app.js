@@ -3,6 +3,7 @@ import { isOpenPositionsSheet, parseCsv, parseXtbOpenPositions, recognisedHoldin
 const byId = id => document.getElementById(id);
 const status = byId('status');
 let settings, session, preview;
+let recentReports = [], detailRequest = 0;
 const members = { tiny: 'Tiny', cucu: 'Cucu' };
 const sourceNames = { account: 'Combined account holdings', open_positions: 'Open positions outside plans' };
 const sourceName = scope => sourceNames[scope] ?? scope.slice('plan:'.length);
@@ -24,12 +25,15 @@ async function request(path, { method = 'GET', body, authenticated = true } = {}
 function signOut() {
     session = null;
     preview = null;
+    recentReports = [];
+    clearRecommendation();
     byId('dashboard').hidden = true;
     byId('signin').hidden = false;
     for (const id of ['positions', 'account-coverage', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history']) byId(id).replaceChildren();
     byId('imports').reset();
     showPlanName();
     byId('preferences').reset();
+    byId('recommendation-filter').reset();
     byId('ocr-output').value = '';
     byId('ocr-label').hidden = true;
     byId('health').textContent = '';
@@ -74,6 +78,129 @@ function bind(form, handler) {
     });
 }
 
+function lisbonDate() {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon', dateStyle: 'short' }).format(new Date());
+}
+
+function recommendationLink(day, buy, label = buy.symbol) {
+    const link = document.createElement('a');
+    link.href = `#recommendation/${day}/${encodeURIComponent(buy.symbol)}`;
+    link.textContent = label;
+    return link;
+}
+
+async function reportBuys(day) {
+    const recent = recentReports.find(item => item.report_date === day);
+    if (recent) return recent.report.buys || [];
+    const query = new URLSearchParams({ select: 'report_date,buys:report->buys', report_date: 'eq.' + day, limit: '1' });
+    const [report] = await request('/rest/v1/investment_daily?' + query);
+    return report?.buys || [];
+}
+
+function renderRecommendationHistory(rows) {
+    const destination = byId('recommendation-history');
+    if (rows.length) {
+        table(destination, ['Report date', 'Symbol', 'Strategy', 'Planned exit'],
+              rows.map(([day, buy]) => [day, recommendationLink(day, buy), buy.strategy, buy.exit_on]));
+    } else destination.textContent = 'No verified buy recommendations for this period.';
+}
+
+function clearRecommendation() {
+    detailRequest++;
+    byId('recommendation-detail').hidden = true;
+    byId('recommendation-title').textContent = 'Recommendation detail';
+    byId('recommendation-content').replaceChildren();
+}
+
+async function displayRecommendation() {
+    clearRecommendation();
+    const match = /^#recommendation\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(location.hash);
+    if (!match || !session) return;
+    const [, day, encoded] = match;
+    let symbol;
+    try { symbol = decodeURIComponent(encoded); } catch { return; }
+    if (!/^[A-Z0-9][A-Z0-9._&-]{0,29}\.[A-Z]{2,3}$/.test(symbol)) return;
+    const revision = detailRequest;
+    const section = byId('recommendation-detail');
+    const title = byId('recommendation-title');
+    const body = byId('recommendation-content');
+    section.hidden = false;
+    body.textContent = 'Loading recommendation…';
+    const addText = (tag, text) => {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        body.append(element);
+        return element;
+    };
+    try {
+        const buy = (await reportBuys(day)).find(row => row.symbol === symbol);
+        if (revision !== detailRequest) return;
+        body.replaceChildren();
+        if (!buy) {
+            addText('p', 'This recommendation is unavailable.');
+            return;
+        }
+        title.textContent = `${buy.symbol} · ${buy.name}`;
+        title.focus();
+        addText('p', day === lisbonDate()
+            ? `Report date ${day}`
+            : `Historical recommendation from ${day}. Prices and assumptions reflect that report date.`);
+        table(body.appendChild(document.createElement('div')), ['Trade and valuation', 'Estimate or observation'], [
+            ['Exchange', buy.exchange], ['Trading currency', buy.currency], ['ISIN', buy.isin],
+            ['Verified market price', buy.price], ['Quote time', buy.quote_timestamp],
+            ['Estimated entry range', `${buy.entry_low}–${buy.entry_high}`], ['Estimated fair value', buy.target],
+            ['Valuation method', buy.valuation_method], ['Suggested quantity', buy.quantity],
+            ['Maximum entry cost EUR', buy.max_entry_cost_eur], ['Estimated net upside EUR', buy.net_eur],
+            ['Estimated entry fees EUR', buy.entry_fees_eur], ['Estimated exit fees EUR', buy.exit_fees_eur],
+            ['EUR per unit of trading currency at entry', buy.entry_fx_eur], ['Exit FX scenario', buy.exit_fx_eur],
+            ['Expected holding days', buy.holding_days], ['Planned exit date', buy.exit_on],
+            ['Strategy version', buy.strategy], ['Strategy score', buy.score],
+            ['Fundamentals available from', buy.fundamentals_available_at],
+        ].filter(([, value]) => value != null));
+        if (buy.financial_metrics && Object.keys(buy.financial_metrics).length) {
+            const labels = { fcf_yield: 'Free cash flow yield', roic: 'Return on invested capital',
+                momentum_126: '126-session momentum', revenue_growth: 'Revenue growth', interest_coverage: 'Interest coverage' };
+            table(body.appendChild(document.createElement('div')), ['Financial input', 'Recorded value'],
+                  Object.entries(buy.financial_metrics).map(([field, value]) => [labels[field] || field, value]));
+        }
+        const catalysts = Array.isArray(buy.catalysts) ? buy.catalysts.join(', ') : buy.catalysts;
+        for (const [label, value] of [
+            ['Investment thesis', buy.thesis], ['Upcoming catalysts', catalysts],
+            ['Major risks', buy.risks], ['Downside scenario', buy.downside], ['Early exit conditions', buy.early_exit],
+            ['Capital at risk', buy.capital_at_risk], ['Confidence and validation', buy.confidence],
+        ]) {
+            if (value) {
+                addText('h3', label);
+                addText('p', value);
+            }
+        }
+        const sources = [...(Array.isArray(buy.sources) ? buy.sources : [buy.sources]), buy.fee_source].filter(Boolean);
+        if (sources.length) {
+            addText('h3', 'Supporting sources');
+            const list = document.createElement('ul');
+            for (const source of new Set(sources)) {
+                const item = document.createElement('li');
+                item.textContent = source;
+                try {
+                    const url = new URL(source);
+                    if (url.protocol === 'https:' && !url.username && !url.password) {
+                        const link = document.createElement('a');
+                        link.href = url.href;
+                        link.rel = 'noopener noreferrer';
+                        link.target = '_blank';
+                        link.textContent = source;
+                        item.replaceChildren(link);
+                    }
+                } catch { /* source can be a publication title */ }
+                list.append(item);
+            }
+            body.append(list);
+        }
+    } catch (error) {
+        if (revision === detailRequest) body.textContent = 'This recommendation could not be loaded.';
+    }
+}
+
 async function refresh() {
     const currentSession = session;
     const [accounts, batches, daily, preferences] = await Promise.all([
@@ -83,6 +210,7 @@ async function refresh() {
         request('/rest/v1/investment_preferences?limit=1'),
     ]);
     if (session !== currentSession) return;
+    recentReports = daily;
     table(byId('batches'), ['Account', 'Source', 'Confirmed', 'Coverage', 'Holdings date', 'Exit plans', 'Status'], batches.map(batch => {
         const plans = (batch.reconciliation?.positions || []).filter(row => row.exit_on || row.target || row.stop);
         let planDetails;
@@ -123,8 +251,9 @@ async function refresh() {
     if (summary?.paper) table(byId('paper-performance'), ['Signal date', 'Symbol', 'Entry', 'Exit', 'P/L EUR'],
         summary.paper.positions.map(x => [x.signal_date, x.symbol, x.filled_at, x.closed_at, x.pnl_eur]));
     else byId('paper-performance').textContent = 'Paper execution data unavailable.';
-    table(byId('recommendation-history'), ['Date', 'Symbol', 'Strategy', 'Planned exit'],
-          daily.flatMap(d => (d.report.buys || []).map(x => [d.report_date, x.symbol, x.strategy, x.exit_on])));
+    if (!byId('recommendation-filter').elements.report_date.value) {
+        renderRecommendationHistory(daily.flatMap(day => (day.report.buys || []).map(buy => [day.report_date, buy])));
+    }
     const positions = new Map();
     for (const row of actualRows) {
         const [whole, fraction = ''] = row.quantity.split('.');
@@ -196,17 +325,12 @@ async function refresh() {
     const buyHeading = document.createElement('h3');
     buyHeading.textContent = 'Buy recommendations';
     signals.append(buyHeading);
-    for (const buy of summary?.buys || []) {
-        const detail = document.createElement('details');
-        const title = document.createElement('summary');
-        title.textContent = `${buy.rank}. ${buy.symbol} · ${buy.name}`;
-        detail.append(title);
-        table(detail.appendChild(document.createElement('div')), ['Field', 'Evidence'],
-              Object.entries(buy).map(([key, value]) => [key.replaceAll('_', ' '),
-                                                         Array.isArray(value) ? value.join(', ') : value]));
-        signals.append(detail);
-    }
-    if (!summary?.buys?.length) signals.append('No verified buy recommendations.');
+    const today = lisbonDate();
+    const buys = daily.find(day => day.report_date === today)?.report.buys || [];
+    if (buys.length) {
+        table(signals.appendChild(document.createElement('div')), ['Rank', 'Symbol', 'Company', 'Score', 'Planned exit'],
+              buys.map(buy => [buy.rank, recommendationLink(today, buy), buy.name, buy.score, buy.exit_on]));
+    } else signals.append('No verified buy recommendations.');
     byId('exits').hidden = !accounts.length;
     if (accounts.length) {
         table(byId('exit-list'), ['Symbol', 'Total quantity', 'Planned exit'],
@@ -229,11 +353,22 @@ try {
         byId('signin').hidden = true;
         byId('dashboard').hidden = false;
         show('Signed in.');
+        await displayRecommendation();
     });
 } catch {
     byId('signin').hidden = true;
     show('The private dashboard connection is awaiting setup.');
 }
+window.addEventListener('hashchange', displayRecommendation);
+bind(byId('recommendation-filter'), async values => {
+    const day = values.get('report_date');
+    const activeSession = session;
+    const rows = day ? (await reportBuys(day)).map(buy => [day, buy])
+        : recentReports.flatMap(report => (report.report.buys || []).map(buy => [report.report_date, buy]));
+    if (activeSession === session && byId('recommendation-filter').elements.report_date.value === day) {
+        renderRecommendationHistory(rows);
+    }
+});
 byId('logout').addEventListener('click', async () => {
     try { await request('/auth/v1/logout', { method: 'POST' }); } catch { /* local sign-out */ }
     signOut();

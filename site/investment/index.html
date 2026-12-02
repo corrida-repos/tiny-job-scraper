@@ -19,8 +19,13 @@
   <button>Sign in</button>
 </form>
 <div id="dashboard" hidden>
-<nav><a href="#signals">Recommendations</a><a href="#portfolio">Portfolio</a><a href="#history">History</a><button type="button" id="logout">Sign out</button></nav>
+<nav><a href="#signals">Recommendations</a><a href="#portfolio">Portfolio</a><a href="#research-history">Recommendation history</a><a href="#history">Upload history</a><button type="button" id="logout">Sign out</button></nav>
 <section id="signals"><h2>Today’s recommendations</h2><div id="signals-list"></div></section>
+<section id="recommendation-detail" hidden>
+  <a href="#research-history">Back to recommendation history</a>
+  <h2 tabindex="-1" id="recommendation-title">Recommendation detail</h2>
+  <div id="recommendation-content"></div>
+</section>
 <section id="portfolio"><h2>Corrida’s portfolio</h2><div id="account-coverage"></div><div id="positions"></div></section>
 <section><h2>Upload XTB holdings</h2>
 <p>Upload each XTB source separately. Corrida’s portfolio adds holdings of the same symbol across separate sources.</p>
@@ -39,7 +44,12 @@
 <section id="exits" hidden><h2>Upcoming exits</h2><div id="exit-list"></div></section>
 <section><h2>Actual portfolio performance</h2><div id="actual-performance"></div></section>
 <section><h2>Simulated portfolio performance</h2><div id="paper-performance"></div></section>
-<section><h2>Historical recommendations</h2><div id="recommendation-history"></div></section>
+<section id="research-history"><h2>Historical recommendations</h2>
+<form id="recommendation-filter">
+  <label>Report date <input name="report_date" type="date"></label>
+  <button>Find recommendations</button>
+</form>
+<div id="recommendation-history"></div></section>
 <section><h2>Strategy performance and backtesting</h2><p id="strategy-health"></p></section>
 <section><h2>Settings</h2>
 <form id="preferences"><label>Reconciliation reminder in days <input name="days" type="number" min="1" max="90" value="7" required></label><button>Save reminder</button></form>

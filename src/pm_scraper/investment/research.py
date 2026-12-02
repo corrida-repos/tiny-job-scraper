@@ -186,9 +186,10 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
                 continue
             entry = quantity * high * fx
             entry_fees = entry_cost(entry)
-            proceeds = quantity * target * number(row['exit_fx_scenario'], above_zero=True)
-            net = proceeds - entry - entry_fees
-            net -= trading_cost(proceeds, turnover + entry, instrument.currency, fee, row['sell_costs'])
+            exit_fx = number(row['exit_fx_scenario'], above_zero=True)
+            proceeds = quantity * target * exit_fx
+            exit_fees = trading_cost(proceeds, turnover + entry, instrument.currency, fee, row['sell_costs'])
+            net = proceeds - entry - entry_fees - exit_fees
             if net <= 0 or score < Decimal(str(promotion['minimum_score'])):
                 continue
             days = promotion['holding_days']
@@ -201,6 +202,9 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
                 isin=instrument.isin, cutoff=cutoff.isoformat(), quantity_step=str(fraction),
                 minimum=str(instrument.fraction_minimum or instrument.minimum),
                 quantity=str(quantity), max_entry_cost_eur=str((entry + entry_fees).quantize(Decimal('.01'))),
+                entry_fees_eur=str(entry_fees.quantize(Decimal('.01'))),
+                exit_fees_eur=str(exit_fees.quantize(Decimal('.01'))),
+                entry_fx_eur=str(fx), exit_fx_eur=str(exit_fx),
                 exchange=row['exchange'], currency=instrument.currency, quote_timestamp=row['quoted_at'],
                 price=str(price), entry_low=str(price * Decimal('0.99')), entry_high=str(high),
                 target=str(target), net_eur=str(net.quantize(Decimal('.01'))), holding_days=days,
@@ -209,6 +213,9 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
                 capital_at_risk='The entire purchase amount and applicable costs can be lost.',
                 strategy=version, thesis=row['thesis'], catalysts=row.get('catalysts', []),
                 risks=row['risks'], confidence=promotion['independent_test_report'], sources=row['sources'],
+                valuation_method=row.get('valuation_method'),
+                fundamentals_available_at=row['fundamentals_available_at'],
+                financial_metrics={factor: str(Decimal(str(row[factor]))) for factor in CHALLENGERS[version]},
                 fee_source=fee['source'], fees_effective=fee['effective'],
                 fee_document_sha256=fee.get('source_sha256'),
             ))

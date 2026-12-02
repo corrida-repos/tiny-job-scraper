@@ -157,7 +157,8 @@ candidate row uses the following keys.
 - Research fields use `sector`, `region`, `fundamentals_available_at`,
   `fcf_yield`, `roic`, `momentum_126`, `revenue_growth` and `interest_coverage`.
   Source-provided research also includes `thesis`, `sources`, `risks`,
-  `catalysts`, `early_exit`, `downside` and `estimated_fair_value`.
+  `catalysts`, `early_exit`, `downside` and `estimated_fair_value`. Providers
+  can include `valuation_method` to explain the fair-value estimate.
 - Cost fields use `expense_verified`, `monthly_turnover_eur`,
   `exit_fx_scenario`, `buy_costs` and `sell_costs`. Estimates for a combined sell use
   `corrida_monthly_turnover_eur` and model a single position. Each leg specifies
@@ -314,8 +315,13 @@ identity, and planned exits. Bars carry `open_at`, `isin`, `currency`,
 `price`, `fx_eur`, `liquidity_ok`, `buy_cost_eur`, `sell_cost_eur` and
 `net_distributions_eur_per_share`. The current paper model uses independently
 sized lots and a 366-day recommendation window. Its results cannot enter the
-actual ledger or the sell engine. The dashboard reads up to 60 recent daily
-records. Supabase preserves earlier daily records.
+actual ledger or the sell engine. The dashboard initially reads 60 recent
+reports. In **Historical recommendations**, select a report date to retrieve
+earlier recommendations. Each recommendation links to a private view showing
+its recorded thesis, financial inputs, valuation assumptions, entry and exit
+conditions, risks and sources. Supabase checks the signed-in user's access on
+every read. The dashboard labels archived recommendations with their report
+dates and shows only the current Lisbon date's record in today's buy list.
 
 ### Cash-only buy eligibility
 
