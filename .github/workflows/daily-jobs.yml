@@ -41,6 +41,15 @@ jobs:
           python -m pip install -r requirements-actions.txt
           python run.py validate-criteria
           PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Ensure the XTB PDF reader is available
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get -qq -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update
+            sudo apt-get -qq -o Acquire::Retries=1 -o Acquire::http::Timeout=15 install poppler-utils
+          fi
+          pdftotext -v
       - name: Retrieve, checkpoint and optionally deliver
         working-directory: source
         env:

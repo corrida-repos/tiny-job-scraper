@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -29,6 +30,36 @@ PORTFOLIO_ACCESS = {
     'portfolio-read-unconfigured': 'The portfolio connection is not configured.',
     'portfolio-read-failed': 'The portfolio read failed. Check the Supabase credentials and reporter mapping.',
 }
+
+
+INPUT_STATUS = {
+    'catalogue-ok': 'The current official XTB catalogue passed validation.',
+    'catalogue-unavailable': 'The current official XTB catalogue is unavailable.',
+    'fees-ok': 'The current official XTB fee table passed validation.',
+    'fees-unavailable': 'The current official XTB fee table is unavailable.',
+    'feed-unconfigured': 'No verified market feed is configured.',
+    'feed-unavailable': 'The configured market feed could not be loaded.',
+    'feed-empty': 'The configured market feed provided no market data rows.',
+    'feed-ok': 'The market feed provided rows for validation.',
+    'strategy-pending': 'Independent buy-strategy validation and promotion are pending.',
+    'strategy-ready': 'A validated buy strategy is configured.',
+}
+XTB_INPUTS = {'XTB catalogue', 'XTB fees'}
+
+
+def xtb_failure_reason(error):
+    # Provider exceptions can contain URLs or response text. Use fixed strings.
+    if isinstance(error, FileNotFoundError):
+        return 'the PDF reader is unavailable'
+    if isinstance(error, HTTPError):
+        return f'the official site returned HTTP {error.code}'
+    if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
+        return 'retrieval or PDF extraction timed out'
+    if isinstance(error, URLError):
+        return 'the official site could not be reached'
+    if isinstance(error, (ValueError, subprocess.CalledProcessError)):
+        return 'the official document did not pass validation'
+    return 'the retrieval process failed'
 
 
 @lru_cache(maxsize=1)
@@ -89,7 +120,7 @@ def private_portfolio(today):
 def market_rows():
     url = os.environ.get('INVESTMENT_MARKET_DATA_URL')
     if not url:
-        return {'rows': [], 'paper_bars': {}}
+        return None
     token = os.environ.get('INVESTMENT_MARKET_DATA_TOKEN')
     headers = {'Authorization': 'Bearer ' + token} if token else None
     data = json.loads(read_url(url, hosts={urlsplit(url).hostname}, headers=headers, limit=16_000_000), parse_float=Decimal)
@@ -103,6 +134,7 @@ def collect(source, started):
     cutoff = timestamp(started)
     today = cutoff.astimezone(ZoneInfo('Europe/Lisbon')).date()
     messages = []
+    feed_failed = False
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), lambda: private_portfolio(today), market_rows,
                                                   lambda: confirmed_terms(today))]
@@ -110,10 +142,17 @@ def collect(source, started):
         for task, name in zip(futures, ('XTB catalogue', 'Private portfolio', 'Market data', 'XTB fees')):
             try:
                 results.append(task.result())
-            except Exception:
-                messages.append(name + ' unavailable.')
+            except Exception as error:
+                if name in XTB_INPUTS:
+                    messages.append(f'{name} unavailable because {xtb_failure_reason(error)}.')
+                elif name == 'Market data':
+                    feed_failed = True
+                else:
+                    messages.append(name + ' unavailable.')
                 results.append(None)
     catalog, private, market, verified_fees = results
+    print('catalogue-ok' if catalog else 'catalogue-unavailable', file=sys.stderr)
+    print('fees-ok' if verified_fees else 'fees-unavailable', file=sys.stderr)
     status = ('portfolio-read-failed' if private is None else
               'portfolio-read-unconfigured' if private[-1] else 'portfolio-read-ok')
     print(status, file=sys.stderr)
@@ -152,10 +191,21 @@ def collect(source, started):
                   if symbol in instruments and not instruments[symbol].close_only and row['broker_status'] == 'active']
     buys = (recommendations(buy_quotes, instruments, cutoff, {**policy, 'fees': verified_fees}, policy['max_buys'])
             if verified_fees else [])
-    if not promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur')):
+    strategy_ready = promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur'))
+    print('strategy-ready' if strategy_ready else 'strategy-pending', file=sys.stderr)
+    if not strategy_ready:
         messages.append('Buy strategy is in research. Independent validation and promotion are pending.')
-    if not rows:
-        messages.append('No verified market feed was available.')
+    if feed_failed:
+        feed_status = 'feed-unavailable'
+    elif market is None:
+        feed_status = 'feed-unconfigured'
+    else:
+        feed_status = 'feed-ok' if rows else 'feed-empty'
+    print(feed_status, file=sys.stderr)
+    if feed_status != 'feed-ok':
+        messages.append(INPUT_STATUS[feed_status])
+    elif catalog and not buy_quotes:
+        messages.append('No market rows passed the XTB identity, availability and quote checks for buys.')
     portfolio = value = paper = None
     coverage = {}
     sells, upcoming = [], []
@@ -362,6 +412,8 @@ def attach(draft, source, started, *, save=False):
         for line in result.stderr.splitlines():
             if line in PORTFOLIO_ACCESS:
                 print('::notice title=Investment portfolio access::' + PORTFOLIO_ACCESS[line])
+            elif line in INPUT_STATUS:
+                print('::notice title=Investment inputs::' + INPUT_STATUS[line])
     except Exception:
         # Keep the draft deliverable and avoid serializing sensitive provider errors.
         content = '# Daily Investment Report\n\nInvestment analysis was unavailable for this run.\n'

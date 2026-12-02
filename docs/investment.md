@@ -39,6 +39,13 @@ place orders.
    `purge_daily_audit=false`. The run writes its validation draft only inside
    the existing encrypted bundle. Review it before enabling live use.
 
+The daily workflow ensures that Poppler's `pdftotext` is available for XTB
+documents. If installation fails, the weather, traffic and jobs report can
+continue. The run's **Investment inputs** notices show whether the catalogue
+and fee table passed validation, whether the market feed is missing, failed
+or empty, and whether a validated strategy is configured. The report includes
+a short reason when an XTB document cannot be retrieved or validated.
+
 The GitHub Pages workflow stages the dashboard's fixed static assets and a
 generated public project connection in a separate directory. It excludes local
 uploads, other data files in the investment directory and local settings.

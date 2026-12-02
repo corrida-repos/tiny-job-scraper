@@ -449,7 +449,8 @@ class InvestmentTests(unittest.TestCase):
         self.assertFalse(buys)
         self.assertEqual(sells[0]['reason'], 'Planned exit date reached')
         self.assertIsNone(sells[0]['proceeds_eur'])
-        self.assertIn('XTB fees unavailable.', notes)
+        self.assertIn('XTB fees unavailable because the official document did not pass validation.', notes)
+        self.assertIn('The configured market feed provided no market data rows.', notes)
 
     def test_promoted_fixture_can_produce_a_cost_adjusted_recommendation(self):
         from dataclasses import replace
