@@ -28,11 +28,12 @@ def timestamp(value):
     return dt
 
 
-def quote(row, instrument, cutoff):
+def quote(row, instrument, cutoff, *, allow_close_only=False):
     """Match by identifiers and currency, never by display name or bare ticker."""
+    allowed = ('active', 'close_only') if allow_close_only else ('active',)
     if (row['isin'] != instrument.isin or row['currency'] != instrument.currency
             or row['xtb_symbol'] != instrument.symbol or not row['exchange']
-            or not row['provider_symbol'] or row['broker_status'] != 'active'):
+            or not row['provider_symbol'] or row['broker_status'] not in allowed):
         raise ValueError('Instrument mapping or availability is unverified')
     time = timestamp(row['quoted_at'])
     verified = timestamp(row['broker_checked_at'])

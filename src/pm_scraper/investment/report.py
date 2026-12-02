@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from pm_scraper.daily import clean
 from .calendar import next_session
-from .catalog import fetch_catalog
+from .catalog import catalogue_changes, fetch_catalog, listings
 from .fees import confirmed_terms
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
@@ -112,7 +112,15 @@ def collect(source, started):
     if catalog and catalog['excluded']:
         messages.append(f"XTB catalogue quarantined {len(catalog['excluded'])} ambiguous entries.")
     instruments = catalog['instruments'] if catalog else {}
-    monitorable = {**(catalog.get('monitored_etfs', {}) if catalog else {}), **instruments}
+    monitorable = listings(catalog)
+    changes = catalogue_changes(catalog) if catalog else None
+    identity_changed = changes['identity_changed'] if changes else set()
+    if changes and any(changes.values()):
+        messages.append(f"XTB catalogue {catalog['effective']} vs {catalog['previous']['effective']} "
+                        f"· {len(changes['added'])} added · {len(changes['absent'])} absent · "
+                        f"{len(changes['changed'])} changed.")
+    if catalog and catalog.get('previous_unavailable'):
+        messages.append('The prior XTB catalogue was unavailable for comparison.')
     marks = {}
     seen = set()
     for row in rows or []:
@@ -122,10 +130,14 @@ def collect(source, started):
                 marks.pop(symbol, None)
                 continue
             seen.add(symbol)
-            marks[symbol] = quote(row, monitorable[symbol], cutoff)
+            instrument = monitorable[symbol]
+            if symbol in identity_changed or instrument.restriction not in (None, 'close_only'):
+                continue
+            marks[symbol] = quote(row, instrument, cutoff, allow_close_only=True)
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
-    buy_quotes = [row for symbol, row in marks.items() if symbol in instruments]
+    buy_quotes = [row for symbol, row in marks.items()
+                  if symbol in instruments and not instruments[symbol].close_only and row['broker_status'] == 'active']
     buys = (recommendations(buy_quotes, instruments, cutoff, {**policy, 'fees': verified_fees}, policy['max_buys'])
             if verified_fees else [])
     if not promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur')):
@@ -157,10 +169,25 @@ def collect(source, started):
                     messages.append('Paper portfolio data could not be reconciled.')
             open_lots = [lot for lots in portfolio.lots.values() for lot in lots]
             for symbol in sorted(portfolio.lots):
-                if catalog and symbol not in monitorable:
-                    messages.append(f'{symbol} is absent from the current verified XTB share and ETF tables.')
-                elif catalog and monitorable[symbol].close_only:
-                    messages.append(f'{symbol} has a close-only or unavailable XTB listing.')
+                if not catalog:
+                    continue
+                if symbol in identity_changed:
+                    messages.append(f'{symbol} changed ISIN or currency in the XTB catalogue. Verify the holding.')
+                elif symbol not in monitorable:
+                    if symbol in catalog['excluded']:
+                        messages.append(f'{symbol} was quarantined while reading the current XTB catalogue.')
+                    else:
+                        messages.append(f'{symbol} is absent from the current verified XTB share and ETF tables.')
+                else:
+                    restriction = monitorable[symbol].restriction
+                    if restriction == 'suspended':
+                        messages.append(f'{symbol} is listed as suspended by XTB.')
+                    elif restriction == 'delisted':
+                        messages.append(f'{symbol} is listed as removed from trading by XTB.')
+                    elif restriction == 'close_only' or marks.get(symbol, {}).get('broker_status') == 'close_only':
+                        messages.append(f'{symbol} is close-only at XTB.')
+                    elif restriction == 'hours_unverified':
+                        messages.append(f'{symbol} has unverified XTB trading hours.')
             if open_lots or all(coverage.get(member, {}).get('complete_as_of') for member in MEMBERS):
                 if all(lot.symbol in marks and lot.currency in (None, marks[lot.symbol]['currency']) for lot in open_lots):
                     value = sum((lot.quantity * number(marks[lot.symbol]['price'])

@@ -101,6 +101,73 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(rows['AAPL.US'].fraction_step, Decimal('.0001'))
         self.assertEqual(rows['AAPL.US'].fraction_minimum, Decimal(5))
         self.assertTrue(rows['HALT.US'].close_only)
+        self.assertEqual(rows['HALT.US'].restriction, 'close_only')
+
+    def test_compare_verified_catalogues_and_detect_identity_changes(self):
+        from dataclasses import replace
+        from pm_scraper.investment.catalog import catalogue_changes
+
+        updated = CATALOG.replace(
+            'HALT.US* Closed Inc US0378331005 USD 1 USD -',
+            'PAUSE.US Negociação suspensa Mock Inc US0000000003 USD 1 USD -',
+        )
+        current = parse_catalog(updated)
+        previous = parse_catalog(CATALOG)
+        self.assertEqual(current['PAUSE.US'].restriction, 'suspended')
+        current['AAPL.US'] = replace(current['AAPL.US'], isin='US0000000004')
+        self.assertEqual(catalogue_changes({'instruments': current, 'previous': {'instruments': previous}}),
+                         {'added': {'PAUSE.US'}, 'absent': {'HALT.US'}, 'changed': {'AAPL.US'},
+                          'identity_changed': {'AAPL.US'}})
+
+    def test_unavailable_previous_catalogue_does_not_discard_current_catalogue(self):
+        from pm_scraper.investment.catalog import fetch_catalog
+
+        index = b'''<a href="/past.pdf">Instrumentos de Mercado Organizado - OMI 24.11.2026</a>
+                     <a href="/current.pdf">Instrumentos de Mercado Organizado - OMI 30.11.2026</a>'''
+
+        def read(effective, url):
+            if url.endswith('past.pdf'):
+                raise ValueError('fixture')
+            return {'effective': effective, 'instruments': parse_catalog(CATALOG)}
+
+        with patch('pm_scraper.investment.catalog.read_url', return_value=index), \
+             patch('pm_scraper.investment.catalog.read_catalog', side_effect=read):
+            result = fetch_catalog(TODAY)
+        self.assertEqual(result['effective'], date(2026, 11, 30))
+        self.assertTrue(result['previous_unavailable'])
+
+    def test_catalogue_restrictions_keep_date_reminders_and_allow_verified_close_only_quotes(self):
+        from dataclasses import replace
+        from pm_scraper.investment.report import collect
+
+        shares = parse_catalog(CATALOG)
+        previous = dict(shares)
+        base = shares['AAPL.US']
+        shares.update({
+            'AAPL.US': replace(base, isin='US0000000004'),
+            'PAUSE.US': replace(base, symbol='PAUSE.US', close_only=True, restriction='suspended'),
+        })
+        accounts = [dict(portfolio_member='cucu', latest_as_of='2026-11-30', complete_as_of=None,
+                         holdings=[dict(symbol=symbol, quantity='1.5', as_of='2026-11-30', upload_id=symbol,
+                                        currency='USD', target='90', exit_on='2026-12-01')
+                                   for symbol in shares])]
+        feed = [dict(xtb_symbol=symbol, currency='USD', isin=instrument.isin, exchange='XNYS',
+                     provider_symbol=symbol, broker_status='close_only' if symbol == 'HALT.US' else 'active',
+                     broker_checked_at='2026-11-30T21:00:00Z', quoted_at='2026-11-30T20:00:00Z',
+                     price='100', fx_eur='.9') for symbol, instrument in shares.items()]
+        catalogue = dict(instruments=shares, excluded=[], effective='2026-11-30',
+                         previous=dict(instruments=previous, effective='2026-11-24'))
+        with patch('pm_scraper.investment.report.fetch_catalog', return_value=catalogue), \
+             patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, [], None)), \
+             patch('pm_scraper.investment.report.market_rows', return_value=dict(rows=feed)), \
+             patch('pm_scraper.investment.report.confirmed_terms', return_value={'source': 'fixture'}), \
+             patch('pm_scraper.investment.report.recommendations', return_value=[]) as recommend:
+            _, sells, _, _, _, _, notes, _ = collect(ROOT, NOW.isoformat())
+        self.assertFalse(recommend.call_args.args[0])
+        self.assertEqual({row['lot'].symbol: row['price'] for row in sells},
+                         {'AAPL.US': None, 'HALT.US': Decimal('100'), 'PAUSE.US': None})
+        self.assertIn('AAPL.US changed ISIN or currency in the XTB catalogue. Verify the holding.', notes)
+        self.assertIn('PAUSE.US is listed as suspended by XTB.', notes)
 
     def test_existing_etfs_are_marked_and_monitored_but_excluded_from_buys(self):
         from pm_scraper.investment.report import collect, markdown

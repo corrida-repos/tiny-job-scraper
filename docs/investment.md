@@ -120,7 +120,12 @@ exits use one combined position per symbol.
 
 The Portugal OMI document index selects the latest effective table. The parser
 separates real shares from ETF rows and matches fractional rights by symbol,
-ISIN and currency. It quarantines ambiguous entries. An official catalogue row
+ISIN and currency. It quarantines ambiguous entries. The report compares the
+two latest effective tables and flags additions, absences and changes. For
+confirmed holdings it flags explicit suspensions, close-only status and
+changes in ISIN or currency. Absences are shown as missing listings, and only
+an explicit broker label is described as removed from trading.
+An official catalogue row
 alone does not establish a current tradeable quote. The market feed must supply
 its own verified broker status, check time, MIC, provider identifier, ISIN,
 currency, execution costs and time-stamped market data. Each run selects the

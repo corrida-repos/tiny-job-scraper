@@ -1,4 +1,5 @@
 """XTB Portugal's public organised-market shares, fractional rights and held ETFs."""
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -33,9 +34,10 @@ class Instrument:
     fraction_step: Decimal | None = None
     fraction_minimum: Decimal | None = None
     minimum_currency: str | None = None
+    restriction: str | None = None
 
 
-def current_document(index: str, as_of: date) -> tuple[date, str]:
+def effective_documents(index: str, as_of: date):
     links = {}
     for link in document(index).xpath('//a[@href]'):
         label = norm(' '.join(link.itertext()))
@@ -52,8 +54,11 @@ def current_document(index: str, as_of: date) -> tuple[date, str]:
                 links[effective] = url
     if not links:
         raise ValueError('Current OMI document could not be identified')
-    latest = max(links)
-    return latest, links[latest]
+    return sorted(links.items(), reverse=True)
+
+
+def current_document(index: str, as_of: date) -> tuple[date, str]:
+    return effective_documents(index, as_of)[0]
 
 
 def parse_catalog(text: str, excluded=None, *, monitored_etfs=None) -> dict[str, Instrument]:
@@ -86,7 +91,15 @@ def parse_catalog(text: str, excluded=None, *, monitored_etfs=None) -> dict[str,
         symbol, name, isin, currency, minimum, hours, precision = (
             row[k] for k in ('symbol', 'name', 'isin', 'currency', 'minimum', 'hours', 'precision')
         )
-        restricted = bool(row['marked'] or 'fecho apenas' in norm(name) or 'suspens' in norm(name))
+        label = norm(name)
+        if re.search(r'\b(delisted|retirad[oa] da negociacao|excluid[oa] da negociacao)\b', label):
+            restriction = 'delisted'
+        elif re.search(r'\b(suspens[oa]|suspensao de negociacao|suspended)\b', label):
+            restriction = 'suspended'
+        elif row['marked'] or 'fecho apenas' in label:
+            restriction = 'close_only'
+        else:
+            restriction = 'hours_unverified' if hours in (None, '-') else None
         minimum = Decimal(minimum.replace(',', '.'))
         if row['product'] != ('ETF' if section == 'funds' else None):
             continue
@@ -99,8 +112,8 @@ def parse_catalog(text: str, excluded=None, *, monitored_etfs=None) -> dict[str,
                     excluded.append(symbol)
                 continue
             listings[symbol] = Instrument(symbol, name, isin, currency, minimum, hours or '',
-                                          restricted or hours in (None, '-'),
-                                          minimum_currency=row['minimum_currency'])
+                                          restriction is not None, minimum_currency=row['minimum_currency'],
+                                          restriction=restriction)
         else:
             share = instruments.get(symbol)
             if share and (share.isin != isin or share.currency != currency or share.fraction_step is not None):
@@ -108,7 +121,8 @@ def parse_catalog(text: str, excluded=None, *, monitored_etfs=None) -> dict[str,
                 if excluded is not None:
                     excluded.append(symbol)
                 continue
-            if share and precision and not restricted and row['minimum_currency'] == share.minimum_currency:
+            if (share and precision and restriction in (None, 'hours_unverified')
+                    and row['minimum_currency'] == share.minimum_currency):
                 instruments[symbol] = replace(share, fraction_minimum=minimum,
                                               fraction_step=Decimal(precision.replace(',', '.')))
     if sections != {'shares', 'fractions'} or not instruments:
@@ -119,8 +133,7 @@ def parse_catalog(text: str, excluded=None, *, monitored_etfs=None) -> dict[str,
     return instruments
 
 
-def fetch_catalog(as_of: date):
-    effective, url = current_document(read_url(DOCUMENTS, hosts=ALLOWED).decode(), as_of)
+def read_catalog(effective, url):
     pdf = read_url(url, hosts=ALLOWED, limit=30_000_000)
     if not pdf.startswith(b'%PDF-'):
         raise ValueError('XTB specification was not a PDF')
@@ -133,3 +146,32 @@ def fetch_catalog(as_of: date):
         raise ValueError('XTB specification coverage is unexpectedly low')
     return {'effective': effective, 'url': url, 'sha256': sha256(pdf).hexdigest(),
             'instruments': instruments, 'monitored_etfs': monitored_etfs, 'excluded': sorted(set(excluded))}
+
+
+def fetch_catalog(as_of: date):
+    versions = effective_documents(read_url(DOCUMENTS, hosts=ALLOWED).decode(), as_of)[:2]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(read_catalog, *version) for version in versions]
+        current = jobs[0].result()
+        if len(jobs) == 2:
+            try:
+                current['previous'] = jobs[1].result()
+            except Exception:
+                current['previous_unavailable'] = True
+        return current
+
+
+def listings(catalog):
+    return {**catalog.get('monitored_etfs', {}), **catalog['instruments']} if catalog else {}
+
+
+def catalogue_changes(catalog):
+    current = listings(catalog)
+    previous = listings(catalog.get('previous'))
+    if not previous:
+        return None
+    added, absent = current.keys() - previous.keys(), previous.keys() - current.keys()
+    changed = {symbol for symbol in current.keys() & previous.keys() if current[symbol] != previous[symbol]}
+    identity_changed = {symbol for symbol in changed if (current[symbol].isin, current[symbol].currency)
+                        != (previous[symbol].isin, previous[symbol].currency)}
+    return {'added': added, 'absent': absent, 'changed': changed, 'identity_changed': identity_changed}
