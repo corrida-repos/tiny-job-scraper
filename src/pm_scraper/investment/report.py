@@ -233,6 +233,16 @@ def markdown(snapshot):
             account = coverage.get(member, {})
             lines.append(f"- {member.title()} latest upload {account.get('latest_as_of') or 'unavailable'} "
                          f"· complete upload {account.get('complete_as_of') or 'unavailable'}")
+        holdings = [lot for group in portfolio.lots.values() for lot in group]
+        reported_dates = {lot.reported_on for lot in holdings}
+        if len(reported_dates) == 1 and None not in reported_dates:
+            reported_date = next(iter(reported_dates))
+            if all(lot.reported_value_eur is not None for lot in holdings):
+                subtotal = sum(lot.reported_value_eur for lot in holdings)
+                lines.append(f'- Reported value of confirmed holdings on {reported_date} €{subtotal:,.2f}')
+            if all(lot.reported_open_profit_eur is not None for lot in holdings):
+                subtotal = sum(lot.reported_open_profit_eur for lot in holdings)
+                lines.append(f'- Reported open P/L on {reported_date} €{subtotal:+,.2f}')
         for symbol, quantity in sorted(totals(portfolio).items()):
             lot, = portfolio.lots[symbol]
             row = f'- {symbol} · {quantity} confirmed shares'
@@ -245,7 +255,7 @@ def markdown(snapshot):
             lines.append(row)
         if value is not None:
             lines.append(f'- Market value of confirmed holdings €{value:,.2f}')
-        lines.append('- Purchase costs and returns cannot be inferred from holdings uploads.')
+        lines.append('- Purchase costs, realised results and account-level returns require transaction records.')
     if coverage:
         lines.extend(['', '## Upcoming exits', ''])
         lines.extend([f"- **{clean(row['lot'].symbol)}** · {row['lot'].exit_on} · {row['lot'].quantity} total"

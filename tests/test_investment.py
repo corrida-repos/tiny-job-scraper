@@ -553,9 +553,12 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(lot.reported_open_profit_eur, Decimal('-1.25'))
         report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
         self.assertIn('XTB upload 2026-11-30 · reported value €220.40 · reported open P/L €-1.25', report)
+        self.assertIn('Reported value of confirmed holdings on 2026-11-30 €220.40', report)
         accounts[1]['holdings'][0]['as_of'] = '2026-11-29'
-        portfolio, *_ = review(accounts, TODAY, {}, None, 7)
+        portfolio, coverage, sells, upcoming, notes = review(accounts, TODAY, {}, None, 7)
         self.assertIsNone(portfolio.lots['MOCK.US'][0].reported_value_eur)
+        self.assertNotIn('Reported value of confirmed holdings',
+                         markdown(([], sells, upcoming, portfolio, None, coverage, notes, None)))
 
     def test_sell_section_is_suspended_until_any_upload_is_confirmed(self):
         from pm_scraper.investment.report import markdown
