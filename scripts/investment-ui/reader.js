@@ -24,7 +24,7 @@ export async function spreadsheet(bytes) {
     });
 }
 
-export async function recognise(files, assets) {
+export async function recognise(files, assets, separate = false) {
     const worker = await createWorker('por+eng', 1, {
         workerPath: assets + '/worker.min.js',
         corePath: assets + '/core',
@@ -39,6 +39,6 @@ export async function recognise(files, assets) {
             const { data } = await worker.recognize(file);
             results.push(data.text);
         }
-        return results.join('\n\n');
+        return separate ? results : results.join('\n\n');
     } finally { await worker.terminate(); }
 }

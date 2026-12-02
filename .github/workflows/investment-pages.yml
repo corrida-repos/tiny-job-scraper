@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   deploy:
-    if: vars.INVESTMENT_PAGES_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || vars.INVESTMENT_PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -28,8 +28,8 @@ jobs:
       - run: bash scripts/investment-ui/build.sh
       - name: Stage the public dashboard package
         env:
-          PUBLIC_URL: ${{ vars.INVESTMENT_SUPABASE_URL }}
-          PUBLIC_KEY: ${{ vars.INVESTMENT_SUPABASE_PUBLISHABLE_KEY }}
+          PUBLIC_URL: ${{ vars.INVESTMENT_SUPABASE_URL || secrets.INVESTMENT_SUPABASE_URL }}
+          PUBLIC_KEY: ${{ vars.INVESTMENT_SUPABASE_PUBLISHABLE_KEY || secrets.INVESTMENT_SUPABASE_PUBLISHABLE_KEY }}
         run: python scripts/investment-ui/package-pages.py "$RUNNER_TEMP/portfolio-pages"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

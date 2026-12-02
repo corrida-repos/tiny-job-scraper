@@ -196,7 +196,8 @@ def collect(source, started):
                         messages.append(f'{symbol} is close-only at XTB.')
                     elif restriction == 'hours_unverified':
                         messages.append(f'{symbol} has unverified XTB trading hours.')
-            if open_lots or all(coverage.get(member, {}).get('complete_as_of') for member in MEMBERS):
+            members = ('corrida',) if 'corrida' in coverage else MEMBERS
+            if open_lots or all(coverage.get(member, {}).get('complete_as_of') for member in members):
                 if all(lot.symbol in marks and lot.currency in (None, marks[lot.symbol]['currency']) for lot in open_lots):
                     value = sum((lot.quantity * number(marks[lot.symbol]['price'])
                                  * number(marks[lot.symbol]['fx_eur']) for lot in open_lots), ZERO)
@@ -264,10 +265,10 @@ def markdown(snapshot):
     if portfolio is None:
         lines.append('Portfolio overview unavailable.')
     else:
-        for member in MEMBERS:
-            account = coverage.get(member, {})
-            lines.append(f"- {member.title()} latest upload {account.get('latest_as_of') or 'unavailable'} "
-                         f"· complete upload {account.get('complete_as_of') or 'unavailable'}")
+        holdings_dates = [row['latest_as_of'] for row in coverage.values() if row['latest_as_of']]
+        last_full = coverage.get('corrida', {}).get('complete_as_of')
+        lines.append(f"- Latest confirmed holdings date {max(holdings_dates, default='unavailable')} "
+                     f"· last full portfolio replacement {last_full or 'unavailable'}")
         holdings = [lot for group in portfolio.lots.values() for lot in group]
         reported_dates = {lot.reported_on for lot in holdings}
         if len(reported_dates) == 1 and None not in reported_dates:

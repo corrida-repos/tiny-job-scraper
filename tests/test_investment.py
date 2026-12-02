@@ -645,3 +645,21 @@ class InvestmentTests(unittest.TestCase):
         confirmed_empty = markdown(([], [], [], None, None, coverage, [], None))
         self.assertIn('## Sell recommendations', confirmed_empty)
         self.assertIn('No confirmed sell signals.', confirmed_empty)
+
+    def test_single_corrida_view_combines_uploads_and_keeps_one_sell_quantity(self):
+        from pm_scraper.investment.holdings import review
+        from pm_scraper.investment.report import markdown
+
+        base = dict(symbol='MOCK.US', as_of='2026-11-30', exit_on='2026-12-01')
+        accounts = [dict(portfolio_member='corrida', latest_as_of='2026-11-30', complete_as_of=None,
+                         holdings=[dict(base, quantity='0.5', upload_id='one'),
+                                   dict(base, quantity='1.25', upload_id='two')])]
+        portfolio, coverage, sells, upcoming, notes = review(accounts, TODAY, {}, None, 7)
+        self.assertEqual(list(coverage), ['corrida'])
+        self.assertEqual(sells[0]['lot'].quantity, Decimal('1.75'))
+        for sell in sells:
+            sell.update(as_of=TODAY, urgency='Review', proceeds_eur=None)
+        text = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
+        self.assertIn('1.75 confirmed shares', text)
+        self.assertNotIn('Tiny', text)
+        self.assertNotIn('Cucu', text)

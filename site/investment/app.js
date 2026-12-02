@@ -1,12 +1,10 @@
-import { isOpenPositionsSheet, parseCsv, parseXtbOpenPositions, recognisedHoldings, reportedHoldingMetrics } from './imports.js';
+import { isOpenPositionsSheet, mergeHoldingFiles, parseCsv, parseXtbOpenPositions, recognisedHoldings, reportedHoldingMetrics } from './imports.js';
 
 const byId = id => document.getElementById(id);
 const status = byId('status');
 let settings, session, preview;
 let recentReports = [], detailRequest = 0;
-const members = { tiny: 'Tiny', cucu: 'Cucu' };
-const sourceNames = { account: 'Combined account holdings', open_positions: 'Open positions outside plans' };
-const sourceName = scope => sourceNames[scope] ?? scope.slice('plan:'.length);
+const uploadActions = { add: 'Added holdings', replace_upload: 'Corrected an upload', replace_all: 'Replaced portfolio' };
 const show = text => { status.textContent = text; };
 
 async function request(path, { method = 'GET', body, authenticated = true } = {}) {
@@ -17,6 +15,9 @@ async function request(path, { method = 'GET', body, authenticated = true } = {}
     if (!response.ok) {
         if (response.status === 401 && authenticated) signOut();
         const error = await response.json().catch(() => ({}));
+        if (error.code === 'PGRST202' && path.endsWith('/confirm_corrida_portfolio')) {
+            throw new Error('Apply the single Corrida portfolio migration to enable uploads.');
+        }
         throw new Error(error.message || 'The dashboard request failed.');
     }
     return response.status === 204 ? null : response.json();
@@ -31,7 +32,8 @@ function signOut() {
     byId('signin').hidden = false;
     for (const id of ['positions', 'account-coverage', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history']) byId(id).replaceChildren();
     byId('imports').reset();
-    showPlanName();
+    showReplacement();
+    byId('replace-upload').replaceChildren();
     byId('preferences').reset();
     byId('recommendation-filter').reset();
     byId('ocr-output').value = '';
@@ -205,13 +207,29 @@ async function refresh() {
     const currentSession = session;
     const [accounts, batches, daily, preferences] = await Promise.all([
         request('/rest/v1/investment_corrida_accounts?order=portfolio_member.asc'),
-        request('/rest/v1/investment_batches?portfolio_member=not.is.null&order=confirmed_at.desc&limit=100'),
+        request('/rest/v1/investment_batches?portfolio_member=not.is.null&order=confirmed_at.desc,id.desc&limit=300'),
         request('/rest/v1/investment_daily?order=report_date.desc&limit=60'),
         request('/rest/v1/investment_preferences?limit=1'),
     ]);
     if (session !== currentSession) return;
     recentReports = daily;
-    table(byId('batches'), ['Account', 'Source', 'Confirmed', 'Coverage', 'Holdings date', 'Exit plans', 'Status'], batches.map(batch => {
+    const replacement = byId('replace-upload');
+    const selected = replacement.value;
+    replacement.replaceChildren(new Option('Select an upload', ''));
+    const activeScopes = new Set();
+    for (const batch of batches) {
+        if (batch.reversed_at || batch.portfolio_member !== 'corrida') continue;
+        if (!activeScopes.has(batch.portfolio_scope)) {
+            activeScopes.add(batch.portfolio_scope);
+            const positions = batch.reconciliation?.positions || [];
+            const symbols = positions.slice(0, 3).map(row => row.symbol).join(', ');
+            const label = `${batch.as_of} · ${symbols || 'Empty holdings'}${positions.length > 3 ? '…' : ''} · ${batch.id.slice(0, 8)}`;
+            replacement.append(new Option(label, batch.id));
+        }
+        if (batch.reconciliation?.action === 'replace_all') break;
+    }
+    if ([...replacement.options].some(option => option.value === selected)) replacement.value = selected;
+    table(byId('batches'), ['Upload', 'Format', 'Confirmed', 'Holdings date', 'Exit plans', 'Status'], batches.map(batch => {
         const plans = (batch.reconciliation?.positions || []).filter(row => row.exit_on || row.target || row.stop);
         let planDetails;
         if (plans.length) {
@@ -222,8 +240,8 @@ async function refresh() {
             table(planDetails.appendChild(document.createElement('div')), ['Symbol', 'Exit date', 'Currency', 'Target', 'Stop'],
                   plans.map(row => [row.symbol, row.exit_on, row.currency, row.target, row.stop]));
         }
-        const fields = [members[batch.portfolio_member], sourceName(batch.portfolio_scope ?? 'account'), batch.confirmed_at.slice(0, 10),
-                        batch.kind === 'complete_snapshot' ? 'Complete' : 'Partial', batch.as_of, planDetails];
+        const fields = [uploadActions[batch.reconciliation?.action] || 'Earlier upload', batch.reconciliation?.source,
+                        batch.confirmed_at.slice(0, 10), batch.as_of, planDetails];
         if (batch.reversed_at) return [...fields, 'Reversed'];
         const reverse = document.createElement('button');
         reverse.textContent = 'Reverse batch';
@@ -268,11 +286,10 @@ async function refresh() {
         const padded = scaled.toString().padStart(9, '0');
         return padded.slice(0, -8) + ('.' + padded.slice(-8)).replace(/\.?0+$/, '');
     };
-    table(byId('account-coverage'), ['Account', 'Latest upload', 'Latest complete upload'],
-          Object.entries(members).map(([key, name]) => {
-              const account = accounts.find(row => row.portfolio_member === key);
-              return [name, account?.latest_as_of ?? 'Awaiting upload', account?.complete_as_of];
-          }));
+    const latestUpload = accounts.map(account => account.latest_as_of).filter(Boolean).sort().at(-1);
+    const completeUpload = accounts.find(account => account.portfolio_member === 'corrida')?.complete_as_of;
+    table(byId('account-coverage'), ['Latest holdings date', 'Last full replacement'],
+          [[latestUpload || 'Awaiting upload', completeUpload]]);
     const hasReportedMetrics = actualRows.some(row => row.market_value_eur || row.open_profit_eur);
     const positionHeaders = ['Symbol', 'Confirmed total', 'Planned exit'];
     if (hasReportedMetrics) positionHeaders.push('Reported as of', 'Value EUR', 'Open P/L EUR');
@@ -381,14 +398,14 @@ function clearPreview() {
 }
 
 let importRevision = 0;
-const sourceInput = byId('portfolio-source');
-const planInput = byId('plan-name');
-function showPlanName() {
-    const showPlan = sourceInput.value === 'plan';
-    byId('plan-label').hidden = !showPlan;
-    planInput.required = showPlan;
+const actionInput = byId('portfolio-import-action');
+const replaceInput = byId('replace-upload');
+function showReplacement() {
+    const replacing = actionInput.value === 'replace_upload';
+    byId('replace-upload-label').hidden = !replacing;
+    replaceInput.required = replacing;
 }
-sourceInput.addEventListener('change', showPlanName);
+actionInput.addEventListener('change', showReplacement);
 byId('imports').addEventListener('input', () => {
     importRevision++;
     clearPreview();
@@ -398,14 +415,10 @@ bind(byId('imports'), async () => {
     clearPreview();
     const revision = ++importRevision;
     const currentSession = session;
-    const member = byId('portfolio-member').value;
-    const plan = planInput.value.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (sourceInput.value === 'plan' && !/^[a-z0-9][a-z0-9 -]{0,59}$/.test(plan)) {
-        throw new Error('Use up to 60 letters without accents, digits, spaces or hyphens for the plan name.');
-    }
-    const scope = sourceInput.value === 'plan' ? 'plan:' + plan : sourceInput.value;
+    const action = actionInput.value;
+    const replaces = action === 'replace_upload' ? replaceInput.value : null;
     const asOf = byId('as-of').value;
-    const kind = byId('import-kind').value;
+    const kind = action === 'add' ? 'partial_snapshot' : 'complete_snapshot';
     const normalized = byId('import-csv').value.trim();
     const files = [...byId('files').files];
     if (!files.length) throw new Error('Select the XTB spreadsheet or screenshots that show these holdings.');
@@ -414,14 +427,13 @@ bind(byId('imports'), async () => {
     if (images.length && images.length !== files.length) throw new Error('Review screenshots and spreadsheets as separate uploads.');
     if (!images.length && files.some(file => !/\.(?:csv|xlsx)$/i.test(file.name))) throw new Error('Select CSV, XLSX or supported screenshots.');
     if (!normalized && images.length) {
-        if (kind === 'complete_snapshot') throw new Error('Use partial coverage for OCR. For complete coverage, review the entire source and enter the complete CSV first.');
         const reader = await import('./reader-assets/reader.js');
         show('Reading screenshots locally…');
         const assets = new URL('./reader-assets', location.href).href;
-        const text = await reader.recognise(images, assets);
+        const texts = await reader.recognise(images, assets, true);
         if (session !== currentSession || importRevision !== revision) return;
-        byId('ocr-output').value = text;
-        const suggestions = recognisedHoldings(text);
+        byId('ocr-output').value = texts.join('\n\n');
+        const suggestions = mergeHoldingFiles(texts.map(recognisedHoldings));
         if (suggestions.length) {
             const fields = ['symbol', 'quantity', 'market_value_eur', 'open_profit_eur'];
             byId('import-csv').value = fields.join(',') + '\n' +
@@ -438,19 +450,21 @@ bind(byId('imports'), async () => {
         const toCsv = rows => rows.map(row => row.map(cell => '"' + cell.replaceAll('"', '""') + '"').join(',')).join('\n');
         if (sheets.length !== 1) throw new Error('Use a workbook with one Open Positions worksheet or a single holdings sheet.');
         const [sheet] = sheets;
-        if (isOpenPositionsSheet(sheet.name)) {
-            if (scope !== 'account') throw new Error('An XTB Open Positions workbook needs Combined account holdings as its source.');
-            return parseXtbOpenPositions(sheet.rows);
-        }
+        if (isOpenPositionsSheet(sheet.name)) return parseXtbOpenPositions(sheet.rows);
         return parseCsv(toCsv(sheet.rows), kind);
     }));
+    const fileHashes = await Promise.all(files.map(async file => {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+        return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    }));
     if (session !== currentSession || importRevision !== revision) return;
-    const rows = groups.flat();
-    if (!rows.length && kind !== 'complete_snapshot') throw new Error('A partial upload needs at least one holding.');
-    if (rows.length > 2000 || new Set(rows.map(row => row.symbol)).size !== rows.length) {
-        throw new Error('Use one row per XTB symbol for this source, up to 2,000 rows.');
+    if (new Set(fileHashes).size !== files.length) throw new Error('Select each file once.');
+    const rows = mergeHoldingFiles(groups);
+    if (action === 'add' && (!rows.length || rows.some(row => row.quantity === '0'))) {
+        throw new Error('An additive upload needs a positive quantity for each holding.');
     }
-    preview = { rows, asOf, kind, member, scope, source: images.length ? 'screenshot' : 'spreadsheet', id: crypto.randomUUID() };
+    if (rows.length > 2000) throw new Error('Use up to 2,000 symbols per upload.');
+    preview = { rows, asOf, action, replaces, fileHashes, source: images.length ? 'screenshot' : 'spreadsheet', id: crypto.randomUUID() };
     const headers = ['Symbol', 'Quantity', 'Currency', 'Planned exit', 'Target', 'Stop'];
     const hasMetrics = rows.some(row => row.market_value_eur || row.open_profit_eur);
     if (hasMetrics) headers.push('Reported value EUR', 'Reported open P/L EUR');
@@ -460,9 +474,12 @@ bind(byId('imports'), async () => {
         return cells;
     }));
     byId('confirm-import').hidden = false;
-    show(kind === 'complete_snapshot'
-         ? `Review ${members[member]}’s ${sourceName(scope)} as of ${asOf}. Omitted symbols will be cleared for this source.`
-         : `Review ${members[member]}’s ${sourceName(scope)} as of ${asOf}. Other symbols will be preserved.`);
+    const instructions = {
+        add: 'These quantities will be added to Corrida’s portfolio.',
+        replace_upload: 'These quantities will replace the selected upload.',
+        replace_all: 'These quantities will replace Corrida’s entire portfolio.',
+    };
+    show(`Review holdings dated ${asOf}. ${instructions[action]}`);
 });
 byId('confirm-import').addEventListener('click', async event => {
     if (!preview) return;
@@ -470,14 +487,22 @@ byId('confirm-import').addEventListener('click', async event => {
     try {
         const upload = preview;
         const currentSession = session;
-        const result = await request('/rest/v1/rpc/confirm_corrida_holdings', {
-            method: 'POST', body: { p_batch: upload.id, p_member: upload.member, p_kind: upload.kind,
-                                    p_rows: upload.rows, p_as_of: upload.asOf, p_source: upload.source, p_scope: upload.scope },
+        if (upload.action === 'replace_all' && !confirm('Replace all saved holdings with this upload?')) return;
+        const result = await request('/rest/v1/rpc/confirm_corrida_portfolio', {
+            method: 'POST', body: { p_batch: upload.id, p_action: upload.action, p_rows: upload.rows,
+                                    p_as_of: upload.asOf, p_source: upload.source, p_files: upload.fileHashes,
+                                    p_replaces: upload.replaces },
         });
         if (session !== currentSession) return;
-        if (preview === upload) clearPreview();
+        if (preview === upload) {
+            clearPreview();
+            byId('imports').reset();
+            showReplacement();
+            byId('ocr-output').value = '';
+            byId('ocr-label').hidden = true;
+        }
         await refresh();
-        show(`Confirmed ${result.confirmed} holdings rows for ${members[upload.member]}.`);
+        show(`Confirmed ${result.confirmed} holdings rows for Corrida.`);
     } catch (error) { show(error.message); }
     finally { event.target.disabled = false; }
 });

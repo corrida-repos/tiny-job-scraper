@@ -54,7 +54,9 @@ jobs:
             -f supabase/migrations/202612010007_holdings_exit_plans.sql \
             -f tests/sql/corrida_exit_plans.sql \
             -f supabase/migrations/202612010008_reported_holding_values.sql \
-            -f tests/sql/corrida_reported_values.sql
+            -f tests/sql/corrida_reported_values.sql \
+            -f supabase/migrations/202612010009_single_corrida_portfolio.sql \
+            -f tests/sql/corrida_single_portfolio.sql
       - name: Rehearse encrypted restore with synthetic portfolio data
         env:
           PGHOST: 127.0.0.1

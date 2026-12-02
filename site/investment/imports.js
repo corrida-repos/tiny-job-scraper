@@ -179,3 +179,34 @@ export function reportedHoldingMetrics(rows) {
     }
     return { as_of: rows[0].as_of, ...totals };
 }
+
+export function mergeHoldingFiles(groups) {
+    const positions = new Map();
+    for (const rows of groups) {
+        if (new Set(rows.map(row => row.symbol)).size !== rows.length) {
+            throw new Error('Review repeated symbols within a single file before continuing.');
+        }
+        for (const row of rows) {
+            const existing = positions.get(row.symbol) || [];
+            existing.push(row);
+            positions.set(row.symbol, existing);
+        }
+    }
+    return [...positions].map(([symbol, rows]) => {
+        const quantity = rows.reduce((total, row) => {
+            const [whole, fraction = ''] = row.quantity.split('.');
+            return total + BigInt(whole + fraction.padEnd(8, '0'));
+        }, 0n).toString().padStart(9, '0');
+        const result = { symbol, quantity: quantity.slice(0, -8) + ('.' + quantity.slice(-8)).replace(/\.?0+$/, '') };
+        for (const key of ['currency', 'exit_on', 'target', 'stop']) {
+            const distinct = new Set(rows.map(row => row[key]).filter(value => value != null));
+            if (distinct.size > 1) throw new Error(`Files give conflicting ${key.replace('_', ' ')} for ${symbol}.`);
+            if (distinct.size) result[key] = [...distinct][0];
+        }
+        const amounts = reportedHoldingMetrics(rows.map(row => ({ ...row, as_of: 'same upload' })));
+        for (const key of ['market_value_eur', 'open_profit_eur']) {
+            if (amounts[key] != null) result[key] = amounts[key];
+        }
+        return result;
+    });
+}

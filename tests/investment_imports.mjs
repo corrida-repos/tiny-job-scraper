@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { isOpenPositionsSheet, parseCsv, parseXtbOpenPositions, reportedHoldingMetrics } from '../site/investment/imports.js';
+import { isOpenPositionsSheet, mergeHoldingFiles, parseCsv, parseXtbOpenPositions, reportedHoldingMetrics } from '../site/investment/imports.js';
 
 assert.deepEqual(parseCsv('symbol,quantity\r\n"ABC.US","0.125"', 'partial_snapshot'),
                  [{ symbol: 'ABC.US', quantity: '0.125' }]);
@@ -50,6 +50,12 @@ assert.deepEqual(reportedHoldingMetrics(reported),
                  { as_of: '2026-12-01', market_value_eur: '170.20', open_profit_eur: '-1.25' });
 assert.equal(reportedHoldingMetrics([reported[0], { ...reported[1], as_of: '2026-11-30' }]), null);
 assert.deepEqual(reportedHoldingMetrics([reported[0], { as_of: '2026-12-01' }]), { as_of: '2026-12-01' });
+assert.deepEqual(mergeHoldingFiles([
+    [{ symbol: 'TEST.DE', quantity: '0.125', market_value_eur: '80.01', open_profit_eur: '-2.50' }],
+    [{ symbol: 'TEST.DE', quantity: '0.375', market_value_eur: '40.01', open_profit_eur: '10' }],
+]), [{ symbol: 'TEST.DE', quantity: '0.5', market_value_eur: '120.02', open_profit_eur: '7.50' }]);
+assert.throws(() => mergeHoldingFiles([[{ symbol: 'TEST.DE', quantity: '1' }, { symbol: 'TEST.DE', quantity: '1' }]]),
+              /repeated symbols/);
 
 assert.equal(isOpenPositionsSheet(' Posições abertas '), true);
 assert.equal(isOpenPositionsSheet('Posições fechadas'), false);

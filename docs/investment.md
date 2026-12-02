@@ -19,7 +19,8 @@ place orders.
 3. Add repository variables `INVESTMENT_SUPABASE_URL` and
    `INVESTMENT_SUPABASE_PUBLISHABLE_KEY` from the project. The latter must start
    with `sb_publishable_`. Configure the repository's Pages source as GitHub
-   Actions and set `INVESTMENT_PAGES_ENABLED=true`. Run **Investment dashboard**.
+   Actions. Run **Investment dashboard** to publish. Set
+   `INVESTMENT_PAGES_ENABLED=true` to enable deployment on updates to `main`.
 4. Create and confirm a separate Supabase Auth user for the daily reporter.
    Register its UUID and the portfolio owner's UUID using
    `insert into investment_private.daily_reporters (id, owner) values ('REPORTER_UUID', 'YOUR_AUTH_USER_UUID');`.
@@ -46,75 +47,47 @@ RPCs that check the owner and lock concurrent mutations. Browser tokens are
 held in memory and sign-in is required again after a reload. Statement and
 screenshot content is processed locally in the browser.
 
-## Upload Tiny and Cucu’s holdings
+## Upload Corrida’s holdings
 
-Select **Tiny** or **Cucu**, the holdings date, and the XTB source in the
-upload form. Corrida’s portfolio adds separate positions by exact XTB symbol
-across both people and their XTB sources. Sell recommendations and planned
-exits use one combined position per symbol.
+All uploads contribute to one Corrida portfolio. **Add holdings** is the
+default. Select the holdings date and upload CSV, XLSX or screenshots. Additive
+uploads sum quantities by exact XTB symbol, even when the symbol already exists
+in Corrida’s portfolio. Files that show the same holdings again should be
+submitted as a replacement. A repeat of the exact file bytes is detected before
+it can be added twice.
 
-- If the export already combines the person’s holdings, choose **Combined
-  account holdings**. If the person’s screenshots show separate positions,
-  choose **Open positions outside plans** or **Investment plan**. Keep the
-  same plan name for later uploads. Upload each distinct source separately.
-- For a given person, use either a combined account view or separate source
-  views to avoid counting the same shares twice. To switch, review and reverse
-  the old uploads for that person before entering the new view. Reversed rows
-  stay in the audit history.
-
-- Upload a CSV, an XLSX workbook or supported screenshots. For a manually
-  prepared CSV or single-sheet workbook, use
-  `symbol,quantity` as the spreadsheet header, with one row per exact XTB
-  symbol. Semicolon-separated CSVs can use commas for decimals. The supported
-  native xStation XLSX layout contains an **Open Positions** or **Posições
-  abertas** worksheet with detailed position IDs, exact XTB symbols, product
-  categories, side and volumes. Select **Combined account holdings** for this
-  layout. Other worksheets are excluded from holdings. Review the report date,
-  the currency and the positions before confirmation. Use **Complete
-  holdings** only when the workbook covers the entire account. Layouts with
-  different fields can be mapped to the holdings CSV and reviewed manually.
-  [XTB’s guide to exporting reports](https://www.xtb.com/pt/centro-de-ajuda/nossas-plataformas-6/posicoes-abertas-e-ordens-pendentes-resumo-e-geracao-de-relatorio)
-- A complete upload replaces that source’s list, even if it is empty.
-  A partial upload updates only the symbols shown. An explicit zero clears
-  that symbol from the source. Out-of-order uploads do not overwrite newer holdings.
+- Choose **Replace an earlier upload** to update or close the holdings from a
+  specific added upload. Other uploads keep contributing to the portfolio.
+  Use the original holdings date or a later date. Reversing the correction
+  restores the previous version.
+- Choose **Replace entire portfolio** only when submitting a complete
+  update. An explicitly confirmed empty replacement clears the portfolio.
+  Earlier files remain in the audit history, and reversing the replacement
+  restores the previous holdings.
+- Existing uploads recorded under the earlier structure already contribute to
+  Corrida. They retain their audit records. Review overlapping statements
+  before adding them to the live portfolio.
+- Use `symbol,quantity` as the header for a manually prepared file. The
+  supported native xStation XLSX layout contains an **Open Positions** or
+  **Posições abertas** worksheet with detailed IDs, exact XTB symbols, product
+  categories, side and volumes. Review the report date and holdings before
+  confirming. [XTB’s guide to exporting reports](https://www.xtb.com/pt/centro-de-ajuda/nossas-plataformas-6/posicoes-abertas-e-ordens-pendentes-resumo-e-geracao-de-relatorio)
 - Screenshot OCR runs locally in the browser. Review the suggested quantities
-  before confirmation. Open-position cards can contribute quantities from
-  the Portuguese `Volume` column. Plan overview screens with only market
-  values or percentages need the details screen or a statement with units.
-  When open-position cards clearly show EUR market value and net profit,
-  OCR can suggest these fields for review. The optional CSV fields are
-  `market_value_eur` and `open_profit_eur`. They record values from that
-  upload's date, with totals shown for holdings that share a date and
-  provide all necessary values. A later upload with quantities alone does
-  not carry forward the previous amounts. Dated snapshot values stay separate
-  from live quote valuations.
-  Use partial coverage for suggestions. Mark a screenshot
-  complete only after manually checking and entering all holdings for the source.
-- You can add `currency`, `exit_on`, `target` and `stop` to reviewed rows.
-  These fields let the report evaluate a planned exit or a verified price
-  trigger for the combined holding. A value supplied by either upload applies
-  to that symbol’s full position. If the uploads disagree on a trigger, the
-  report flags it for review and leaves that trigger inactive. Price triggers
-  require an explicit currency. A quantity-only upload preserves the current
-  exit plan for that source until the position is confirmed closed. Upload a
-  new `exit_on` to revise the date. The daily report keeps the original date
-  visible and reminds you when it arrives. The dashboard shows the revised
-  date and the audit history keeps the submitted values. A change of trading
-  currency invalidates any price rules recorded before that change.
-  Upload dates and account coverage are visible in the report. Holdings do
-  not establish entry prices, execution, or realised returns.
-- Actual holdings come exclusively from confirmed, member-labeled uploads.
-  Previous manual entries and transaction imports are preserved for audit.
-  Buy suggestions and paper fills do not change holdings. Reversing an upload
-  restores the preceding confirmed state without discarding history.
-- The email and dashboard show sell recommendations and upcoming exits only
-  while at least one confirmed upload is available. If just one member has
-  uploaded, the first sell review uses the confirmed holdings so far.
-  The scoped daily reporter keeps unresolved price alerts visible with the
-  original trigger date. When the remaining confirmed quantity decreases,
-  the alert is reduced to match. A changed price rule or closure across all
-  original sources ends that alert. Review carried alerts against the latest
-  price before acting.
+  before confirmation. Plan overview screens with only market values or
+  percentages need the details screen or a statement with units. When the
+  open-position cards clearly show EUR market value and net profit, OCR can
+  suggest those values. Optional CSV fields `market_value_eur` and
+  `open_profit_eur` are dated to the upload. Totals require matching holdings
+  dates and all relevant amounts.
+- Reviewed rows can include `currency`, `exit_on`, `target` and `stop`.
+  Corrections to the same upload preserve the current exit plan unless the
+  position closes or a field is explicitly revised. The report retains the
+  original exit date and shows an explicit reminder when it arrives. Price
+  rules require a trading currency and conflicting rules are flagged for review.
+- The email and dashboard show sell recommendations and upcoming exits after
+  the first confirmed portfolio upload. Only the combined confirmed positions
+  can trigger sell reviews. The scoped daily reporter can carry an unresolved
+  price alert while the underlying confirmed position remains open.
 
 ## Data and validation
 

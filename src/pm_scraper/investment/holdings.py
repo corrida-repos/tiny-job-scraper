@@ -1,4 +1,4 @@
-"""Sell planning from Tiny and Cucu's confirmed XTB holdings."""
+"""Sell planning from Corrida's confirmed XTB holdings."""
 from datetime import date
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -42,9 +42,10 @@ def review(accounts, today, marks, calendar, reminder_days):
     notes = []
     coverage = {}
     seen_members = set()
+    members = ('corrida',) if not accounts or any(account['portfolio_member'] == 'corrida' for account in accounts) else MEMBERS
     for account in accounts:
         member = account['portfolio_member']
-        if member not in MEMBERS or member in seen_members:
+        if member not in members or member in seen_members:
             raise ValueError('Invalid portfolio member')
         seen_members.add(member)
         latest = date.fromisoformat(account['latest_as_of'])
@@ -101,7 +102,7 @@ def review(accounts, today, marks, calendar, reminder_days):
             reported_on, reported_value, reported_profit,
         )
         portfolio.lots[symbol] = [holding]
-    for member in MEMBERS:
+    for member in members:
         if member not in coverage:
             notes.append(f'{member.title()} has no confirmed portfolio upload.')
     if any((today - lot.as_of).days >= reminder_days for lots in portfolio.lots.values() for lot in lots):
