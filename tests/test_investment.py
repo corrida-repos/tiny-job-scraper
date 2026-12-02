@@ -437,6 +437,20 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(recheck([latest], {'V.US': {'currency': 'USD', 'price': '110'}})[0]['triggered_on'],
                          date(2026, 11, 30))
 
+    def test_original_exit_date_remains_visible_after_a_revision(self):
+        from pm_scraper.investment.holdings import review
+        from pm_scraper.investment.report import markdown
+
+        accounts = [{'portfolio_member': 'cucu', 'latest_as_of': '2026-11-30', 'complete_as_of': None,
+                     'holdings': [dict(symbol='V.US', quantity='2', as_of='2026-11-30', upload_id='new',
+                                       exit_on='2026-12-05', original_exit_on='2026-12-01')]}]
+        portfolio, coverage, sells, upcoming, notes = review(accounts, TODAY, {}, None, 7)
+        self.assertFalse(sells)
+        self.assertEqual(upcoming[0]['lot'].original_exit_dates, (TODAY,))
+        self.assertEqual(upcoming[0]['lot'].exit_on, date(2026, 12, 5))
+        report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
+        self.assertIn('Original exit date reached 2026-12-01. Current planned exit 2026-12-05.', report)
+
     def test_sell_section_is_suspended_until_any_upload_is_confirmed(self):
         from pm_scraper.investment.report import markdown
 

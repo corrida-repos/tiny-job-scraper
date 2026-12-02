@@ -86,7 +86,12 @@ exits use one combined position per symbol.
   trigger for the combined holding. A value supplied by either upload applies
   to that symbol’s full position. If the uploads disagree on a trigger, the
   report flags it for review and leaves that trigger inactive. Price triggers
-  require an explicit currency.
+  require an explicit currency. A quantity-only upload preserves the current
+  exit plan for that source until the position is confirmed closed. Upload a
+  new `exit_on` to revise the date. The daily report keeps the original date
+  visible and reminds you when it arrives. The dashboard shows the revised
+  date and the audit history keeps the submitted values. A change of trading
+  currency invalidates any price rules recorded before that change.
   Upload dates and account coverage are visible in the report. Holdings do
   not establish entry prices, execution, or realised returns.
 - Actual holdings come exclusively from confirmed, member-labeled uploads.
@@ -99,9 +104,8 @@ exits use one combined position per symbol.
   The scoped daily reporter keeps unresolved price alerts visible with the
   original trigger date. When the remaining confirmed quantity decreases,
   the alert is reduced to match. A changed price rule or closure across all
-  original sources ends that alert. Include the price rule in later uploads
-  that should retain it. Review carried alerts against the latest price
-  before acting.
+  original sources ends that alert. Review carried alerts against the latest
+  price before acting.
 
 ## Data and validation
 

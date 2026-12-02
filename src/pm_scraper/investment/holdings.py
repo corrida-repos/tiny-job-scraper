@@ -20,6 +20,7 @@ class Holding:
     exit_on: date | None
     target: Decimal | None
     stop: Decimal | None
+    original_exit_dates: tuple[date, ...] = ()
 
 
 def review(accounts, today, marks, calendar, reminder_days):
@@ -49,6 +50,7 @@ def review(accounts, today, marks, calendar, reminder_days):
             positions[row['symbol']].append({
                 **row, 'as_of': as_of, 'quantity': number(row['quantity'], above_zero=True),
                 'exit_on': date.fromisoformat(row['exit_on']) if row.get('exit_on') else None,
+                'original_exit_on': date.fromisoformat(row['original_exit_on']) if row.get('original_exit_on') else None,
                 'target': number(row['target']) if row.get('target') is not None else None,
                 'stop': number(row['stop']) if row.get('stop') is not None else None,
             })
@@ -62,11 +64,20 @@ def review(accounts, today, marks, calendar, reminder_days):
         if plan['target'] is not None and plan['stop'] is not None and plan['stop'] >= plan['target']:
             plan.update(target=None, stop=None)
             notes.append(f'{symbol} has overlapping price triggers. Review the combined exit plan.')
+        original_dates = tuple(sorted({row['original_exit_on'] or row['exit_on'] for row in holdings
+                                       if row['original_exit_on'] or row['exit_on']}))
+        revised_dates = [original for original in original_dates if original != plan['exit_on']]
+        if plan['exit_on'] and revised_dates:
+            for original in revised_dates:
+                status = 'Original exit date reached' if original == today else 'Original exit date'
+                notes.append(f"{symbol} · {status} {original}. Current planned exit {plan['exit_on']}.")
+        elif not plan['exit_on'] and today in revised_dates:
+            notes.append(f'{symbol} · Original exit date reached {today}. Review the conflicting planned dates.')
         holding = Holding(
             symbol, sum(map(itemgetter('quantity'), holdings), Decimal(0)), plan['currency'],
             min(map(itemgetter('as_of'), holdings)),
             tuple(sorted({row['upload_id'] for row in holdings})),
-            plan['exit_on'], plan['target'], plan['stop'],
+            plan['exit_on'], plan['target'], plan['stop'], original_dates,
         )
         portfolio.lots[symbol] = [holding]
     for member in MEMBERS:

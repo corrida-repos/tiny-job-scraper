@@ -83,9 +83,19 @@ async function refresh() {
         request('/rest/v1/investment_preferences?limit=1'),
     ]);
     if (session !== currentSession) return;
-    table(byId('batches'), ['Account', 'Source', 'Confirmed', 'Coverage', 'Holdings date', 'Status'], batches.map(batch => {
+    table(byId('batches'), ['Account', 'Source', 'Confirmed', 'Coverage', 'Holdings date', 'Exit plans', 'Status'], batches.map(batch => {
+        const plans = (batch.reconciliation?.positions || []).filter(row => row.exit_on || row.target || row.stop);
+        let planDetails;
+        if (plans.length) {
+            planDetails = document.createElement('details');
+            const label = document.createElement('summary');
+            label.textContent = 'View plans';
+            planDetails.append(label);
+            table(planDetails.appendChild(document.createElement('div')), ['Symbol', 'Exit date', 'Currency', 'Target', 'Stop'],
+                  plans.map(row => [row.symbol, row.exit_on, row.currency, row.target, row.stop]));
+        }
         const fields = [members[batch.portfolio_member], sourceName(batch.portfolio_scope ?? 'account'), batch.confirmed_at.slice(0, 10),
-                        batch.kind === 'complete_snapshot' ? 'Complete' : 'Partial', batch.as_of];
+                        batch.kind === 'complete_snapshot' ? 'Complete' : 'Partial', batch.as_of, planDetails];
         if (batch.reversed_at) return [...fields, 'Reversed'];
         const reverse = document.createElement('button');
         reverse.textContent = 'Reverse batch';
@@ -110,6 +120,7 @@ async function refresh() {
           daily.flatMap(d => (d.report.buys || []).map(x => [d.report_date, x.symbol, x.strategy, x.exit_on])));
     const currentQuantity = new Map();
     const holdingVersions = new Map();
+    const exitDates = new Map();
     for (const account of accounts) {
         for (const row of account.holdings) {
             const [whole, fraction = ''] = row.quantity.split('.');
@@ -118,6 +129,10 @@ async function refresh() {
             const versions = holdingVersions.get(row.symbol) || new Set();
             versions.add(row.upload_id);
             holdingVersions.set(row.symbol, versions);
+            const dates = exitDates.get(row.symbol) || { current: new Set(), original: new Set() };
+            if (row.exit_on) dates.current.add(row.exit_on);
+            if (row.original_exit_on) dates.original.add(row.original_exit_on);
+            exitDates.set(row.symbol, dates);
         }
     }
     const displayQuantity = scaled => {
@@ -130,9 +145,16 @@ async function refresh() {
               const account = accounts.find(row => row.portfolio_member === key);
               return [name, account?.latest_as_of ?? 'Awaiting upload', account?.complete_as_of];
           }));
-    table(byId('positions'), ['Symbol', 'Confirmed total'],
+    table(byId('positions'), ['Symbol', 'Confirmed total', 'Planned exit'],
           [...currentQuantity].sort(([a], [b]) => a.localeCompare(b))
-              .map(([symbol, quantity]) => [symbol, displayQuantity(quantity)]));
+              .map(([symbol, quantity]) => {
+                  const dates = exitDates.get(symbol);
+                  const current = [...dates.current];
+                  const original = [...dates.original].filter(day => !dates.current.has(day)).sort();
+                  const planned = current.length > 1 ? 'Conflicting dates' : current[0];
+                  return [symbol, displayQuantity(quantity),
+                          planned && original.length ? `${planned} (original ${original.join(', ')})` : planned];
+              }));
     byId('strategy-health').textContent = summary?.strategy?.version
         ? `${summary.strategy.version} · Independent evidence ${summary.strategy.evidence}`
         : 'No strategy has been promoted. Historical validation requires a licensed point-in-time dataset.';
