@@ -96,6 +96,12 @@ exits use one combined position per symbol.
 - The email and dashboard show sell recommendations and upcoming exits only
   while at least one confirmed upload is available. If just one member has
   uploaded, the first sell review uses the confirmed holdings so far.
+  The scoped daily reporter keeps unresolved price alerts visible with the
+  original trigger date. When the remaining confirmed quantity decreases,
+  the alert is reduced to match. A changed price rule or closure across all
+  original sources ends that alert. Include the price rule in later uploads
+  that should retain it. Review carried alerts against the latest price
+  before acting.
 
 ## Data and validation
 

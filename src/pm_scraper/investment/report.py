@@ -19,7 +19,7 @@ from .calendar import next_session
 from .catalog import fetch_catalog
 from .fees import confirmed_terms
 from .paper import simulate
-from .holdings import MEMBERS, review, totals
+from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
 from .research import promotion_valid, quote, recommendations, timestamp, trading_cost
 from .transport import read_url
@@ -52,16 +52,16 @@ def reporter_rpc(name, params=None):
                     payload=json.dumps(params or {}, default=str).encode(), limit=12_000_000)
 
 
-def private_portfolio():
-    response = reporter_rpc('read_corrida_daily_inputs')
+def private_portfolio(today):
+    response = reporter_rpc('read_corrida_daily_inputs', {'p_before': today})
     if response is not None:
         inputs = json.loads(response, parse_float=Decimal)
-        return inputs['accounts'], inputs['archived'], inputs['reminder'], None
+        return inputs['accounts'], inputs['archived'], inputs['reminder'], inputs['previous_sells'], None
     origin = os.environ.get('INVESTMENT_SUPABASE_URL', '').rstrip('/')
     key = os.environ.get('INVESTMENT_SUPABASE_SERVICE_KEY', '')
     owner = os.environ.get('INVESTMENT_OWNER_ID', '')
     if not all((origin, key, owner)):
-        return [], [], None, 'Portfolio connection is not configured.'
+        return [], [], None, [], 'Portfolio connection is not configured.'
     params = urlencode({'owner': 'eq.' + owner})
     headers = {'apikey': key, 'Authorization': 'Bearer ' + key}
     host = urlsplit(origin).hostname
@@ -69,14 +69,15 @@ def private_portfolio():
         raise ValueError('Expected a Supabase project HTTPS address')
     accounts = json.loads(read_url(origin + '/rest/v1/investment_corrida_accounts?' + params,
                                     hosts={host}, headers=headers, limit=4_000_000), parse_float=Decimal)
-    daily_query = urlencode({'owner': 'eq.' + owner, 'order': 'report_date.desc', 'limit': 366,
+    previous_dates = {'owner': 'eq.' + owner, 'report_date': 'lt.' + str(today), 'order': 'report_date.desc'}
+    daily_query = urlencode({**previous_dates, 'limit': 366,
                              'select': 'report_date,buys:report->buys'})
     archived = json.loads(read_url(origin + '/rest/v1/investment_daily?' + daily_query,
                                     hosts={host}, headers=headers, limit=8_000_000))
     preferences = json.loads(read_url(origin + '/rest/v1/investment_preferences?' + params,
                                         hosts={host}, headers=headers))
     reminder = preferences[0]['reconciliation_days'] if preferences else None
-    return accounts, archived, reminder, None
+    return accounts, archived, reminder, [], None
 
 
 def market_rows():
@@ -97,7 +98,7 @@ def collect(source, started):
     today = cutoff.astimezone(ZoneInfo('Europe/Lisbon')).date()
     messages = []
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), private_portfolio, market_rows,
+        futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), lambda: private_portfolio(today), market_rows,
                                                   lambda: confirmed_terms(policy['fees'], today))]
         results = []
         for task, name in zip(futures, ('XTB catalogue', 'Private portfolio', 'Market data', 'XTB fees')):
@@ -136,7 +137,7 @@ def collect(source, started):
     coverage = {}
     sells, upcoming = [], []
     if private is not None:
-        accounts, archived, reminder, warning = private
+        accounts, archived, reminder, previous_sells, warning = private
         if warning:
             messages.append(warning)
         else:
@@ -146,6 +147,7 @@ def collect(source, started):
 
             portfolio, coverage, sells, upcoming, notes = review(
                 accounts, today, marks, calendar, reminder or policy['reconciliation_days'])
+            sells = keep_open_price_alerts(portfolio, sells, previous_sells, marks, calendar, today)
             messages.extend(notes)
             if market and market.get('paper_bars'):
                 try:
@@ -170,7 +172,10 @@ def collect(source, started):
         lot = row['lot']
         mark = marks.get(lot.symbol)
         row['as_of'] = today
-        row['urgency'] = 'Exit review today' if row['due'] else 'Review at the next session'
+        if row.get('carried'):
+            row['urgency'] = 'Recheck the prior price alert'
+        else:
+            row['urgency'] = 'Exit review today' if row['due'] else 'Review at the next session'
         row['gross_eur'] = row['proceeds_eur'] = None
         if row['price'] is not None and mark:
             row['gross_eur'] = lot.quantity * row['price'] * number(mark['fx_eur'])
@@ -200,7 +205,9 @@ def markdown(snapshot):
             elif row['next_session'] > row['as_of']:
                 market_note = f" · next exchange session {row['next_session']}"
             proceeds = f"€{row['proceeds_eur']:,.2f}" if row['proceeds_eur'] is not None else 'unavailable'
-            lines.append(f"- **{clean(lot.symbol)}** · {lot.quantity} total · oldest holding date {lot.as_of} · {clean(row['reason'])} · "
+            first_seen = f" on {row['triggered_on']}" if row.get('carried') else ''
+            quantity_label = 'shares to review' if row.get('carried') else 'total'
+            lines.append(f"- **{clean(lot.symbol)}** · {lot.quantity} {quantity_label} · oldest holding date {lot.as_of} · {clean(row['reason'])}{first_seen} · "
                          f"{row['urgency']} · planned {lot.exit_on or 'unrecorded'} · "
                          f"estimated net proceeds {proceeds}{market_note}.")
         if sells:
@@ -250,7 +257,7 @@ def save_daily(snapshot, started):
         'strategy': ({'version': buys[0]['strategy'], 'evidence': buys[0]['confidence']} if buys else None),
         'sells': [{**row, 'lot': asdict(row['lot'])} for row in sells],
         'upcoming': [{**row, 'lot': asdict(row['lot'])} for row in upcoming],
-        'lots': lots, 'value_eur': value, 'account_coverage': coverage,
+        'lots': lots, 'value_eur': value, 'account_coverage': coverage, 'portfolio_reviewed': portfolio is not None,
         'status': ' '.join(messages),
     }
     day = timestamp(started).astimezone(ZoneInfo('Europe/Lisbon')).date()

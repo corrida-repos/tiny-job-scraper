@@ -101,6 +101,7 @@ async function refresh() {
     }));
     byId('preferences').elements.days.value = preferences[0]?.reconciliation_days || 7;
     const summary = daily[0]?.report;
+    const portfolioSummary = daily.find(day => day.report.portfolio_reviewed !== false)?.report;
     byId('actual-performance').textContent = 'Holdings uploads do not establish purchase costs or realised returns.';
     if (summary?.paper) table(byId('paper-performance'), ['Signal date', 'Symbol', 'Entry', 'Exit', 'P/L EUR'],
         summary.paper.positions.map(x => [x.signal_date, x.symbol, x.filled_at, x.closed_at, x.pnl_eur]));
@@ -141,8 +142,8 @@ async function refresh() {
         return versions && Array.isArray(lot.upload_ids) && lot.upload_ids.length === versions.size
             && lot.upload_ids.every(id => versions.has(id));
     };
-    const sells = (summary?.sells || []).filter(currentHolding);
-    if (accounts.length && (summary?.sells || []).length > sells.length) {
+    const sells = (portfolioSummary?.sells || []).filter(currentHolding);
+    if (accounts.length && (portfolioSummary?.sells || []).length > sells.length) {
         const warning = document.createElement('p');
         warning.textContent = 'Holdings changed since the last report. Affected sell suggestions will be recalculated.';
         byId('health').after(warning);
@@ -157,8 +158,10 @@ async function refresh() {
         signals.append(sellHeading);
         const sellList = document.createElement('div');
         signals.append(sellList);
-        table(sellList, ['Symbol', 'Total quantity', 'Oldest holding date', 'Reason', 'Planned exit'],
-              sells.map(x => [x.lot.symbol, x.lot.quantity, x.lot.as_of, x.reason, x.lot.exit_on]));
+        table(sellList, ['Symbol', 'Sell quantity', 'Oldest holding date', 'Reason', 'Planned exit'],
+              sells.map(x => [x.lot.symbol, x.lot.quantity, x.lot.as_of,
+                              x.carried ? `${x.reason} on ${x.triggered_on}. Recheck before trading.` : x.reason,
+                              x.lot.exit_on]));
     }
     const buyHeading = document.createElement('h3');
     buyHeading.textContent = 'Buy recommendations';
@@ -177,7 +180,7 @@ async function refresh() {
     byId('exits').hidden = !accounts.length;
     if (accounts.length) {
         table(byId('exit-list'), ['Symbol', 'Total quantity', 'Planned exit'],
-              (summary?.upcoming || []).filter(currentHolding).map(x => [x.lot.symbol, x.lot.quantity, x.lot.exit_on]));
+              (portfolioSummary?.upcoming || []).filter(currentHolding).map(x => [x.lot.symbol, x.lot.quantity, x.lot.exit_on]));
     } else byId('exit-list').replaceChildren();
 }
 

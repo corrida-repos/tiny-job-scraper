@@ -1,6 +1,6 @@
 """Sell planning from Tiny and Cucu's confirmed XTB holdings."""
 from datetime import date
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from collections import defaultdict
 from operator import itemgetter
@@ -83,3 +83,43 @@ def totals(portfolio):
         symbol: sum((holding.quantity for holding in holdings), Decimal(0))
         for symbol, holdings in portfolio.lots.items()
     }
+
+
+def keep_open_price_alerts(portfolio, fresh, previous, marks, calendar, today):
+    """Recheck unresolved price alerts against current confirmed positions."""
+    price_rules = {'Recorded target reached': 'target', 'Recorded stop reached': 'stop'}
+    fresh_by_symbol = {row['lot'].symbol: row for row in fresh}
+    for row in fresh:
+        row['triggered_on'] = today
+    for alert in previous:
+        try:
+            old = alert['lot']
+            symbol = old['symbol']
+            rule = price_rules.get(alert['reason'])
+            if not rule or symbol not in portfolio.lots:
+                continue
+            lot, = portfolio.lots[symbol]
+            old_qty = number(old['quantity'], above_zero=True)
+            if lot.currency != old['currency'] or getattr(lot, rule) != number(old[rule], above_zero=True):
+                continue
+            # An unrelated increase after all sources changed needs a new price trigger.
+            if lot.quantity > old_qty and not set(lot.upload_ids).intersection(old['upload_ids']):
+                continue
+            triggered = date.fromisoformat(alert['triggered_on'])
+            if triggered >= today:
+                continue
+            current = fresh_by_symbol.get(symbol)
+            if current:
+                if current['reason'] == alert['reason']:
+                    current['triggered_on'] = triggered
+                continue
+            mark = marks.get(symbol)
+            price = number(mark['price'], above_zero=True) if mark and mark['currency'] == lot.currency else None
+            carried = {'lot': replace(lot, quantity=min(lot.quantity, old_qty)), 'price': price,
+                       'reason': alert['reason'], 'due': False, 'triggered_on': triggered, 'carried': True,
+                       'next_session': calendar(symbol, today)}
+            fresh.append(carried)
+            fresh_by_symbol[symbol] = carried
+        except (KeyError, ValueError, TypeError, ArithmeticError):
+            continue
+    return fresh

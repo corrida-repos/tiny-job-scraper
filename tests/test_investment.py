@@ -39,14 +39,14 @@ class InvestmentTests(unittest.TestCase):
                      'INVESTMENT_REPORTER_EMAIL': 'fixture@example.com', 'INVESTMENT_REPORTER_PASSWORD': 'fixture'}
         with patch.dict(os.environ, variables, clear=True), patch('pm_scraper.investment.report.read_url') as request:
             request.side_effect = [b'{"access_token":"fixture.token"}',
-                                   b'{"accounts":[],"archived":[],"reminder":14}', b'']
-            self.assertEqual(private_portfolio(), ([], [], 14, None))
+                                   b'{"accounts":[],"archived":[],"reminder":14,"previous_sells":[]}', b'']
+            self.assertEqual(private_portfolio(TODAY), ([], [], 14, [], None))
             save_daily(([], [], [], None, None, {}, [], None), NOW.isoformat())
         login, read, save = request.call_args_list
         self.assertTrue(login.args[0].endswith('/auth/v1/token?grant_type=password'))
         self.assertTrue(read.args[0].endswith('/rpc/read_corrida_daily_inputs'))
         self.assertEqual(read.kwargs['headers']['Authorization'], 'Bearer fixture.token')
-        self.assertEqual(read.kwargs['payload'], b'{}')
+        self.assertEqual(json.loads(read.kwargs['payload']), {'p_before': TODAY.isoformat()})
         self.assertTrue(save.args[0].endswith('/rpc/save_corrida_daily_report'))
         self.assertEqual(save.kwargs['headers']['Authorization'], 'Bearer fixture.token')
         self.assertEqual(json.loads(save.kwargs['payload'])['p_report_date'], TODAY.isoformat())
@@ -59,7 +59,7 @@ class InvestmentTests(unittest.TestCase):
                      'INVESTMENT_REPORTER_EMAIL': 'fixture@example.com'}
         with patch.dict(os.environ, variables, clear=True), patch('pm_scraper.investment.report.read_url') as request:
             with self.assertRaisesRegex(ValueError, 'Incomplete portfolio reporter'):
-                private_portfolio()
+                private_portfolio(TODAY)
         request.assert_not_called()
 
     def test_select_effective_document_and_isolate_share_tables(self):
@@ -88,7 +88,7 @@ class InvestmentTests(unittest.TestCase):
                      price='100', fx_eur='.9')
         with patch('pm_scraper.investment.report.fetch_catalog',
                    return_value=dict(instruments=shares, monitored_etfs=funds, excluded=[])), \
-             patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, None)), \
+             patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, [], None)), \
              patch('pm_scraper.investment.report.market_rows', return_value=dict(rows=[quote])), \
              patch('pm_scraper.investment.report.confirmed_terms', return_value=True), \
              patch('pm_scraper.investment.report.recommendations', return_value=[]) as recommend:
@@ -407,6 +407,35 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(sells[0]['lot'].quantity, Decimal('2'))
         self.assertTrue(sells[0]['due'])
         self.assertIn('Tiny has no confirmed portfolio upload.', notes)
+
+    def test_unresolved_price_alerts_are_carried_with_current_confirmed_holdings(self):
+        from pm_scraper.investment.holdings import keep_open_price_alerts, review
+
+        old_upload = {'symbol': 'V.US', 'quantity': '2', 'currency': 'USD', 'target': '100',
+                      'as_of': '2026-11-24', 'upload_id': 'old'}
+        latest = dict(old_upload, quantity='1.25', upload_id='new')
+        previous = [{'lot': dict(old_upload, upload_ids=['old']),
+                     'reason': 'Recorded target reached', 'triggered_on': '2026-11-30'}]
+        marks = {'V.US': {'currency': 'USD', 'price': '95'}}
+
+        def recheck(rows, prices):
+            accounts = [{'portfolio_member': 'cucu', 'latest_as_of': '2026-11-30', 'complete_as_of': None,
+                         'holdings': rows}]
+            portfolio, _, fresh, _, _ = review(accounts, TODAY, prices, None, 7)
+            return keep_open_price_alerts(portfolio, fresh, previous, prices, lambda *_: TODAY, TODAY)
+
+        carries = recheck([latest], marks)
+        self.assertTrue(carries[0]['carried'])
+        self.assertEqual(carries[0]['lot'].quantity, Decimal('1.25'))
+        self.assertEqual(carries[0]['lot'].upload_ids, ('new',))
+        self.assertEqual(carries[0]['price'], Decimal('95'))
+        self.assertEqual(carries[0]['triggered_on'], date(2026, 11, 30))
+        self.assertIsNone(recheck([latest], {})[0]['price'])
+        self.assertFalse(recheck([], marks))
+        self.assertFalse(recheck([dict(latest, target='105')], marks))
+        self.assertFalse(recheck([dict(latest, quantity='3')], marks))
+        self.assertEqual(recheck([latest], {'V.US': {'currency': 'USD', 'price': '110'}})[0]['triggered_on'],
+                         date(2026, 11, 30))
 
     def test_sell_section_is_suspended_until_any_upload_is_confirmed(self):
         from pm_scraper.investment.report import markdown
