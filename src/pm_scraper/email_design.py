@@ -50,7 +50,7 @@ SECTIONS = {
     'Daily Investment Report': ('investments', 'Investments'),
     'Run notes': ('run-notes', 'Run notes'),
 }
-JOB_GROUPS = {'Verified Freshness', 'Unknown Freshness', 'Confirmed data matches', 'Potential data matches'}
+JOB_GROUPS = {'Verified Freshness', 'Unknown Freshness'}
 GROUP_STYLE = (f'margin:16px 0 8px;font-size:13px;line-height:1.35;font-weight:700;'
                f'color:{BRAND};letter-spacing:.04em;text-transform:uppercase;')
 INVESTMENT_CARD = JOB_CARD.replace(ACCENT, BRAND)

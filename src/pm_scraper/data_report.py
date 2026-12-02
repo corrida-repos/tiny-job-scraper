@@ -35,16 +35,13 @@ def section(results, now, hours, *, expected_count=None):
         missing = expected_count - len(results)
         noun = 'employer' if missing == 1 else 'employers'
         lines += [f'{missing} {noun} did not finish this run.', '']
-    previous = None
+    previous_rank = None
     for _, company, match in sorted(candidates, key=lambda row: (
-            bool(row[2]['unknown']), row[1]['rank'], row[0], row[2]['title'])):
-        group = (bool(match['unknown']), company['rank'])
-        if previous is None or group[0] != previous[0]:
-            lines += ['# Potential data matches' if group[0] else '# Confirmed data matches', '']
-        if group != previous:
+            row[1]['rank'], bool(row[2]['unknown']), row[0], row[2]['title'])):
+        if company['rank'] != previous_rank:
             lines += [company_heading(company['logo_id'], clean(company['name'])),
                       f'[Company careers]({link(company["url"])})', '']
-        previous = group
+        previous_rank = company['rank']
         tech = ', '.join(match['skills']) or 'Relevant role responsibilities'
         if match.get('salary'):
             low, high = match['salary']

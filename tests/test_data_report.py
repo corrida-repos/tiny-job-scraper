@@ -288,7 +288,11 @@ class DataReportTests(unittest.TestCase):
             dict(c['matches'][0], url='https://example.org/jobs/u', date=None),
             dict(c['matches'][0], url='https://example.org/jobs/f', date=(NOW + timedelta(seconds=1)).isoformat()),
         ]
+        c['matches'][1]['unknown'] = []
         report = section([c], NOW, 24)
+        self.assertEqual(report.count('## Example'), 1)
+        self.assertNotIn('Confirmed data matches', report)
+        self.assertNotIn('Potential data matches', report)
         self.assertIn('25 matching vacancies. 1 with unknown posting dates', report)
         self.assertIn('[View job](https://example.org/jobs/24)', report)
         self.assertNotIn('[View job](https://example.org/jobs/25)', report)

@@ -33,8 +33,8 @@ including Intellias' job-specific schema with a malformed corporate title. Extra
 date-only lookups are optional, cached, limited to 12 per source, and share source
 time/detail budgets. Their failure never becomes a claim of complete date evidence.
 
-Report hierarchy: verified freshness, then company, then position. Preserve
-employer priority, company logos and careers links. Use unnumbered, bold position
+The daily job sections group positions by company under Jobs for Tiny and
+Jobs for Cucu. Preserve employer priority, logos and careers links. Use bold position
 headings followed by the job link and concise Pros and Cons. Keep Run notes as
 a separate section at the end.
 

@@ -146,23 +146,26 @@ def prepare_email(pairs, payload, saving='Local report generated; durable saving
     allow_unknown = criteria.get('include_unknown_freshness', False)
     allow_future = criteria.get('include_future_dated', False)
     selected, alternatives = select_roles(pairs, criteria.get('include_potential_matches', True), allow_unknown, allow_future, criteria.get('require_portugal_eligibility', False))
-    freshness_groups = {'Verified Freshness': {}, 'Unknown Freshness': {}}
-    for pair in selected:
-        category = 'Verified Freshness' if pair[1].checks['freshness']['status'] == 'pass' else 'Unknown Freshness'
-        freshness_groups[category].setdefault(pair[0].company_id, []).append(pair)
-    selected = [pair for companies in freshness_groups.values() for jobs in companies.values() for pair in jobs]
+    show_freshness_categories = allow_unknown or allow_future
+    if show_freshness_categories:
+        freshness_groups = {'Verified Freshness': {}, 'Unknown Freshness': {}}
+        for pair in selected:
+            category = 'Verified Freshness' if pair[1].checks['freshness']['status'] == 'pass' else 'Unknown Freshness'
+            freshness_groups[category].setdefault(pair[0].company_id, []).append(pair)
+        selected = [pair for companies in freshness_groups.values() for jobs in companies.values() for pair in jobs]
     freshness_hours = payload.get('freshness_hours', 24)
     lines = []
     current_freshness = None
     current_company = None
     for job, assessment in selected:
-        category = 'Verified Freshness' if assessment.checks['freshness']['status'] == 'pass' else 'Unknown Freshness'
-        if category != current_freshness:
-            if lines:
-                lines += ['---', '']
-            current_freshness = category
-            current_company = None
-            lines += [f'# {category}', '']
+        if show_freshness_categories:
+            category = 'Verified Freshness' if assessment.checks['freshness']['status'] == 'pass' else 'Unknown Freshness'
+            if category != current_freshness:
+                if lines:
+                    lines += ['---', '']
+                current_freshness = category
+                current_company = None
+                lines += [f'# {category}', '']
         if job.company_id != current_company:
             if current_company is not None:
                 lines += ['---', '']

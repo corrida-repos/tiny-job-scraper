@@ -15,15 +15,15 @@ class DailyReportTests(unittest.TestCase):
   pairs=[self.pair(source_id=str(i),url=f'https://example.org/jobs/{i}',title=f'Project Manager {i}',workplace='unknown') for i in range(13)]
   email=prepare_email(pairs,self.payload)
   self.assertEqual(len(email['job_keys']),13)
-  self.assertTrue(email['body_markdown'].startswith('# Verified Freshness\n\n'+company_heading('bosch','Bosch')+'\n'))
+  self.assertTrue(email['body_markdown'].startswith(company_heading('bosch','Bosch')+'\n'))
   from markdown_it import MarkdownIt
   rendered=MarkdownIt('commonmark',{'html':False}).render(email['body_markdown'])
-  self.assertTrue(rendered.startswith('<h1>Verified Freshness</h1>'))
+  self.assertNotIn('Verified Freshness', rendered)
   from lxml import html
   self.assertEqual(html.fromstring(rendered).xpath('//h2')[0].text_content().strip(),'Bosch')
   self.assertIn('<h3><strong>Project Manager',rendered)
   self.assertEqual(rendered.count('<h2>'),1)  # Company.
-  self.assertEqual(rendered.count('<h1>'),2)  # Freshness plus Run notes.
+  self.assertEqual(rendered.count('<h1>'),1)  # Run notes.
   self.assertEqual(rendered.count('<h3>'),13)
   self.assertEqual(email['body_markdown'].count('[Company careers]'),1)
   self.assertEqual(email['body_markdown'].count('- **Pros:**'),13)
