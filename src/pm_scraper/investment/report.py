@@ -99,7 +99,7 @@ def collect(source, started):
     messages = []
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), lambda: private_portfolio(today), market_rows,
-                                                  lambda: confirmed_terms(policy['fees'], today))]
+                                                  lambda: confirmed_terms(today))]
         results = []
         for task, name in zip(futures, ('XTB catalogue', 'Private portfolio', 'Market data', 'XTB fees')):
             try:
@@ -126,9 +126,8 @@ def collect(source, started):
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
     buy_quotes = [row for symbol, row in marks.items() if symbol in instruments]
-    buys = recommendations(buy_quotes, instruments, cutoff, policy, policy['max_buys']) if verified_fees else []
-    if not verified_fees:
-        messages.append('The public XTB fee terms could not be reconciled with the dated EUR policy.')
+    buys = (recommendations(buy_quotes, instruments, cutoff, {**policy, 'fees': verified_fees}, policy['max_buys'])
+            if verified_fees else [])
     if not promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur')):
         messages.append('Buy strategy is in research. Independent validation and promotion are pending.')
     if not rows:
@@ -179,13 +178,12 @@ def collect(source, started):
         row['gross_eur'] = row['proceeds_eur'] = None
         if row['price'] is not None and mark:
             row['gross_eur'] = lot.quantity * row['price'] * number(mark['fx_eur'])
-            fees = policy['fees']
             try:
                 # Estimate the requested single-position view only with portfolio-level turnover.
                 turnover = mark['corrida_monthly_turnover_eur']
                 if verified_fees and mark['expense_verified'] is True:
                     expense = trading_cost(row['gross_eur'], turnover,
-                                           lot.currency, fees, mark['sell_costs'])
+                                           lot.currency, verified_fees, mark['sell_costs'])
                     row['proceeds_eur'] = row['gross_eur'] - expense
             except (KeyError, ValueError, TypeError, ArithmeticError):
                 pass

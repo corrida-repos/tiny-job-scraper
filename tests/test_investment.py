@@ -119,7 +119,7 @@ class InvestmentTests(unittest.TestCase):
                    return_value=dict(instruments=shares, monitored_etfs=funds, excluded=[])), \
              patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, [], None)), \
              patch('pm_scraper.investment.report.market_rows', return_value=dict(rows=[quote])), \
-             patch('pm_scraper.investment.report.confirmed_terms', return_value=True), \
+             patch('pm_scraper.investment.report.confirmed_terms', return_value={'source': 'fixture'}), \
              patch('pm_scraper.investment.report.recommendations', return_value=[]) as recommend:
             snapshot = collect(ROOT, NOW.isoformat())
         self.assertFalse(recommend.call_args.args[0])
@@ -145,10 +145,14 @@ class InvestmentTests(unittest.TestCase):
             replay([buy, dict(sale, quantity='1')], TODAY)
 
     def test_cost_threshold_and_unpromoted_scores(self):
-        fee = {'zero_turnover_eur': '100000', 'commission': '.002', 'minimum_eur': '10', 'conversion': '.005'}
+        fee = {'zero_turnover_eur': '100000', 'commission': '.002', 'minimum_eur': '10', 'conversion': '.005',
+               'commission_basis': 'excess_only'}
         legs = {'half_spread': '.001', 'slippage': '.001', 'transaction_tax': '.001', 'exchange_fee_eur': '1'}
         self.assertEqual(trading_cost(1000, 99000, 'USD', fee, legs), Decimal(9))
         self.assertEqual(trading_cost(1000, 99001, 'USD', fee, legs), Decimal(19))
+        self.assertEqual(trading_cost(10000, 95000, 'EUR', fee, legs), Decimal(41))
+        self.assertEqual(trading_cost(10000, 100000, 'EUR', fee, legs), Decimal(51))
+        self.assertEqual(trading_cost(10000, 95000, 'EUR', dict(fee, commission_basis='full_order'), legs), Decimal(51))
         rows = [dict(xtb_symbol=f'T{i}.US', sector='Industrials', region='US', fcf_yield=i,
                      roic=i, momentum_126=i, revenue_growth=i, interest_coverage=i) for i in range(5)]
         self.assertEqual(scores(rows)[0][1]['xtb_symbol'], 'T4.US')
@@ -156,7 +160,8 @@ class InvestmentTests(unittest.TestCase):
 
     def test_forward_execution_and_holdout_boundary(self):
         cost = {'half_spread': 0, 'slippage': 0, 'transaction_tax': 0, 'exchange_fee_eur': 0}
-        schedule = {'zero_turnover_eur': 100000, 'commission': 0, 'minimum_eur': 0, 'conversion': 0}
+        schedule = {'zero_turnover_eur': 100000, 'commission': 0, 'minimum_eur': 0, 'conversion': 0,
+                    'commission_basis': 'excess_only'}
         def point(day, price):
             return {'open_at': f'2026-03-{day:02d}T14:00:00Z', 'open': price, 'fx_eur': 1,
                     'liquidity_ok': True, 'cumulative_net_cash_eur': 0, 'fee_schedule': 'fixture',
@@ -227,7 +232,8 @@ class InvestmentTests(unittest.TestCase):
         from pm_scraper.investment.backtest import evaluate_walk_forward, research_results
 
         costs = {'half_spread': 0, 'slippage': 0, 'transaction_tax': 0, 'exchange_fee_eur': 0}
-        fees = {'zero_turnover_eur': 100000, 'commission': 0, 'minimum_eur': 0, 'conversion': 0}
+        fees = {'zero_turnover_eur': 100000, 'commission': 0, 'minimum_eur': 0, 'conversion': 0,
+                'commission_basis': 'excess_only'}
         prices = {2: 100, 9: 110, 11: 100, 18: 125, 22: 100, 29: 90}
         rows = [dict(xtb_symbol=f'T{i}.DE', provider_symbol=f'T{i}', sector='Industrials', region='EU',
                      tradable_at_cutoff=True, execution_type='fully_paid_cash_equity', additional_liability=False,
@@ -314,6 +320,55 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(fees['conversion'], Decimal('.005'))
         with self.assertRaises(ValueError):
             parse_terms('<p>0,5%</p>')
+        with self.assertRaises(ValueError):
+            parse_terms(html + '<p>Taxa de conversão de moeda 0,7%</p>')
+
+    def test_fee_verification_requires_matching_effective_table_and_public_terms(self):
+        from pm_scraper.investment.fees import confirmed_terms, current_fee_document, parse_commissions
+
+        html = (b'<a href="/past.pdf">Tabela de taxas e comiss\xc3\xb5es a partir 20.10.2026</a>'
+                b'<a href="/future.pdf">Tabela de taxas e comiss\xc3\xb5es a partir de 20.12.2026</a>'
+                b'<p>Em volumes de negocia\xc3\xa7\xc3\xa3o mensal at\xc3\xa9 100.000 EUR (ap\xc3\xb3s, com. 0,2%, m\xc3\xadn.10 EUR)</p>'
+                b'<p>Taxa de convers\xc3\xa3o de moeda 0,5%</p>')
+        text = b"""Tabela de taxas e comissoes de 20 de outubro de 2026
+        Instrumentos de mercados organizados (OMI) e Direitos Fracionados
+        Comissoes sobre transacoes
+        acumulado de 100.000 EUR 100.000 EUR de volume de negocios acumulado
+        0%, minimo 0 EUR 0.2%, minimo 10 EUR 0,5%
+        Valor acumulado das primeiras 4 transacoes e igual a 95.000 EUR. O valor nominal da
+        quinta transacao de compra e de 7,500 EUR. Comissao [2,500 EUR x 0.2%]
+        Taxas e impostos impostos pelas autoridades locais"""
+        effective = date(2026, 10, 20)
+        self.assertEqual(current_fee_document(html.decode(), TODAY), (effective, 'https://www.xtb.com/past.pdf'))
+        self.assertEqual(parse_commissions(text.decode(), effective)['commission_basis'], 'excess_only')
+        self.assertEqual(parse_commissions(text.replace(b'2,500 EUR x', b'7,500 EUR x').decode(),
+                                           effective)['commission_basis'], 'full_order')
+        with self.assertRaisesRegex(ValueError, 'cover'):
+            parse_commissions(text.decode(), TODAY)
+        with patch('pm_scraper.investment.fees.read_url', side_effect=[html, b'%PDF-fixture']), \
+             patch('pm_scraper.investment.fees.subprocess.run', return_value=subprocess.CompletedProcess([], 0, text)):
+            self.assertEqual(confirmed_terms(TODAY)['effective'], '2026-10-20')
+        with patch('pm_scraper.investment.fees.read_url', side_effect=[html, b'%PDF-fixture']), \
+             patch('pm_scraper.investment.fees.subprocess.run',
+                   return_value=subprocess.CompletedProcess([], 0, text.replace(b'0,5%', b'0,6%'))):
+            with self.assertRaisesRegex(ValueError, 'disagree'):
+                confirmed_terms(TODAY)
+
+    def test_unavailable_fee_table_keeps_confirmed_exit_reminders(self):
+        from pm_scraper.investment.report import collect
+
+        accounts = [dict(portfolio_member='cucu', latest_as_of='2026-11-30', complete_as_of=None,
+                         holdings=[dict(symbol='TEST.US', quantity='1.5', as_of='2026-11-30',
+                                        upload_id='test-upload', exit_on='2026-12-01')])]
+        with patch('pm_scraper.investment.report.fetch_catalog', return_value=None), \
+             patch('pm_scraper.investment.report.market_rows', return_value={'rows': []}), \
+             patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, [], None)), \
+             patch('pm_scraper.investment.report.confirmed_terms', side_effect=ValueError('fixture')):
+            buys, sells, _, _, _, _, notes, _ = collect(ROOT, NOW.isoformat())
+        self.assertFalse(buys)
+        self.assertEqual(sells[0]['reason'], 'Planned exit date reached')
+        self.assertIsNone(sells[0]['proceeds_eur'])
+        self.assertIn('XTB fees unavailable.', notes)
 
     def test_promoted_fixture_can_produce_a_cost_adjusted_recommendation(self):
         from dataclasses import replace
@@ -347,7 +402,7 @@ class InvestmentTests(unittest.TestCase):
                              'independently_reviewed': True,
                              'evaluation': {
                                  'dataset_sha256': 'a' * 64, 'evaluator_commit': 'b' * 40,
-                                 'mode': 'frozen_holdout', 'evaluation_version': 2, 'version': VERSION, 'horizon_days': 30,
+                                 'mode': 'frozen_holdout', 'evaluation_version': 3, 'version': VERSION, 'horizon_days': 30,
                                  'budget_eur': '250', 'minimum_score': '.5',
                                  'test_start': '2024-01-01', 'test_end': '2026-11-01',
                                  'issues': [], 'metrics': {'observations': 20, 'excess_return': '.1'},
@@ -356,8 +411,9 @@ class InvestmentTests(unittest.TestCase):
                              'holdout_start': '2024-01-01T00:00:00Z',
                              'holdout_end': '2026-11-01T00:00:00Z'},
             },
-            'fees': {'effective': '2026-09-30', 'review_by': '2026-12-31', 'source': 'fixture',
-                     'zero_turnover_eur': 100000, 'commission': '.002', 'minimum_eur': 10, 'conversion': '.005'},
+            'fees': {'effective': '2026-10-20', 'source': 'fixture',
+                     'zero_turnover_eur': 100000, 'commission': '.002', 'minimum_eur': 10, 'conversion': '.005',
+                     'commission_basis': 'excess_only'},
         }
         result = recommendations(rows, instruments, NOW, policy, limit=1)
         self.assertEqual(len(result), 1)
@@ -366,7 +422,7 @@ class InvestmentTests(unittest.TestCase):
         self.assertLessEqual(Decimal(result[0]['max_entry_cost_eur']), Decimal(250))
         self.assertFalse(recommendations(rows, instruments, NOW, dict(policy, order_size_eur='251')))
         evidence = policy['promotion']['evidence']['evaluation']
-        for field, rejected in [('mode', 'research'), ('evaluation_version', 1), ('version', 'value-v1'), ('horizon_days', 90),
+        for field, rejected in [('mode', 'research'), ('evaluation_version', 2), ('version', 'value-v1'), ('horizon_days', 90),
                                 ('minimum_score', '.51'), ('test_end', '2026-10-01'),
                                 ('issues', ['Missing execution price'])]:
             with self.subTest(field=field):

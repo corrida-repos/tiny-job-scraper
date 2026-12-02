@@ -2,14 +2,5 @@
   "promotion": null,
   "max_buys": 10,
   "reconciliation_days": 7,
-  "order_size_eur": "250",
-  "fees": {
-    "effective": "2026-09-30",
-    "review_by": "2026-12-31",
-    "source": "https://www.xtb.com/pt/informacao_ex_ante_sobre_os_custos_e_taxas_standard.pdf",
-    "zero_turnover_eur": "100000",
-    "commission": "0.002",
-    "minimum_eur": "10",
-    "conversion": "0.005"
-  }
+  "order_size_eur": "250"
 }

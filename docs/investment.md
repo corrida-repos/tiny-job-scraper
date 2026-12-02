@@ -116,12 +116,17 @@ separates real shares from ETF rows and matches fractional rights by symbol,
 ISIN and currency. It quarantines ambiguous entries. An official catalogue row
 alone does not establish a current tradeable quote. The market feed must supply
 its own verified broker status, check time, MIC, provider identifier, ISIN,
-currency, execution costs and time-stamped market data. The Portuguese
-[terms and fees](https://www.xtb.com/pt/conta-e-taxas) and
-[dated EUR ex-ante costs](https://www.xtb.com/pt/informacao_ex_ante_sobre_os_custos_e_taxas_standard.pdf)
-are the sources for the example commission schedule. The runner compares the dated policy with the current public EUR terms. Review the effective
-period and account applicability before promotion. Instrument taxes and
-execution friction must be verified per trade by the feed.
+currency, execution costs and time-stamped market data. Each run selects the
+latest effective Portuguese commission table from XTB's published fees page,
+matches its cover date, and cross-checks the threshold, rate, minimum and FX
+fee against the public terms. It reads the published example to determine how
+XTB charges the order that crosses the monthly threshold. The table effective
+20 October 2026 applies the percentage to the part over the limit, subject to
+the minimum. If the required terms are missing or inconsistent, buy rankings
+and estimated net sell proceeds are suspended. Position monitoring and dated
+exit reminders continue. The provider must verify applicable transaction taxes,
+exchange charges, spreads and slippage for each trade.
+[XTB Portugal fees and dated commission tables](https://www.xtb.com/pt/conta-e-taxas)
 Existing ETFs can be monitored using verified quotes matched to the separate
 OMI ETF table. The buy strategy receives only real shares. Any market value
 shown is for confirmed holdings and requires a verified quote for every
@@ -276,6 +281,8 @@ activates a strategy. Code changes and portfolio-level assumptions still
 require independent review.
 Rows must specify the point-in-time cash-equity eligibility fields below and
 the then-applicable `quantity_step` and `minimum` in the trading currency.
+Historical fee schedules must specify their documented `commission_basis`
+as `excess_only` or `full_order` for the order crossing the monthly threshold.
 The entry size uses the same cash-and-fee budget rule as live recommendations.
 Cohort returns include unused budget as idle cash. A terminal bar can declare
 `delisting_settlement: true` and a documented

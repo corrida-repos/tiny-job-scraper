@@ -8,7 +8,7 @@ from .calendar import next_session
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
-EVALUATION_VERSION = 2
+EVALUATION_VERSION = 3
 HORIZONS = (7, 30, 90, 180, 365)
 FACTORS = ('fcf_yield', 'roic', 'momentum_126', 'revenue_growth', 'interest_coverage')
 SKIP_SECTORS = {'Financials', 'Real Estate'}
@@ -72,9 +72,12 @@ def scores(rows, factors=FACTORS):
 def trading_cost(notional, turnover, currency, fee, execution):
     """Estimate EUR costs for one leg, using the configured dated cost schedule."""
     gross = number(notional)
-    crossed = gross + number(turnover) > number(fee['zero_turnover_eur'])
-    # Charge on the entire crossing order as a conservative estimate.
-    commission = max(gross * number(fee['commission']), number(fee['minimum_eur'])) if crossed else Decimal(0)
+    excess = gross + number(turnover) - number(fee['zero_turnover_eur'])
+    basis = fee['commission_basis']
+    if basis not in ('excess_only', 'full_order'):
+        raise ValueError('Commission basis is unavailable')
+    taxable = min(gross, excess) if basis == 'excess_only' else gross
+    commission = max(taxable * number(fee['commission']), number(fee['minimum_eur'])) if excess > 0 else Decimal(0)
     conversion = gross * number(fee['conversion']) if currency != 'EUR' else Decimal(0)
     friction = sum(number(execution[field]) for field in ('half_spread', 'slippage', 'transaction_tax'))
     return commission + conversion + gross * friction + number(execution['exchange_fee_eur'])
@@ -134,8 +137,8 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
     if limit < 1 or not promotion_valid(promotion, cutoff, policy.get('order_size_eur')):
         return []
     version = promotion['version']
-    fee = policy['fees']
-    if not fee.get('source') or not (fee['effective'] <= cutoff.date().isoformat() <= fee['review_by']):
+    fee = policy.get('fees', {})
+    if not fee.get('source') or not fee.get('effective') or fee['effective'] > cutoff.date().isoformat():
         return []
     eligible = []
     for row in rows:
@@ -165,7 +168,7 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             fraction = instrument.fraction_step or Decimal(1)
             high = price * Decimal('1.01')
             target = number(row['estimated_fair_value'], above_zero=True)
-            turnover = row['monthly_turnover_eur']
+            turnover = number(row['monthly_turnover_eur'])
             def entry_cost(gross):
                 return trading_cost(gross, turnover, instrument.currency, fee, row['buy_costs'])
 
@@ -197,6 +200,8 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
                 capital_at_risk='The entire purchase amount and applicable costs can be lost.',
                 strategy=version, thesis=row['thesis'], catalysts=row.get('catalysts', []),
                 risks=row['risks'], confidence=promotion['independent_test_report'], sources=row['sources'],
+                fee_source=fee['source'], fees_effective=fee['effective'],
+                fee_document_sha256=fee.get('source_sha256'),
             ))
         except (ValueError, KeyError, ArithmeticError, TypeError):
             continue
