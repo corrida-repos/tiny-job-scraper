@@ -557,7 +557,8 @@ class InvestmentTests(unittest.TestCase):
         for row in sells:
             row.update(as_of=TODAY, urgency='Review', proceeds_eur=None)
         report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
-        self.assertIn('**AAPL.US** · 1.75 total · oldest holding date 2026-11-30', report)
+        self.assertIn('### AAPL.US', report)
+        self.assertIn('**Quantity** · 1.75 · **Oldest holding date** · 2026-11-30', report)
         self.assertIn('AAPL.US · 1.75 confirmed shares', report)
         accounts[1]['holdings'][0]['target'] = '150'
         _, _, conflicting_sells, _, conflicts = review(

@@ -78,6 +78,31 @@ class EmailDesignTests(unittest.TestCase):
         plain = next(p for p in message.walk() if p.get_content_type() == 'text/plain').get_content()
         self.assertIn('# Weather and driving today', plain)
 
+    def test_section_index_links_to_headings_and_departures_come_before_charts(self):
+        from pm_scraper.investment.report import markdown
+
+        draft = self.draft()
+        buy = dict(rank=1, symbol='EXAMPLE.US', name='Example Company', currency='USD',
+                   entry_low='20.00', entry_high='21.00', target='25.00', net_eur='3.05',
+                   score='0.8', holding_days=30, exit_on='2026-12-11',
+                   thesis='Improving cash flow.', risks='Cyclical demand.')
+        draft['body_markdown'] += ('\n# Jobs for Cucu\n\nNo matching vacancies.\n\n'
+                                   + markdown(([buy], [], [], None, None, {}, [], None))
+                                   + '\n# Run notes\n\nFixture run.')
+        page, _ = render_draft_html(draft)
+        document = html.fromstring(page)
+        self.assertEqual(document.xpath('//*[@role="navigation"]/a/@href'),
+                         ['#weather-driving', '#jobs-tiny', '#jobs-cucu', '#investments', '#run-notes'])
+        self.assertEqual(document.xpath('//h1/@id'),
+                         ['weather-driving', 'jobs-tiny', 'jobs-cucu', 'investments', 'run-notes'])
+        self.assertLess(page.index('Best departure windows'), page.index('cid:tiny-chart-weather'))
+        [card] = document.xpath('//h3[contains(., "EXAMPLE.US")]/parent::div')
+        self.assertIn('20.00–21.00 USD', card.text_content())
+        self.assertIn('EUR 3.05', card.text_content())
+        self.assertIn('Cyclical demand.', card.text_content())
+        self.assertFalse(card.xpath('.//table'))
+        self.assertTrue(document.xpath('//a[contains(., "Open investment dashboard")]'))
+
     def test_weather_only_still_draws_departure_chart_without_traffic_claims(self):
         page, attachments = render_draft_html(self.draft(key=''))
         self.assertIn('tiny-chart-departures', [cid for cid, _ in attachments])

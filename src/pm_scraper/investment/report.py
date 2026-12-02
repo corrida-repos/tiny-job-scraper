@@ -240,35 +240,43 @@ def markdown(snapshot):
     lines = ['# Daily Investment Report']
     if coverage:
         lines.extend(['', '## Sell recommendations', ''])
+        if sells:
+            lines.extend(['Net proceeds are estimates for the combined holding before personal income tax.', ''])
         for row in sells:
             lot = row['lot']
-            market_note = ''
-            if row['next_session'] is None:
-                market_note = ' · session unverified'
-            elif row['next_session'] > row['as_of']:
-                market_note = f" · next exchange session {row['next_session']}"
-            proceeds = f"€{row['proceeds_eur']:,.2f}" if row['proceeds_eur'] is not None else 'unavailable'
+            session = row['next_session']
+            proceeds = f"€{row['proceeds_eur']:,.2f}" if row['proceeds_eur'] is not None else 'Unavailable'
             first_seen = f" on {row['triggered_on']}" if row.get('carried') else ''
-            quantity_label = 'shares to review' if row.get('carried') else 'total'
-            lines.append(f"- **{clean(lot.symbol)}** · {lot.quantity} {quantity_label} · oldest holding date {lot.as_of} · {clean(row['reason'])}{first_seen} · "
-                         f"{row['urgency']} · planned {lot.exit_on or 'unrecorded'} · "
-                         f"estimated net proceeds {proceeds}{market_note}.")
-        if sells:
-            lines.extend(['', 'Proceeds are estimated as one combined position and exclude personal income tax.'])
-        else:
+            quantity_label = 'Shares to review' if row.get('carried') else 'Quantity'
+            lines.extend([
+                f"### {clean(lot.symbol)}",
+                '',
+                f"- **Urgency** · {row['urgency']}",
+                f"- **Reason** · {clean(row['reason'])}{first_seen}",
+                f"- **{quantity_label}** · {lot.quantity} · **Oldest holding date** · {lot.as_of}",
+                f"- **Planned exit** · {lot.exit_on or 'Unrecorded'} · **Estimated net proceeds** · {proceeds}",
+            ])
+            if session is None:
+                lines.append('- **Exchange session** · Unverified')
+            elif session > row['as_of']:
+                lines.append(f'- **Next exchange session** · {session}')
+            lines.append('')
+        if not sells:
             lines.append('No confirmed sell signals.')
     lines.extend(['', '## Today’s buy recommendations', ''])
-    if buys:
-        lines.extend(['| Rank | Symbol | Company | Score | Entry range | Target | Net upside EUR | Days | Exit |',
-                      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'])
-        for row in buys:
-            fields = (row['rank'], row['symbol'], row['name'], row['score'],
-                      row['entry_low'] + '–' + row['entry_high'] + ' ' + row['currency'], row['target'],
-                      row['net_eur'], row['holding_days'], row['exit_on'])
-            lines.append('| ' + ' | '.join(clean(str(v)).replace('|', ' ') for v in fields) + ' |')
-        lines.append('')
-        lines.extend(f"- **{clean(row['symbol'])}** · {clean(row['thesis'])} Risks · {clean(row['risks'])}" for row in buys)
-    else:
+    for row in buys:
+        currency = clean(row['currency'])
+        lines.extend([
+            f"### {row['rank']}. {clean(row['symbol'])} · {clean(row['name'])}",
+            '',
+            f"- **Entry range** · {row['entry_low']}–{row['entry_high']} {currency} · **Target** · {row['target']} {currency}",
+            f"- **Estimated net upside** · EUR {row['net_eur']} · **Score** · {row['score']}",
+            f"- **Holding period** · {row['holding_days']} days · **Planned exit** · {row['exit_on']}",
+            f"- **Thesis** · {clean(row['thesis'])}",
+            f"- **Major risks** · {clean(row['risks'])}",
+            '',
+        ])
+    if not buys:
         lines.append('No verified buy recommendations.')
     lines.extend(['', '## Corrida’s portfolio', ''])
     if portfolio is None:
@@ -305,8 +313,9 @@ def markdown(snapshot):
         lines.extend(['', '## Upcoming exits', ''])
         lines.extend([f"- **{clean(row['lot'].symbol)}** · {row['lot'].exit_on} · {row['lot'].quantity} total"
                       for row in upcoming] or ['No scheduled exits in the next seven days.'])
-    lines.extend(['', '## System status', ''])
-    lines.extend(f'- {clean(note)}' for note in messages)
+    if messages:
+        lines.extend(['', '## System status', ''])
+        lines.extend(f'- {clean(note)}' for note in messages)
     lines.extend(['', '[Investment dashboard](https://corrida-repos.github.io/tiny-job-scraper/investment/)', ''])
     return '\n'.join(lines)
 

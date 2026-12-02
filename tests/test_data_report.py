@@ -308,8 +308,8 @@ class DataReportTests(unittest.TestCase):
             self.assertIn('24-hour posting window', draft['body_markdown'])
             self.assertIn('21 matching vacancies', draft['body_markdown'])
             body = render_draft_html(draft, embed=False)[0]
-            self.assertLess(body.index('PM roles'), body.index('Jobs for Cucu'))
-            self.assertLess(body.index('Jobs for Cucu'), body.index('Run notes'))
+            self.assertLess(body.index('PM roles'), body.index('id="jobs-cucu"'))
+            self.assertLess(body.index('id="jobs-cucu"'), body.index('id="run-notes"'))
             self.assertIn('View job →', body)
             self.assertIn('Careers page ↗', body)
             self.assertIn('Pros:', body)

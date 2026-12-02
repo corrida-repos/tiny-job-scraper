@@ -9,8 +9,12 @@ uses its original checkpointed draft rather than fetching a different forecast.
 
 ## Email layout
 
-The HTML email opens with a header, a weather tile per place and two charts,
-followed by styled job cards:
+The HTML opens with links to weather and driving, both job lists, investments
+and run notes. Weather tiles and the best departure windows appear before the
+detailed charts. Each job has a clearly marked application link. Investment
+recommendations keep their rank and put the prices, timing and risks directly
+under each symbol so they fit on a phone. The dashboard link follows the
+investment section.
 
 - **Hourly weather:** temperature lines for Areias, Braga and Porto above a
   chance-of-rain heatmap (numbers are mm/h on wet hours).

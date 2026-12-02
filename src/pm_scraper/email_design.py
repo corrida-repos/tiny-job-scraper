@@ -15,18 +15,18 @@ PAGE = '#eef0ec'
 CARD = '#ffffff'
 INK = '#0b0b0b'
 INK_2 = '#52514e'
-MUTED = '#898781'
+MUTED = '#5c6773'
 LINE = '#e1e0d9'
 TINT = '#f6f7f4'
-BRAND = '#1c3b5a'
-ACCENT = '#2a78d6'
+BRAND = '#163550'
+ACCENT = '#205fab'
 CHIPS = {0: ('#e3f4e3', '#006300', '✓ Lower weather concern'),
          1: ('#fff3d6', '#7a5200', '! Weather caution')}
 
 STYLES = {
-    'h1': f'margin:32px 0 12px;padding:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:{BRAND};border-bottom:2px solid {BRAND};',
-    'h2': f'margin:24px 0 4px;font-size:18px;line-height:1.3;color:{INK};',
-    'h3': f'margin:0 0 6px;font-size:15px;line-height:1.35;color:{INK};',
+    'h1': f'margin:28px 0 14px;padding:0 0 8px;font-size:20px;line-height:1.25;color:{BRAND};border-bottom:2px solid {BRAND};',
+    'h2': f'margin:20px 0 8px;font-size:17px;line-height:1.3;color:{INK};',
+    'h3': f'margin:0 0 8px;font-size:16px;line-height:1.35;color:{INK};',
     'p': f'margin:0 0 10px;font-size:14px;line-height:1.55;color:{INK_2};',
     'ul': 'margin:0 0 4px;padding:0 0 0 18px;',
     'ol': 'margin:0 0 4px;padding:0 0 0 18px;',
@@ -42,6 +42,29 @@ GHOST = (f'display:inline-block;padding:4px 12px;border-radius:999px;border:1px 
          f'color:{INK_2};font-size:12px;font-weight:600;text-decoration:none;')
 JOB_CARD = (f'margin:10px 0 14px;padding:16px 18px;border:1px solid {LINE};border-radius:12px;'
             f'background:{CARD};border-left:4px solid {ACCENT};')
+
+SECTIONS = {
+    'Weather and driving today': ('weather-driving', 'Weather & driving'),
+    'Jobs for Tiny': ('jobs-tiny', 'Tiny’s jobs'),
+    'Jobs for Cucu': ('jobs-cucu', 'Cucu’s jobs'),
+    'Daily Investment Report': ('investments', 'Investments'),
+    'Run notes': ('run-notes', 'Run notes'),
+}
+JOB_GROUPS = {'Verified Freshness', 'Unknown Freshness', 'Confirmed data matches', 'Potential data matches'}
+GROUP_STYLE = (f'margin:16px 0 8px;font-size:13px;line-height:1.35;font-weight:700;'
+               f'color:{BRAND};letter-spacing:.04em;text-transform:uppercase;')
+INVESTMENT_CARD = JOB_CARD.replace(ACCENT, BRAND)
+
+
+def section_index(sections):
+    if len(sections) < 2:
+        return ''
+    links = ''.join(
+        f'<a href="#{section_id}" style="display:inline-block;margin:0 12px 8px 0;'
+        f'color:{ACCENT};font-size:14px;font-weight:700;text-decoration:underline;">{escape(label)}</a>'
+        for section_id, label in sections
+    )
+    return f'<div role="navigation" aria-label="Report sections" style="padding:14px 0 4px;border-bottom:1px solid {LINE};">{links}</div>'
 
 
 def weather_icon(codes):
@@ -65,8 +88,8 @@ def weather_icon(codes):
 
 def section_title(text, subtitle=''):
     sub = f'<div style="font-size:13px;color:{MUTED};margin-top:2px;">{escape(subtitle)}</div>' if subtitle else ''
-    return (f'<div style="margin:28px 0 12px;"><div style="font-size:13px;letter-spacing:.08em;'
-            f'text-transform:uppercase;font-weight:700;color:{BRAND};">{escape(text)}</div>{sub}</div>')
+    return (f'<div style="margin:18px 0 10px;"><h2 style="margin:0;font-size:17px;line-height:1.3;'
+            f'color:{BRAND};">{escape(text)}</h2>{sub}</div>')
 
 
 def chart_image(cid, alt, embed, data):
@@ -94,14 +117,14 @@ def weather_tiles(places):
                     f'💧 {data["rain"]:.1f} mm · {data["probability"]:.0f}%<br>'
                     f'💨 gusts {data["gust"]:.0f} km/h</div>')
         cells.append(
-            f'<td valign="top" style="width:33%;padding:6px;">'
-            f'<div style="background:{TINT};border-radius:12px;padding:14px 12px;text-align:left;">'
+            f'<td valign="top" style="width:33%;padding:3px;">'
+            f'<div style="background:{TINT};border-radius:10px;padding:12px 8px;text-align:left;">'
             f'<div style="font-size:12px;font-weight:700;color:{INK_2};text-transform:uppercase;letter-spacing:.06em;">{escape(name)}</div>'
             f'<div style="font-size:26px;line-height:1.3;margin:4px 0 2px;">{icon}</div>'
             f'<div style="font-size:12px;color:{MUTED};margin-bottom:6px;">{escape(label)}</div>{body}</div></td>')
     rows = [cells[i:i + 3] for i in range(0, len(cells), 3)]
     return ''.join('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-                   f'style="border-collapse:collapse;margin:0 -6px;"><tr>{"".join(row)}</tr></table>'
+                   f'style="border-collapse:collapse;table-layout:fixed;"><tr>{"".join(row)}</tr></table>'
                    for row in rows)
 
 
@@ -142,27 +165,28 @@ def window_card(route):
     if route.get('severe'):
         parts.append(f'<div style="font-size:12px;color:#a32020;margin-top:6px;">‼ Higher weather concern at '
                      f'{escape(", ".join(route["severe"]))}</div>')
-    return (f'<td class="stack" valign="top" style="width:50%;padding:6px;"><div style="border:1px solid {LINE};'
+    return (f'<td class="stack" valign="top" style="width:50%;padding:4px;"><div style="border:1px solid {LINE};'
             f'border-radius:12px;padding:14px 16px;background:{CARD};">{"".join(parts)}</div></td>')
 
 
 def travel_section(visuals, charts, embed):
-    html = [section_title('Today’s weather', 'Areias (Santo Tirso), Braga and Porto')]
-    html.append(weather_tiles(visuals.get('places', {})))
-    for cid, data, alt in charts:
-        if cid == 'tiny-chart-weather':
-            html.append(chart_image(cid, alt, embed, data))
+    html = [f'<h1 id="weather-driving" style="{STYLES["h1"]}">Weather and driving today</h1>',
+            section_title('Today’s weather', 'Areias (Santo Tirso), Braga and Porto'),
+            weather_tiles(visuals.get('places', {}))]
     routes = visuals.get('routes', [])
     html.append(section_title('Best departure windows', 'Up to three two-hour windows per direction, best first'))
     if routes:
         cards = [window_card(r) for r in routes]
         for i in range(0, len(cards), 2):
             html.append('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-                        f'style="border-collapse:collapse;margin:0 -6px;"><tr>{"".join(cards[i:i + 2])}</tr></table>')
+                        f'style="border-collapse:collapse;table-layout:fixed;"><tr>{"".join(cards[i:i + 2])}</tr></table>')
     else:
         html.append(f'<p style="{STYLES["p"]}">No future departures remain today.</p>')
     for cid, data, alt in charts:
-        if cid == 'tiny-chart-departures':
+        if cid == 'tiny-chart-weather':
+            html.append(section_title('Hourly weather'))
+            html.append(chart_image(cid, alt, embed, data))
+        elif cid == 'tiny-chart-departures':
             html.append(section_title('Departure planner', 'Every sampled departure at a glance'))
             html.append(chart_image(cid, alt, embed, data))
     if visuals.get('unavailable'):
@@ -180,7 +204,7 @@ def travel_section(visuals, charts, embed):
 
 
 def style_markdown_html(rendered):
-    """Inline styles on rendered Markdown; group each job (h3 onwards) in a card."""
+    """Apply the report hierarchy and return the visible sections in reading order."""
     from lxml import html as lxml_html
     root = lxml_html.fragment_fromstring(rendered, create_parent='div')
     for element in root.iter():
@@ -196,6 +220,9 @@ def style_markdown_html(rendered):
         if text == 'View job' and alone:
             anchor.set('style', BUTTON)
             anchor.text = 'View job →'
+        elif text == 'Investment dashboard' and alone:
+            anchor.set('style', BUTTON)
+            anchor.text = 'Open investment dashboard →'
         elif text == 'Company careers' and alone:
             anchor.set('style', GHOST)
             anchor.text = 'Careers page ↗'
@@ -203,23 +230,30 @@ def style_markdown_html(rendered):
         heading = image.getparent()
         if heading is not None and heading.tag == 'h2':
             heading.set('style', STYLES['h2'] + 'display:block;')
-    children = list(root)
+    sections = []
+    section_id = None
     card = None
-    for child in children:
-        tag = child.tag if isinstance(child.tag, str) else ''
-        if tag == 'h3':
-            card = lxml_html.Element('div', style=JOB_CARD)
-            child.addprevious(card)
-        elif tag in ('h1', 'h2', 'hr') or card is None:
+    for child in list(root):
+        if child.tag == 'h1':
             card = None
-            continue
-        card.append(child)
-    # A horizontal rule right after a card adds noise; cards already separate jobs.
-    for rule in root.iter('hr'):
-        previous = rule.getprevious()
-        if previous is not None and previous.tag == 'div':
-            rule.set('style', f'border:0;margin:6px 0;')
-    return ''.join(lxml_html.tostring(child, encoding='unicode') for child in root)
+            heading = child.text_content().strip()
+            if heading in SECTIONS:
+                section_id, label = SECTIONS[heading]
+                child.set('id', section_id)
+                sections.append((section_id, label))
+            elif heading in JOB_GROUPS:
+                child.tag = 'h2'
+                child.set('style', GROUP_STYLE)
+        elif child.tag == 'h3':
+            style = INVESTMENT_CARD if section_id == 'investments' else JOB_CARD
+            card = lxml_html.Element('div', style=style)
+            child.addprevious(card)
+            card.append(child)
+        elif child.tag in ('h2', 'hr'):
+            card = None
+        elif card is not None:
+            card.append(child)
+    return ''.join(lxml_html.tostring(child, encoding='unicode') for child in root), sections
 
 
 def render_draft_html(draft, embed=True):
@@ -236,7 +270,10 @@ def render_draft_html(draft, embed=True):
     else:
         charts = []
     rendered, attachments = render_email_html(markdown, embed=embed)
-    body = style_markdown_html(rendered)
+    body, sections = style_markdown_html(rendered)
+    if travel_html:
+        sections.insert(0, SECTIONS['Weather and driving today'])
+    index = section_index(sections)
     attachments = list(attachments) + ([(cid, data) for cid, data, _ in charts] if embed else [])
     date = visuals.get('date', '') if visuals else ''
     generated = f' · generated {visuals["generated"]}' if visuals and visuals.get('generated') else ''
@@ -245,17 +282,21 @@ def render_draft_html(draft, embed=True):
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
 <title>{title}</title>
-<style>@media only screen and (max-width:540px){{td.stack{{display:block!important;width:auto!important}}}}</style></head>
+<style>@media only screen and (max-width:540px){{
+td.stack{{display:block!important;width:auto!important}}
+td.report-body{{padding-left:12px!important;padding-right:12px!important}}
+td.report-header{{padding:20px 16px!important}}
+}}</style></head>
 <body style="margin:0;padding:0;background:{PAGE};">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{PAGE};border-collapse:collapse;">
 <tr><td align="center" style="padding:20px 10px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;border-collapse:separate;font-family:{FONT};">
-<tr><td style="background:{BRAND};background-image:linear-gradient(135deg,#1c3b5a 0%,#2a78d6 100%);border-radius:16px 16px 0 0;padding:26px 28px;">
-<div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#cde2fb;font-weight:700;">Good morning</div>
+<tr><td class="report-header" style="background:{BRAND};border-radius:16px 16px 0 0;padding:20px 24px;">
 <div style="font-size:26px;font-weight:800;color:#ffffff;margin-top:4px;">{title}</div>
 <div style="font-size:13px;color:#cde2fb;margin-top:6px;">{escape(date)}{escape(generated)}</div>
 </td></tr>
-<tr><td style="background:{CARD};border-radius:0 0 16px 16px;padding:4px 24px 28px;">
+<tr><td class="report-body" style="background:{CARD};border-radius:0 0 16px 16px;padding:4px 24px 24px;">
+{index}
 {travel_html}
 {body}
 </td></tr>
