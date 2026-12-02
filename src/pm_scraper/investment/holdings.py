@@ -25,6 +25,8 @@ class Holding:
     reported_on: date | None = None
     reported_value_eur: Decimal | None = None
     reported_open_profit_eur: Decimal | None = None
+    xetra_price_eur: Decimal | None = None
+    xetra_quoted_at: str | None = None
 
 
 def total_reported_amount(holdings, field):

@@ -24,6 +24,7 @@ from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
 from .research import broker_status, promotion_valid, quote, recommendations, timestamp, trading_cost
 from .transport import read_url
+from .xetra import fetch_references
 
 PORTFOLIO_ACCESS = {
     'portfolio-read-ok': 'The configured reporter could read the portfolio.',
@@ -43,6 +44,9 @@ INPUT_STATUS = {
     'feed-ok': 'The market feed provided rows for validation.',
     'strategy-pending': 'Independent buy-strategy validation and promotion are pending.',
     'strategy-ready': 'A validated buy strategy is configured.',
+    'xetra-ok': 'The delayed Xetra reference feed loaded.',
+    'xetra-unavailable': 'The delayed Xetra reference feed could not be loaded.',
+    'xetra-no-match': 'The Xetra file had no usable trades for the applicable holdings.',
 }
 XTB_INPUTS = {'XTB catalogue', 'XTB fees'}
 
@@ -202,7 +206,9 @@ def collect(source, started):
     else:
         feed_status = 'feed-ok' if rows else 'feed-empty'
     print(feed_status, file=sys.stderr)
-    if feed_status != 'feed-ok':
+    if feed_status == 'feed-unconfigured':
+        messages.append('No broker-verified feed for buy recommendations is configured.')
+    elif feed_status != 'feed-ok':
         messages.append(INPUT_STATUS[feed_status])
     elif catalog and not buy_quotes:
         messages.append('No market rows passed the XTB identity, availability and quote checks for buys.')
@@ -255,6 +261,28 @@ def collect(source, started):
                         messages.append(f'{symbol} is close-only at XTB.')
                     elif restriction == 'hours_unverified':
                         messages.append(f'{symbol} has unverified XTB trading hours.')
+            # Delayed external prints may value a confirmed holding for reference.
+            # They never supply a broker status, a sell trigger or a buy quote.
+            reference_lots = {}
+            for lot in open_lots:
+                instrument = monitorable.get(lot.symbol)
+                if (lot.symbol not in marks and instrument and lot.symbol.endswith('.DE')
+                        and lot.symbol not in identity_changed and instrument.restriction is None
+                        and instrument.currency == 'EUR' and lot.currency in (None, 'EUR')):
+                    reference_lots.setdefault(instrument.isin, []).append(lot)
+            if reference_lots:
+                try:
+                    references = fetch_references(cutoff, reference_lots.keys())
+                    print('xetra-ok' if references else 'xetra-no-match', file=sys.stderr)
+                    if not references:
+                        messages.append(INPUT_STATUS['xetra-no-match'])
+                    for isin, trade in references.items():
+                        for lot in reference_lots[isin]:
+                            lot.xetra_price_eur = trade['price_eur']
+                            lot.xetra_quoted_at = trade['quoted_at']
+                except (OSError, ValueError, TypeError, KeyError, ArithmeticError, EOFError):
+                    print('xetra-unavailable', file=sys.stderr)
+                    messages.append(INPUT_STATUS['xetra-unavailable'])
             members = ('corrida',) if 'corrida' in coverage else MEMBERS
             if open_lots or all(coverage.get(member, {}).get('complete_as_of') for member in members):
                 if all(lot.symbol in marks and lot.currency in (None, marks[lot.symbol]['currency']) for lot in open_lots):
@@ -355,6 +383,10 @@ def markdown(snapshot):
                     row += f' · reported value €{lot.reported_value_eur:,.2f}'
                 if lot.reported_open_profit_eur is not None:
                     row += f' · reported open P/L €{lot.reported_open_profit_eur:+,.2f}'
+            if lot.xetra_price_eur is not None:
+                reference_value = lot.xetra_price_eur * lot.quantity
+                quoted_at = timestamp(lot.xetra_quoted_at).strftime('%Y-%m-%d %H:%M UTC')
+                row += f' · delayed Xetra reference €{reference_value:,.2f} ({quoted_at})'
             lines.append(row)
         if value is not None:
             lines.append(f'- Market value of confirmed holdings €{value:,.2f}')
@@ -405,7 +437,7 @@ def attach(draft, source, started, *, save=False):
         command = [sys.executable, '-m', 'pm_scraper.investment.report', str(Path(source).resolve()), started]
         if save:
             command.append('--save')
-        result = subprocess.run(command, cwd=source, capture_output=True, text=True, timeout=48, check=True)
+        result = subprocess.run(command, cwd=source, capture_output=True, text=True, timeout=60, check=True)
         content = result.stdout
         if not content.startswith('# Daily Investment Report\n'):
             raise ValueError('Investment section is missing')

@@ -4,7 +4,7 @@ The development source lives in `src/pm_scraper/investment`, the static dashboar
 `site/investment`, and the private portfolio schema in `supabase/migrations`.
 The daily runner computes the investment section before writing its encrypted
 prepared draft. Delivery uses the existing 06:00 Lisbon target, Message-ID and
-receipt logic. Investment analysis has a 48-second timeout. Its subprocess
+receipt logic. Investment analysis has a 60-second timeout. Its subprocess
 output is captured and stays inside the encrypted draft. Validation never
 writes dashboard snapshots. The runner does not use broker credentials or
 place orders.
@@ -128,7 +128,21 @@ OMI ETF table. The buy strategy receives only real shares. Any market value
 shown is for confirmed holdings and requires a verified quote for every
 confirmed position.
 
-The feed currently accepts an HTTPS JSON document containing `rows`. Each
+For confirmed EUR holdings on XTB's German market, the daily report can use
+[Deutsche Börse's free delayed Xetra feed](https://www.mds.deutsche-boerse.com/mds-en/real-time-data/Delayed-data)
+as a reference when a broker-verified quote is missing. This requires no key or
+account. It checks the latest completed daily file and matches XTB catalogue
+ISINs against EUR Xetra order-book trades. The report and signed-in dashboard label the resulting position value and trade
+time as a delayed reference. The feed is scoped to
+private, noncommercial reporting under the
+[file service terms](https://mfs.deutsche-boerse.com/DETR-posttrade).
+The workflow keeps the raw file out of Git, logs, artifacts and Pages.
+An exchange trade establishes a reference price. Buy eligibility, sell-price
+triggers, executable quotes and historical strategy testing have separate
+data requirements. This source currently covers part of the German-market
+universe and the exchange retains the files for a short window.
+
+The broker-verified feed accepts an HTTPS JSON document containing `rows`. Each
 candidate row uses the following keys.
 
 - Identity and price data use `xtb_symbol`, `isin`, `currency`, `exchange`,

@@ -197,6 +197,26 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(snapshot[4], Decimal('135.00'))
         self.assertIn('Market value of confirmed holdings €135.00', markdown(snapshot))
 
+    def test_xetra_reference_prices_a_holding_without_triggering_a_trade(self):
+        from dataclasses import replace
+        from pm_scraper.investment.report import collect, markdown
+
+        share = replace(parse_catalog(CATALOG)['AAPL.US'], symbol='TEST.DE', currency='EUR')
+        catalog = dict(instruments={share.symbol: share}, excluded=[])
+        accounts = [dict(portfolio_member='corrida', latest_as_of='2026-11-30', complete_as_of=None,
+                         holdings=[dict(symbol=share.symbol, quantity='2', as_of='2026-11-30',
+                                        upload_id='test-upload', currency='EUR', target='90')])]
+        references = {share.isin: {'price_eur': Decimal('100'), 'quoted_at': '2026-11-30T16:30:00Z'}}
+        with (patch('pm_scraper.investment.report.fetch_catalog', return_value=catalog),
+              patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, [], None)),
+              patch('pm_scraper.investment.report.market_rows', return_value=None),
+              patch('pm_scraper.investment.report.confirmed_terms', return_value=None),
+              patch('pm_scraper.investment.report.fetch_references', return_value=references)):
+            snapshot = collect(ROOT, NOW.isoformat())
+        buys, sells, _, _, value, _, _, _ = snapshot
+        self.assertEqual((buys, sells, value), ([], [], None))
+        self.assertIn('delayed Xetra reference €200.00 (2026-11-30 16:30 UTC)', markdown(snapshot))
+
     def test_partial_sale_then_exit_and_close(self):
         buy = dict(id=1, kind='buy', occurred_at='2026-11-16T08:00:00Z', symbol='AAPL.US',
                    quantity='0.5', price='100', currency='USD', fx_eur='.9', fee_eur='1',

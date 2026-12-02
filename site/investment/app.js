@@ -290,9 +290,19 @@ async function refresh() {
     const completeUpload = accounts.find(account => account.portfolio_member === 'corrida')?.complete_as_of;
     table(byId('account-coverage'), ['Latest holdings date', 'Last full replacement'],
           [[latestUpload || 'Awaiting upload', completeUpload]]);
+    const currentHolding = ({ lot }) => {
+        const versions = positions.get(lot.symbol)?.versions;
+        return versions && Array.isArray(lot.upload_ids) && lot.upload_ids.length === versions.size
+            && lot.upload_ids.every(id => versions.has(id));
+    };
+    const xetraReferences = new Map((portfolioSummary?.lots || [])
+        .filter(lot => lot.xetra_price_eur && lot.xetra_quoted_at && currentHolding({ lot }))
+        .map(lot => [lot.symbol, lot]));
+    const euros = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
     const hasReportedMetrics = actualRows.some(row => row.market_value_eur || row.open_profit_eur);
     const positionHeaders = ['Symbol', 'Confirmed total', 'Planned exit'];
     if (hasReportedMetrics) positionHeaders.push('Reported as of', 'Value EUR', 'Open P/L EUR');
+    if (xetraReferences.size) positionHeaders.push('Delayed Xetra reference');
     table(byId('positions'), positionHeaders,
           [...positions].sort(([a], [b]) => a.localeCompare(b))
               .map(([symbol, { quantity, rows }]) => {
@@ -307,17 +317,17 @@ async function refresh() {
                       cells.push(figures?.market_value_eur || figures?.open_profit_eur ? figures.as_of : null,
                                  figures?.market_value_eur, figures?.open_profit_eur);
                   }
+                  if (xetraReferences.size) {
+                      const lot = xetraReferences.get(symbol);
+                      cells.push(lot ? euros.format(Number(lot.quantity) * Number(lot.xetra_price_eur))
+                          + ' · ' + lot.xetra_quoted_at.slice(0, 16).replace('T', ' ') + ' UTC' : null);
+                  }
                   return cells;
               }));
     byId('strategy-health').textContent = summary?.strategy?.version
         ? `${summary.strategy.version} · Independent evidence ${summary.strategy.evidence}`
         : 'No strategy has been promoted. Historical validation requires a licensed point-in-time dataset.';
     byId('holding-refresh-warning')?.remove();
-    const currentHolding = ({ lot }) => {
-        const versions = positions.get(lot.symbol)?.versions;
-        return versions && Array.isArray(lot.upload_ids) && lot.upload_ids.length === versions.size
-            && lot.upload_ids.every(id => versions.has(id));
-    };
     const sells = (portfolioSummary?.sells || []).filter(currentHolding);
     if (accounts.length && (portfolioSummary?.sells || []).length > sells.length) {
         const warning = document.createElement('p');
