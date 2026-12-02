@@ -8,6 +8,7 @@ from .calendar import next_session
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
+EVALUATION_VERSION = 2
 HORIZONS = (7, 30, 90, 180, 365)
 FACTORS = ('fcf_yield', 'roic', 'momentum_126', 'revenue_growth', 'interest_coverage')
 SKIP_SECTORS = {'Financials', 'Real Estate'}
@@ -104,7 +105,8 @@ def promotion_valid(promotion, cutoff, order_size_eur):
         evidence = promotion['evidence']
         evaluation = evidence['evaluation']
         metrics = evaluation['metrics']
-        if (evaluation['mode'] != 'frozen_holdout' or evaluation['version'] != promotion['version']
+        if (evaluation['mode'] != 'frozen_holdout' or evaluation.get('evaluation_version') != EVALUATION_VERSION
+                or evaluation['version'] != promotion['version']
                 or evaluation['horizon_days'] != promotion['holding_days']
                 or not re.fullmatch('[a-f0-9]{64}', evaluation['dataset_sha256'])
                 or not re.fullmatch('[a-f0-9]{40}', evaluation['evaluator_commit'])

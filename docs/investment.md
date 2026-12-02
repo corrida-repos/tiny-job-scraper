@@ -135,12 +135,30 @@ are excluded until they have suitable valuation models. The backtest CLI require
 point-in-time inputs, future execution bars, liquidity, corporate action and
 delisting treatment, historically applicable fees and an EUR total-return
 benchmark. It evaluates 7, 30, 90, 180 and 365-day holds with disjoint cohorts. It
-measures drawdown at cohort closes and cannot infer intra-hold drawdown. It
-does not promote a strategy automatically.
+measures drawdown at cohort closes. The strategy and EUR benchmark are compared
+over the full evaluation window, including periods when the strategy holds
+cash. Supply the benchmark close from before the start and a close on or
+before the end, within seven calendar days of each boundary. Holding-period
+benchmark returns are also reported. Turnover uses actual EUR entry and exit
+notionals divided by the fixed test budget. The report lists modeled execution
+costs and treats a supplied delisting payout as a net settlement. Compounded
+returns link independently sized cohort returns at the declared test budget.
+They do not model a continuously resized account.
 
 ```sh
 PYTHONPATH=src python -m pm_scraper.investment.backtest /private/dataset.json --start YYYY-MM-DD --end YYYY-MM-DD
 ```
+
+For walk-forward research, add `--walk-forward` and provide a `walk_forward`
+object with `minimum_train_observations` and a list of `folds`. Each fold
+specifies `train_start`, `train_end`, `test_start` and `test_end` in
+chronological order. The evaluator selects a strategy and horizon from
+training data by net Sharpe among candidates with positive benchmark excess
+and sufficient observations. It runs only that selection in the subsequent
+test window and retains all training results and losing test outcomes.
+Research and walk-forward runs must end before a declared frozen holdout
+starts. Production promotion requires an independently reviewed frozen
+evaluation using the current evaluation version.
 
 No independent historical dataset has been supplied and no out-of-sample
 performance has been established. The committed production promotion is

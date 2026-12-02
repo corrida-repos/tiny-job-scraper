@@ -144,7 +144,7 @@ class InvestmentTests(unittest.TestCase):
         data = {
             'research_through': '2026-02-28',
             'benchmark': {'name': 'Fixture EUR TR', 'total_return_eur': True,
-                          'levels': {'2026-03-02': 100, '2026-03-09': 101}},
+                          'levels': {'2026-02-27': 100, '2026-03-02': 100, '2026-03-09': 101, '2026-03-30': 104}},
             'fees': {'fixture': schedule},
             'signals': [{'cutoff': '2026-03-01T16:00:00Z', 'rows': candidates}],
             'bars': {'T4': [point(9, 110), point(1, 25), point(2, 100)]},
@@ -172,7 +172,16 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(result['metrics']['average_holding_days'], 7)
         self.assertFalse(result['eligible_for_promotion'])
         self.assertFalse(result['issues'])
-        self.assertAlmostEqual(result['metrics']['annualised_return'], (1.08 ** (365 / 7)) - 1)
+        self.assertAlmostEqual(result['metrics']['annualised_return'], (1.08 ** (365 / 29)) - 1)
+        self.assertAlmostEqual(result['metrics']['benchmark_annualised_return'], (1.04 ** (365 / 29)) - 1)
+        self.assertAlmostEqual(result['metrics']['gross_notional_turnover_in_cohorts'], 1.68)
+        self.assertEqual(result['metrics']['modeled_execution_costs_eur'], 0)
+        del data['benchmark']['levels']['2026-03-30']
+        missing = evaluate(data, horizon=7, start=date(2026, 3, 1),
+                           end=date(2026, 3, 30), version='value-v1')
+        self.assertIn('Missing benchmark levels at test window boundaries', missing['issues'])
+        self.assertIsNone(missing['metrics']['excess_return'])
+        data['benchmark']['levels']['2026-03-30'] = 104
         data['bars']['T4'] = [point(2, 100), dict(point(4, 0), delisting_settlement=True,
                                                  net_settlement_eur_per_share=0)]
         data['benchmark']['levels']['2026-03-04'] = 99
@@ -184,6 +193,53 @@ class InvestmentTests(unittest.TestCase):
         self.assertFalse(delisted['issues'])
         with self.assertRaises(ValueError):
             evaluate(data, horizon=7, start=date(2026, 2, 28), end=date(2026, 3, 30))
+
+    def test_walk_forward_freezes_training_selection_and_preserves_a_losing_test(self):
+        from pm_scraper.investment.backtest import evaluate_walk_forward, research_results
+
+        costs = {'half_spread': 0, 'slippage': 0, 'transaction_tax': 0, 'exchange_fee_eur': 0}
+        fees = {'zero_turnover_eur': 100000, 'commission': 0, 'minimum_eur': 0, 'conversion': 0}
+        prices = {2: 100, 9: 110, 11: 100, 18: 125, 22: 100, 29: 90}
+        rows = [dict(xtb_symbol=f'T{i}.DE', provider_symbol=f'T{i}', sector='Industrials', region='EU',
+                     tradable_at_cutoff=True, execution_type='fully_paid_cash_equity', additional_liability=False,
+                     available_at='2026-03-01T10:00:00Z', currency='EUR', fcf_yield=i, quantity_step=1, minimum=1)
+                for i in range(5)]
+        fold = dict(train_start='2026-03-01', train_end='2026-03-20',
+                    test_start='2026-03-21', test_end='2026-03-31')
+        data = {
+            'research_through': '2026-02-26',
+            'benchmark': {'name': 'Fixture EUR TR', 'total_return_eur': True, 'levels': {
+                '2026-02-27': 100, **{f'2026-03-{day:02d}': 100 for day in (*prices, 20, 31)},
+            }},
+            'fees': {'fixture': fees},
+            'signals': [dict(cutoff=f'2026-03-{day:02d}T16:00:00Z', rows=rows) for day in (1, 10, 21)],
+            'bars': {'T4': [dict(open_at=f'2026-03-{day:02d}T14:00:00Z', open=price, fx_eur=1, liquidity_ok=True,
+                                 cumulative_net_cash_eur=0, fee_schedule='fixture', prior_monthly_turnover_eur=0,
+                                 costs=costs) for day, price in prices.items()]},
+            'walk_forward': {'minimum_train_observations': 2, 'folds': [fold]},
+            'holdout_plan': {'test_start': '2026-04-02'},
+        }
+        start, end = date(2026, 3, 1), date(2026, 3, 31)
+        result = evaluate_walk_forward(data, start=start, end=end)
+        current = result['folds'][0]
+        self.assertEqual(len(current['training']), 25)
+        self.assertEqual(current['out_of_sample']['version'], 'value-v1')
+        self.assertEqual(current['out_of_sample']['horizon_days'], 7)
+        self.assertLess(current['out_of_sample']['metrics']['excess_return'], 0)
+        self.assertFalse(result['eligible_for_promotion'])
+        later = dict(data['bars']['T4'][-1], open_at='2026-04-03T14:00:00Z')
+        data['bars']['T4'].extend([later, later])
+        self.assertEqual(evaluate_walk_forward(data, start=start, end=end), result)
+        data['walk_forward']['minimum_train_observations'] = 3
+        self.assertIsNone(evaluate_walk_forward(data, start=start, end=end)['folds'][0]['out_of_sample'])
+        data['walk_forward']['folds'].append(dict(fold, test_start='2026-03-30'))
+        with self.assertRaisesRegex(ValueError, 'disjoint'):
+            evaluate_walk_forward(data, start=start, end=end)
+        data['walk_forward']['folds'].pop()
+        with self.assertRaisesRegex(ValueError, 'frozen holdout'):
+            evaluate_walk_forward(data, start=start, end=date(2026, 4, 3))
+        with self.assertRaisesRegex(ValueError, 'frozen holdout'):
+            research_results(data, start, date(2026, 4, 2))
 
     def test_timeout_keeps_remaining_report(self):
         draft = {'body_markdown': 'Jobs\n# Run notes\n\n- Saving: pending'}
@@ -262,7 +318,7 @@ class InvestmentTests(unittest.TestCase):
                              'independently_reviewed': True,
                              'evaluation': {
                                  'dataset_sha256': 'a' * 64, 'evaluator_commit': 'b' * 40,
-                                 'mode': 'frozen_holdout', 'version': VERSION, 'horizon_days': 30,
+                                 'mode': 'frozen_holdout', 'evaluation_version': 2, 'version': VERSION, 'horizon_days': 30,
                                  'budget_eur': '250', 'minimum_score': '.5',
                                  'test_start': '2024-01-01', 'test_end': '2026-11-01',
                                  'issues': [], 'metrics': {'observations': 20, 'excess_return': '.1'},
@@ -281,7 +337,7 @@ class InvestmentTests(unittest.TestCase):
         self.assertLessEqual(Decimal(result[0]['max_entry_cost_eur']), Decimal(250))
         self.assertFalse(recommendations(rows, instruments, NOW, dict(policy, order_size_eur='251')))
         evidence = policy['promotion']['evidence']['evaluation']
-        for field, rejected in [('mode', 'research'), ('version', 'value-v1'), ('horizon_days', 90),
+        for field, rejected in [('mode', 'research'), ('evaluation_version', 1), ('version', 'value-v1'), ('horizon_days', 90),
                                 ('minimum_score', '.51'), ('test_end', '2026-10-01'),
                                 ('issues', ['Missing execution price'])]:
             with self.subTest(field=field):

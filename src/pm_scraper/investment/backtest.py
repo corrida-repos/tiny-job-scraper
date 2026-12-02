@@ -8,10 +8,10 @@ from pathlib import Path
 from statistics import mean, pstdev
 
 from .portfolio import number
-from .research import CHALLENGERS, HORIZONS, VERSION, cash_equity, cash_quantity, scores, timestamp, trading_cost
+from .research import CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, cash_equity, cash_quantity, scores, timestamp, trading_cost
 
 
-def statistics(positions, benchmark):
+def statistics(positions, benchmark, elapsed, benchmark_wealth):
     returns = [row['return'] for row in positions]
     if not returns:
         return {'observations': 0}
@@ -22,32 +22,43 @@ def statistics(positions, benchmark):
         equity *= 1 + change
         peak = max(peak, equity)
         drawdown = min(drawdown, equity / peak - 1)
-    elapsed = (positions[-1]['exit'] - positions[0]['entry']).days
-    annualise = lambda wealth: wealth ** (365 / elapsed) - 1 if elapsed > 0 else None
-    periods = len(returns) * 365 / elapsed if elapsed > 0 else 0
+    annualise = lambda wealth: wealth ** (365 / elapsed) - 1
+    periods = len(returns) * 365 / elapsed
     vol = pstdev(returns)
     downside = mean(min(0, r) ** 2 for r in returns) ** .5
     positive, negative = sum(r for r in returns if r > 0), -sum(r for r in returns if r < 0)
     market = 1.0
     for change in benchmark_returns:
         market *= 1 + change
-    annual, annual_market = annualise(equity), annualise(market)
+    annual = annualise(equity)
+    annual_market = annualise(benchmark_wealth) if benchmark_wealth is not None else None
     return {
         'observations': len(positions), 'annualised_return': annual,
         'benchmark': benchmark, 'benchmark_annualised_return': annual_market,
-        'excess_return': annual - annual_market if annual is not None else None,
+        'benchmark_annualised_return_during_cohort_holds': annualise(market),
+        'excess_return': annual - annual_market if annual_market is not None else None,
         'sharpe_zero_risk_free': mean(returns) / vol * periods ** .5 if vol else None,
         'sortino_zero_target': mean(returns) / downside * periods ** .5 if downside else None,
         'max_drawdown_at_cohort_exits': drawdown, 'annualised_volatility': vol * periods ** .5,
         'win_rate': sum(r > 0 for r in returns) / len(returns),
         'profit_factor': positive / negative if negative else None,
-        'gross_notional_turnover_in_cohorts': len(returns) * 2,
+        'gross_notional_turnover_in_cohorts': sum(row['turnover'] for row in positions),
+        'modeled_execution_costs_eur': sum(row['cost_eur'] for row in positions),
         'average_holding_days': mean((r['exit'] - r['entry']).days for r in positions),
         'mean_return_in_up_markets': mean(r for r, b in zip(returns, benchmark_returns) if b >= 0)
         if any(b >= 0 for b in benchmark_returns) else None,
         'mean_return_in_down_markets': mean(r for r, b in zip(returns, benchmark_returns) if b < 0)
         if any(b < 0 for b in benchmark_returns) else None,
     }
+
+
+def benchmark_window(levels, start, end):
+    observations = {date.fromisoformat(day): level for day, level in levels.items()}
+    start_day = max((day for day in observations if start - timedelta(days=7) <= day < start), default=None)
+    end_day = max((day for day in observations if end - timedelta(days=7) <= day <= end), default=None)
+    if start_day is None or end_day is None or end_day < start:
+        raise ValueError('Missing benchmark levels at test window boundaries')
+    return float(number(observations[end_day], above_zero=True) / number(observations[start_day], above_zero=True))
 
 
 def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, minimum_score=Decimal(0)):
@@ -61,7 +72,8 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         raise ValueError('Score threshold must be between zero and one')
     bars = {}
     for symbol, series in data['bars'].items():
-        ordered = sorted(((timestamp(point['open_at']), point) for point in series), key=lambda bar: bar[0])
+        parsed = ((timestamp(point['open_at']), point) for point in series)
+        ordered = sorted((bar for bar in parsed if bar[0].date() <= end), key=lambda bar: bar[0])
         if len(ordered) != len({time for time, _ in ordered}) or any(
             point.get('delisting_settlement') is True for _, point in ordered[:-1]
         ):
@@ -70,6 +82,12 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
     costs = data['fees']
     output = []
     issues = []
+    levels = data['benchmark']['levels']
+    try:
+        benchmark_wealth = benchmark_window(levels, start, end)
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        issues.append('Missing benchmark levels at test window boundaries')
+        benchmark_wealth = None
     free_after = None
     for event in sorted(data['signals'], key=lambda row: timestamp(row['cutoff'])):
         cutoff = timestamp(event['cutoff'])
@@ -85,7 +103,11 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         _, row = ranked[0]
         series = bars.get(row['provider_symbol'], [])
         future = [(time, point) for time, point in series if cutoff < time]
-        if not future or future[0][1].get('delisting_settlement') is True:
+        if not future:
+            if day + timedelta(days=7) <= end:
+                issues.append('Missing next session or delisting execution data')
+            continue
+        if future[0][1].get('delisting_settlement') is True:
             issues.append('Missing next session or delisting execution data')
             continue
         entry_time, entry = future[0]
@@ -97,13 +119,11 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         exit_event = next(((time, point) for time, point in future[1:]
                            if time.date() >= deadline or point.get('delisting_settlement') is True), None)
         if not exit_event:
-            if deadline <= end:
+            if deadline + timedelta(days=7) <= end:
                 issues.append('Missing exit, suspension or corporate action data')
             continue
         closed_time, exit_bar = exit_event
         closed = closed_time.date()
-        if closed > end:
-            continue
         # The feed must pre-reconcile split-adjusted execution units and cash distributions.
         try:
             settlement = exit_bar.get('delisting_settlement') is True
@@ -123,30 +143,34 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                 issues.append('Cash budget did not support the historical order minimum')
                 continue
             entry_gross = quantity * price * entry_fx
-            invested = entry_gross + cost(entry_gross)
+            entry_cost = cost(entry_gross)
+            invested = entry_gross + entry_cost
             if settlement:
                 # The verified settlement value is net EUR per split-adjusted share.
                 exit_value = quantity * number(exit_bar['net_settlement_eur_per_share'])
+                gross_exit = exit_cost = Decimal(0)
             else:
                 gross_exit = quantity * number(exit_bar['open'], above_zero=True) * number(exit_bar['fx_eur'], above_zero=True)
-                exit_value = gross_exit - trading_cost(gross_exit, exit_bar['prior_monthly_turnover_eur'],
-                                                       row['currency'], costs[exit_bar['fee_schedule']], exit_bar['costs'])
+                exit_cost = trading_cost(gross_exit, exit_bar['prior_monthly_turnover_eur'], row['currency'],
+                                         costs[exit_bar['fee_schedule']], exit_bar['costs'])
+                exit_value = gross_exit - exit_cost
             distributions = number(exit_bar['cumulative_net_cash_eur']) - number(entry['cumulative_net_cash_eur'])
             if exit_value < 0 or distributions < 0:
                 raise ValueError('Execution would require additional cash')
             pnl = exit_value + distributions * quantity - invested
-            market_start = number(data['benchmark']['levels'][str(opened)], above_zero=True)
-            market_end = number(data['benchmark']['levels'][str(closed)], above_zero=True)
+            market_start = number(levels[str(opened)], above_zero=True)
+            market_end = number(levels[str(closed)], above_zero=True)
         except (ValueError, KeyError, TypeError, ArithmeticError):
             issues.append('Execution price, corporate action, costs or benchmark missing')
             continue
         # Include cash left idle when the budget cannot buy another increment.
         output.append({'entry': opened, 'exit': closed, 'return': float(pnl / size),
+                       'turnover': float((entry_gross + gross_exit) / size), 'cost_eur': float(entry_cost + exit_cost),
                        'benchmark': float(market_end / market_start - 1)})
         free_after = closed_time
     return {'version': version, 'horizon_days': horizon, 'test_start': start.isoformat(),
             'test_end': end.isoformat(), 'issues': issues,
-            'metrics': statistics(output, data['benchmark']['name']),
+            'metrics': statistics(output, data['benchmark']['name'], (end - start).days, benchmark_wealth),
             'eligible_for_promotion': False}
 
 
@@ -166,9 +190,56 @@ def evaluate_frozen(raw, *, expected_sha256, start, end):
     result = evaluate(data, horizon=plan['horizon_days'], start=start, end=end,
                       size=budget, version=plan['version'], minimum_score=threshold)
     return {
-        'mode': 'frozen_holdout', 'dataset_sha256': digest,
+        'mode': 'frozen_holdout', 'dataset_sha256': digest, 'evaluation_version': EVALUATION_VERSION,
         'budget_eur': str(budget), 'minimum_score': str(threshold), **result,
     }
+
+
+def research_results(data, start, end):
+    holdout = data.get('holdout_plan')
+    if holdout is not None and end >= date.fromisoformat(holdout['test_start']):
+        raise ValueError('Research must finish before the frozen holdout starts')
+    return [evaluate(data, horizon=h, start=start, end=end, version=version)
+            for version in CHALLENGERS for h in HORIZONS]
+
+
+def evaluate_walk_forward(data, *, start, end):
+    plan = data['walk_forward']
+    minimum = plan['minimum_train_observations']
+    folds = []
+    previous_test_end = None
+    for fold in plan['folds']:
+        train_start, train_end, test_start, test_end = (
+            date.fromisoformat(fold[key]) for key in ('train_start', 'train_end', 'test_start', 'test_end')
+        )
+        if not (start <= train_start < train_end < test_start < test_end <= end):
+            raise ValueError('Walk-forward fold is outside research bounds or training overlaps the test')
+        if previous_test_end is not None and previous_test_end >= test_start:
+            raise ValueError('Walk-forward test periods must be ordered and disjoint')
+        previous_test_end = test_end
+        folds.append((train_start, train_end, test_start, test_end))
+    if not folds or type(minimum) is not int or minimum < 2:
+        raise ValueError('Walk-forward research needs folds and a minimum of two training observations')
+    holdout = data.get('holdout_plan')
+    if holdout is not None and end >= date.fromisoformat(holdout['test_start']):
+        raise ValueError('Walk-forward research must finish before the frozen holdout starts')
+    results = []
+    for train_start, train_end, test_start, test_end in folds:
+        training = research_results(data, train_start, train_end)
+        eligible = [row for row in training if not row['issues']
+                    and row['metrics']['observations'] >= minimum
+                    and row['metrics'].get('sharpe_zero_risk_free') is not None
+                    and row['metrics'].get('excess_return') is not None
+                    and row['metrics']['excess_return'] > 0]
+        selected = max(eligible, key=lambda row: (row['metrics']['sharpe_zero_risk_free'],
+                                                  row['metrics']['excess_return']), default=None)
+        test = (evaluate(data, horizon=selected['horizon_days'], start=test_start, end=test_end,
+                         version=selected['version']) if selected else None)
+        results.append({'train_start': str(train_start), 'train_end': str(train_end),
+                        'test_start': str(test_start), 'test_end': str(test_end),
+                        'training': training, 'out_of_sample': test})
+    return {'mode': 'walk_forward_research', 'minimum_train_observations': minimum,
+            'folds': results, 'eligible_for_promotion': False}
 
 
 def main():
@@ -176,7 +247,9 @@ def main():
     parser.add_argument('dataset', type=Path)
     parser.add_argument('--start', type=date.fromisoformat, required=True)
     parser.add_argument('--end', type=date.fromisoformat, required=True)
-    parser.add_argument('--frozen-sha256', help='Evaluate only the candidate recorded in the frozen holdout')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--frozen-sha256', help='Evaluate only the candidate recorded in the frozen holdout')
+    mode.add_argument('--walk-forward', action='store_true', help='Run the predeclared research folds')
     args = parser.parse_args()
     raw = args.dataset.read_bytes()
     if args.frozen_sha256:
@@ -184,10 +257,9 @@ def main():
                          indent=2, allow_nan=False))
         return
     data = json.loads(raw, parse_float=Decimal)
-    print(json.dumps({'mode': 'research', 'dataset_sha256': sha256(raw).hexdigest(),
-                      'results': [evaluate(data, horizon=h, start=args.start, end=args.end, version=version)
-                                  for version in CHALLENGERS for h in HORIZONS]},
-                     indent=2, allow_nan=False))
+    result = (evaluate_walk_forward(data, start=args.start, end=args.end) if args.walk_forward else
+              {'mode': 'research', 'results': research_results(data, args.start, args.end)})
+    print(json.dumps({**result, 'dataset_sha256': sha256(raw).hexdigest()}, indent=2, allow_nan=False))
 
 
 if __name__ == '__main__':
