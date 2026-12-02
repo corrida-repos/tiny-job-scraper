@@ -7,7 +7,7 @@ The next scheduled run reads those settings automatically. No ChatGPT session,
 new deployment, or secret changes are needed.
 
 To preview a change, run **Actions → Daily PM jobs → Run workflow**, leave
-`send_email` false and `freshness_days` set to `configured`. This retrieves jobs
+`send_email` false. This retrieves jobs
 using your settings without emailing or updating production state. The normal
 08:00 Europe/Lisbon schedule continues independently.
 
@@ -29,11 +29,11 @@ These are the current defaults; the committed JSON file is authoritative.
 | `max_abroad_calendar_days_per_quarter` | `7` | Maximum required days abroad per quarter, including transit and all trips. Valid range: 0–90. Annual averages and ambiguous travel percentages do not establish compliance. |
 | `exclude_mandatory_coding` | `true` | Reject mandatory code-writing or coding assessments. Set `false` to stop using this as an exclusion. |
 | `exclude_shift_on_call` | `true` | Reject recognized required shift/on-call/weekend patterns. Set `false` to stop using this as an exclusion. |
-| `max_post_age_days` | `2` | Accepted posting/repost date must fall within this many days before the run. `2` = 48 hours; `7` = one week. Valid range: 1–30. Scheduled runs use this value. |
+| `max_post_age_days` | `1` | Accepted posting/repost date must fall within this many days before the run. `1` means 24 hours. Valid range: 1–30. Both daily job sections use this value. |
 | `accept_employer_dates` | `true` | Accept employer-declared publication and repost dates, while preserving earliest original dates. Set `false` to require original-publication evidence. Modification/creation dates do not qualify. |
 | `include_potential_matches` | `true` | Include review-status roles alongside verified eligible roles, subject to the freshness switches below. Set `false` to report only verified eligible roles. Hard failures remain excluded. |
-| `include_unknown_freshness` | `true` | Include roles lacking an accepted publication date or sufficient date precision, labelled **Unknown freshness**. Requires `include_potential_matches=true`. Known old postings are excluded unless there is a fresh employer-declared repost. |
-| `include_future_dated` | `true` | Include roles whose available posting date is in the future, labelled **Unknown freshness**, the same category as missing original-date evidence. They remain unverified potential matches, rather than verified recent postings. Requires `include_potential_matches=true`. |
+| `include_unknown_freshness` | `false` | Set to `true` to include roles lacking an accepted publication date or sufficient date precision, labelled **Unknown freshness**. Requires `include_potential_matches=true`. Known old postings are excluded unless there is a fresh employer-declared repost. |
+| `include_future_dated` | `false` | Set to `true` to include roles whose available posting date is in the future, labelled **Unknown freshness**, the same category as missing original-date evidence. They remain unverified potential matches, rather than verified recent postings. Requires `include_potential_matches=true`. |
 
 Supported language names (use these exact names): English, Portuguese, Spanish,
 German, French, Dutch, Italian, Polish, Czech, Danish, Swedish, Norwegian,
@@ -98,6 +98,5 @@ the actual committed settings on every code/configuration push and daily run.
 `accept_employer_dates` is currently `true`: employer-declared posting/repost dates
 can establish freshness within `max_post_age_days`. Set it to `false` to require
 original-publication evidence. Neither mode treats modification, internal creation
-or first-seen timestamps as fresh publication. Missing years and future dates
-remain Unknown Freshness. Individual date evidence stays in the audit and is
+or first-seen timestamps as fresh publication. Postings with insufficient date evidence and future dates are excluded from the daily email by default. Individual date evidence stays in the audit and is
 omitted from the report, including per-position Cons.

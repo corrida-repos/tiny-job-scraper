@@ -151,7 +151,7 @@ def prepare_email(pairs, payload, saving='Local report generated; durable saving
         category = 'Verified Freshness' if pair[1].checks['freshness']['status'] == 'pass' else 'Unknown Freshness'
         freshness_groups[category].setdefault(pair[0].company_id, []).append(pair)
     selected = [pair for companies in freshness_groups.values() for jobs in companies.values() for pair in jobs]
-    freshness_hours = payload.get('freshness_hours', 48)
+    freshness_hours = payload.get('freshness_hours', 24)
     lines = []
     current_freshness = None
     current_company = None

@@ -10,7 +10,7 @@ from .data_boards import employers
 from .models import parse_date
 
 
-def section(results, now, hours, first, *, expected_count=None):
+def section(results, now, hours, *, expected_count=None):
     candidates = []
     undated = 0
     seen = set()
@@ -27,11 +27,6 @@ def section(results, now, hours, first, *, expected_count=None):
             age = (now - date).total_seconds() / 3600
             if 0 <= age <= hours:
                 candidates.append((age, company, match))
-    before = len(candidates)
-    if first and before > 20:
-        while hours > 1 and len(candidates) > 20:
-            hours = max(1, hours // 2)
-            candidates = [row for row in candidates if row[0] <= hours]
     lines = ['# Jobs for Cucu', '']
     complete = sum(company['complete'] for company in results)
     lines += [f'{len(results)} employers checked · {complete} source scopes complete · {hours}-hour posting window.',
@@ -40,8 +35,6 @@ def section(results, now, hours, first, *, expected_count=None):
         missing = expected_count - len(results)
         noun = 'employer' if missing == 1 else 'employers'
         lines += [f'{missing} {noun} did not finish this run.', '']
-    if first and before > 20:
-        lines += [f'The first scan found {before} fresh matches. The data section now uses a {hours}-hour window.', '']
     previous = None
     for _, company, match in sorted(candidates, key=lambda row: (
             bool(row[2]['unknown']), row[1]['rank'], row[0], row[2]['title'])):
@@ -64,10 +57,10 @@ def section(results, now, hours, first, *, expected_count=None):
     gaps = [f'{clean(c["name"])} ({clean(c["status"])})' for c in results if not c['complete']]
     if gaps:
         lines += ['## Data source coverage', '', 'Incomplete or inaccessible boards: '+', '.join(gaps)+'.', '']
-    return '\n'.join(lines), hours
+    return '\n'.join(lines)
 
 
-def attach_data_report(draft, source, reports, meta, started, freshness_days):
+def attach_data_report(draft, source, reports, started, freshness_days):
     if not (Path(source) / 'config/data-employers.json').is_file():
         return
     path = reports / 'data-scan.jsonl'
@@ -82,11 +75,8 @@ def attach_data_report(draft, source, reports, meta, started, freshness_days):
         results = [company for company in results if company['rank'] in active_ranks]
         if not results:
             raise ValueError('No boards completed')
-        previous = meta.get('data_freshness_hours')
-        content, hours = section(results, parse_date(started), previous or freshness_days * 24, previous is None,
-                                 expected_count=len(active_ranks))
-        if any(c['complete'] or c['listed'] for c in results):
-            meta['data_freshness_hours'] = hours
+        content = section(results, parse_date(started), freshness_days * 24,
+                          expected_count=len(active_ranks))
     except (OSError, ValueError, subprocess.SubprocessError):
         content = '# Jobs for Cucu\n\nData retrieval was unavailable for this run.\n'
     before, marker, after = draft['body_markdown'].partition('\n# Run notes\n')

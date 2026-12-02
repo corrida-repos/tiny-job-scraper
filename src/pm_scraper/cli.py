@@ -45,7 +45,7 @@ def atomic(path, content):
 
 def md(value):return str(value or '').replace('|','\\|').replace('\n',' ')
 
-def export(out,results,pairs,delivery,selected,started,finished,requests,freshness_hours=48,criteria=None):
+def export(out,results,pairs,delivery,selected,started,finished,requests,freshness_hours=24,criteria=None):
     health=[r.summary() for r in sorted(results,key=lambda x:x.company)]
     counts=Counter(a.status for j,a in pairs)
     payload={'freshness_hours':freshness_hours,'started_at':started,'finished_at':finished,'http_requests':requests,'coverage':{'sources':len(results),'complete':sum(r.complete and r.status=='ok' for r in results),'attention':sum(not r.complete or r.status!='ok' for r in results)},'counts':dict(counts),'sources':health,
@@ -149,7 +149,7 @@ def main(argv=None):
         except Exception as error:
             # A failed attempt also needs a fresh artifact, never yesterday's
             # email or an empty-success report. Preserve the failure exit code.
-            payload = {'freshness_hours': (args.max_post_age_days or 2)*24, 'started_at': started, 'finished_at': utcnow().isoformat(),
+            payload = {'freshness_hours': (args.max_post_age_days or 1)*24, 'started_at': started, 'finished_at': utcnow().isoformat(),
                        'coverage': {'sources': 0, 'complete': 0, 'attention': 1},
                        'counts': {}, 'jobs': [], 'sources': [
                            {'company': 'Run failure', 'status': type(error).__name__,

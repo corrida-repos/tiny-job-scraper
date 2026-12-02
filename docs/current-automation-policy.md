@@ -20,37 +20,23 @@ the description) is a hard exclusion (`work_location`) unless the role is
 explicitly remote. Country-only labels (e.g. "Portugal") and labels offering a
 nearby northern location are not treated as dictated elsewhere.
 
-Current publication-date policy: accept employer-declared posting and repost
-dates within the configured 48-hour window (`accept_employer_dates: true`).
-This supersedes original-publication-only requirements below. Preserve original
-publication separately; a fresh repost of an older vacancy can qualify. Employer
-publication, release, opening and locale-qualified posting-start dates are usable;
-modification, internal creation and first-observed timestamps never prove freshness.
-Date-only employer postings today can qualify without inventing a clock time;
-dates overlapping the old edge of the window remain uncertain. Future dates remain
-Unknown Freshness. Yearless labels are retained without guessing a year.
-Keep individual date evidence in the audit, not the report or per-position Cons.
-Preserve the Verified Freshness / Unknown Freshness grouping. Historical observations can establish
-age when no usable current publication/repost date exists, but cannot defeat a
-fresh employer-declared repost. All other hard filters remain enforced.
+Both daily job sections use the 24 hours before the run started. Employer-declared
+posting and repost dates can establish freshness. The audit preserves original
+publication evidence. Date-only postings qualify when the available date
+establishes freshness. Future dates and insufficient date evidence stay outside
+the email. Previous reports do not affect selection, and there is no per-section
+job cap. Within a report, location editions of the same vacancy can still be
+grouped together. Prepared delivery retries use their original draft.
 
 Date recovery matches public JobPosting data to job identifiers/canonical URLs,
 including Intellias' job-specific schema with a malformed corporate title. Extra
 date-only lookups are optional, cached, limited to 12 per source, and share source
 time/detail budgets. Their failure never becomes a claim of complete date evidence.
 
-Report hierarchy: freshness category, then company, then position. Show
-**Verified Freshness** first and **Unknown Freshness** second as level-one
-headings, omitting empty categories. The latter includes future-dated postings.
-Within each category, preserve employer priority and group positions beneath
-unnumbered level-two company headings, with each company's logo beside its name
-and careers link once. Use unnumbered level-three position subheadings, with the
-title explicitly bold, followed by its job link and Pros/Cons. Remove gender-only
-parentheses such as (f/m/div.) from displayed titles; retain original audit titles.
-Remove empty comma/semicolon fragments while preserving salary numbers.
-Do not repeat the freshness category as a badge on each position. Keep Run notes
-as a separate final top-level section. This hierarchy supersedes the historical
-global company-first layout described below.
+Report hierarchy: verified freshness, then company, then position. Preserve
+employer priority, company logos and careers links. Use unnumbered, bold position
+headings followed by the job link and concise Pros and Cons. Keep Run notes as
+a separate section at the end.
 
 Report duplicate handling: show country/location editions of the same employer,
 title and substantive duties once, preferring Braga, Porto, then Portugal.
@@ -59,23 +45,6 @@ differ; retain the chosen edition's salary, date and requirements. Preserve all
 raw candidates and alternative links in the audit. Different duties, application
 questions, work models or non-geographic assessment outcomes remain separate.
 Distinct same-location postings without explicit remote evidence remain separate.
-
-Unknown freshness only relaxes date reporting. It never overrides a hard failure
-for residence, attendance, Portugal eligibility, experience, languages, travel,
-coding or on-call duties. Explicit on-site/presencial roles are excluded even
-when another field says remote or supplies a weekly attendance count. Compatible
-hybrid roles remain limited to three nearby office days per week. Unavailable
-Greenhouse application requirements remain explicit uncertainties on potential matches.
-
-Current freshness display update (supersedes the historical strict gate below):
-include otherwise non-rejected roles with insufficient original-date evidence,
-labelled **Unknown freshness**. Include future-dated postings too, labelled
-**Unknown freshness**. Both cases share one report category and remain review-status potential matches and
-must have no known failure of another hard requirement. Keep verified original dates older than
-the saved 48-hour window excluded. These display exceptions are controlled by
-`include_unknown_freshness` and `include_future_dated`, both currently enabled;
-they also require potential-match reporting to be enabled. Preserve residence,
-experience, language, travel, coding and attendance exclusions.
 
 Residence rule: the candidate lives in Santo Tirso, Porto. Exclude mandatory
 residence/relocation outside the configured Porto/Braga area, even when a role
@@ -86,7 +55,7 @@ remain potential matches with application requirements clearly marked unconfirme
 The active GitHub runner reads [config/criteria.json](../config/criteria.json).
 Its supported settings supersede the corresponding default values in the
 historical task instructions below. See [configuring criteria](configuring-criteria.md).
-Current defaults remain 48-hour freshness, four years' mandatory experience,
+Current defaults are 24-hour freshness, four years' mandatory experience,
 three nearby office days/week and seven days abroad/quarter. GitHub Actions runs
 independently of ChatGPT and the old Library workflow.
 

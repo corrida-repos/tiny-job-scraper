@@ -32,12 +32,9 @@ email explicitly provides weather-only comparisons. See
 
 ## Daily output
 
-The report and email group positions by **Verified Freshness / Unknown Freshness
-→ Company → Position**. Company priority is preserved within each freshness
-category; future-dated roles share Unknown Freshness. Category labels appear
-once per section. Company names include official-site logos; company and position
-headings are unnumbered. Job titles remain bold subheadings, with gender-only
-suffixes removed from display. Original titles and evidence remain in the audit.
+The daily email groups positions with verified freshness by company. Company
+names include logos and unnumbered headings, and job titles use bold subheadings.
+The audit retains original titles and posting evidence.
 
 | File | Purpose |
 |---|---|
@@ -67,7 +64,7 @@ the following list describes the current defaults.
 - Exclude jobs requiring residence or relocation outside the permitted Porto/Braga area. Explicit residence requirements override remote labels; Greenhouse application questions are checked as well as descriptions.
 - **No more than seven calendar days abroad in any quarter**, across all business trips, onboarding, training, retreats/offsites and transit. Annual averages and percentages alone do not establish this cap.
 - Mandatory languages limited to Portuguese, English and Spanish.
-- Verified original publication within 48 hours of run start qualifies as fresh. Roles lacking sufficient date evidence are included as **Unknown freshness**; future-dated postings are also included as **Unknown freshness**. Both remain unverified potential matches. Verified original dates older than 48 hours are excluded. Last-published, refreshed, modified and first-seen timestamps are not accepted as original publication.
+- Both jobs sections use the 24 hours preceding the run start. Verified employer posting or repost dates qualify. Older, future-dated and unverified postings are excluded from the email. Earlier emails do not affect job selection.
 - No salary threshold or ranking effect; explicit gross annual EUR45k+ salary is an optional positive in the email draft.
 - Mandatory experience minimums above five years are excluded; ambiguous requirements remain in review.
 - Only the configured 56 employers; no inferred sector exclusion. Bosch and Vestas remain included.
@@ -170,12 +167,12 @@ PYTHONPATH=src .venv/bin/python -m pm_scraper.coverage_check --source noesis --a
 
 The diagnostic retains only `source-health.json` and `summary.md`; its database,
 candidate details and email drafts are discarded. It uses the saved screening
-criteria, currently a 48-hour freshness window. The daily schedule is independent.
+criteria, currently a 24-hour freshness window. The daily schedule is independent.
 
 See [coverage status](docs/coverage-status.md) for the public HTML/sitemap readers
 and historical investigations. The active Top 56 excludes COCUS, Float, JTA and
 Namecheap; historical audits and job/delivery records remain preserved. Scheduled
-runs use the saved freshness window, currently 48 hours.
+runs use the saved freshness window, currently 24 hours.
 
 ### Ranked data engineering roles
 
@@ -192,7 +189,9 @@ For example, `--rank 30 --rank 79` checks Consort Group and Infineon.
 A complete source status applies to the inventory or search scope the reader
 checks. Capgemini and the SuccessFactors searches use their Portugal scopes.
 
-The first data section starts with the daily posting window. If more than 20 distinct dated matches qualify, it halves that section’s window until at most 20 remain or it reaches one hour. Unknown and future dates are excluded. The selected window is saved in encrypted production metadata when the draft is checkpointed. Validation runs do not change production settings. A delivery retry uses the prepared email.
+The data section uses the same rolling 24-hour window as the PM section and
+includes every distinct match in that window. Delivery retries use the prepared
+email.
 
 ### Daily Investment Report
 

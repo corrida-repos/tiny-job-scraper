@@ -2,7 +2,7 @@
   "timezone": "Europe/Lisbon",
   "home": "Santo Tirso, Portugal",
   "require_portugal_eligibility": false,
-  "max_post_age_days": 2,
+  "max_post_age_days": 1,
   "accept_employer_dates": true,
   "max_office_days_per_week": 3,
   "max_abroad_calendar_days_per_quarter": 7,
@@ -156,6 +156,6 @@
     "Leca do Balio",
     "Santo Tirso"
   ],
-  "include_unknown_freshness": true,
-  "include_future_dated": true
+  "include_unknown_freshness": false,
+  "include_future_dated": false
 }

@@ -10,14 +10,6 @@ on:
         description: 'Remove saved daily audits from active state without sending email'
         type: boolean
         default: false
-      freshness_days:
-        description: 'Use saved criteria or a freshness override for this manual run'
-        type: choice
-        options:
-          - 'configured'
-          - '2'
-          - '7'
-        default: 'configured'
   schedule:
     # Prepare at 04:33 Lisbon and hold delivery until 06:00.
     - cron: '33 4 * * *'
@@ -66,7 +58,6 @@ jobs:
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
           SEND_EMAIL: ${{ github.event_name == 'schedule' || inputs.send_email }}
           PURGE_DAILY_AUDIT: ${{ inputs.purge_daily_audit }}
-          FRESHNESS_DAYS: ${{ github.event_name == 'workflow_dispatch' && inputs.freshness_days || 'configured' }}
           PYTHONPATH: src
         run: |
           git -C ../encrypted-state config user.name github-actions[bot]
@@ -74,7 +65,6 @@ jobs:
           args=()
           if [ "$SEND_EMAIL" = true ]; then args+=(--send); fi
           if [ "$PURGE_DAILY_AUDIT" = true ]; then args+=(--purge-daily-audit); fi
-          if [ "$FRESHNESS_DAYS" != configured ]; then args+=(--freshness-days "$FRESHNESS_DAYS"); fi
           python -m pm_scraper.actions_runner --state-checkout ../encrypted-state "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: always()

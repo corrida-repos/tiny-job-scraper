@@ -133,11 +133,9 @@ classic token). Existing Git contents access already supports ordinary pushes.
 Do not paste tokens or passwords into chat. The cloud environment's network
 allowlist does not control GitHub-hosted runners' outbound network access.
 
-## One-off freshness override
+## Daily job freshness
 
-Manual dispatch defaults to `freshness_days=configured`, which reads
-`config/criteria.json`. Scheduled events also use the saved criteria (currently
-two days / 48 hours). Choose `2` or `7` for a one-run freshness override; it is
-recorded in encrypted run metadata and the report, without rewriting the settings
-file. Previous manual choices do not affect the next scheduled run. See
-[criteria configuration](../docs/configuring-criteria.md) for persistent changes.
+Scheduled and manually dispatched runs use the same rolling 24-hour job window
+from [the saved criteria](../docs/configuring-criteria.md). Local diagnostics
+can still use `python run.py run --max-post-age-days N`. Retry of a prepared
+report uses the original draft and cutoff.

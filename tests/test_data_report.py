@@ -281,15 +281,20 @@ class DataReportTests(unittest.TestCase):
         self.assertEqual(job.workplace, 'unknown')
         self.assertIn('remote arrangement', DataRoles().evaluate(job)['unknown'])
 
-    def test_freshness_boundary_and_retry(self):
-        for count, first, expected in [(20, True, 48), (21, True, 12), (21, False, 48)]:
-            c = company(count)
-            c['matches'] += [dict(c['matches'][0]), dict(c['matches'][0], url='https://example.org/jobs/u', date=None)]
-            report, hours = section([c], NOW, 48, first)
-            self.assertEqual(hours, expected)
-            self.assertIn('1 with unknown posting dates', report)
+    def test_rolling_window_includes_all_matches_and_excludes_unverified_dates(self):
+        c = company(26)
+        c['matches'] += [
+            dict(c['matches'][0]),
+            dict(c['matches'][0], url='https://example.org/jobs/u', date=None),
+            dict(c['matches'][0], url='https://example.org/jobs/f', date=(NOW + timedelta(seconds=1)).isoformat()),
+        ]
+        report = section([c], NOW, 24)
+        self.assertIn('25 matching vacancies. 1 with unknown posting dates', report)
+        self.assertIn('[View job](https://example.org/jobs/24)', report)
+        self.assertNotIn('[View job](https://example.org/jobs/25)', report)
+        self.assertNotIn('[View job](https://example.org/jobs/f)', report)
 
-    def test_same_email_design_and_persisted_window(self):
+    def test_same_email_design_uses_daily_window(self):
         with TemporaryDirectory() as temp:
             path = Path(temp)
             (path/'config').mkdir()
@@ -297,11 +302,11 @@ class DataReportTests(unittest.TestCase):
             excluded = dict(company(1), rank=134, name='Vestas')
             (path/'data-scan.jsonl').write_text('\n'.join(map(json.dumps, [company(21), excluded])) + '\n')
             draft = dict(subject='Daily report', body_markdown='PM roles\n\n# Run notes\n\n- Saving: pending')
-            meta = {}
             with (patch('pm_scraper.data_report.subprocess.run'),
                   patch('pm_scraper.data_report.employers', return_value=[{'rank': 1}, {'rank': 2}])):
-                attach_data_report(draft, path, path, meta, NOW.isoformat(), 2)
-            self.assertEqual(meta['data_freshness_hours'], 12)
+                attach_data_report(draft, path, path, NOW.isoformat(), 1)
+            self.assertIn('24-hour posting window', draft['body_markdown'])
+            self.assertIn('21 matching vacancies', draft['body_markdown'])
             body = render_draft_html(draft, embed=False)[0]
             self.assertLess(body.index('PM roles'), body.index('Jobs for Cucu'))
             self.assertLess(body.index('Jobs for Cucu'), body.index('Run notes'))

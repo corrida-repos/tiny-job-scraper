@@ -176,7 +176,7 @@ def set_saving(draft, note):
     draft['body_markdown'] = re.sub(r'^- Saving:.*$', '- Saving: '+note, draft['body_markdown'], flags=re.M)
 
 
-def failure_draft(started, kind, freshness_days=2):
+def failure_draft(started, kind, freshness_days=1):
     from .daily import prepare_email
     payload = {'freshness_hours':freshness_days*24, 'started_at':started, 'coverage':{'sources':0,'complete':0,'attention':1},
                'sources':[{'company':'Runner','status':kind,'complete':False,'messages':[]}], 'jobs':[], 'counts':{}}
@@ -305,7 +305,7 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
             draft['run_marker'] = marker
             draft['body_markdown'] = draft['body_markdown'].replace(old_marker, marker)
             from .data_report import attach_data_report
-            attach_data_report(draft, source, reports, meta, started, freshness_days)
+            attach_data_report(draft, source, reports, started, freshness_days)
             from .investment.report import attach as attach_investment_report
             attach_investment_report(draft, source, started, save=send)
             from .travel_report import attach_report
