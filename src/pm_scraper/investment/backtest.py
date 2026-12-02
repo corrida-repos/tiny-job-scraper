@@ -185,13 +185,16 @@ def evaluate_frozen(raw, *, expected_sha256, start, end):
         raise ValueError('Holdout dates differ from the frozen plan')
     if plan['version'] not in CHALLENGERS or type(plan['horizon_days']) is not int:
         raise ValueError('Invalid frozen challenger')
+    universe = plan.get('universe', 'xtb')
+    if universe not in ('xtb', 'market') or data.get('universe', 'xtb') != universe:
+        raise ValueError('Holdout universe differs from the frozen plan')
     budget = number(plan['budget_eur'], above_zero=True)
     threshold = number(plan['minimum_score'])
     result = evaluate(data, horizon=plan['horizon_days'], start=start, end=end,
                       size=budget, version=plan['version'], minimum_score=threshold)
     return {
         'mode': 'frozen_holdout', 'dataset_sha256': digest, 'evaluation_version': EVALUATION_VERSION,
-        'budget_eur': str(budget), 'minimum_score': str(threshold), **result,
+        'budget_eur': str(budget), 'minimum_score': str(threshold), 'universe': universe, **result,
     }
 
 

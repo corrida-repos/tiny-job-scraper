@@ -147,6 +147,9 @@ async function displayRecommendation() {
         addText('p', day === lisbonDate()
             ? `Report date ${day}`
             : `Historical recommendation from ${day}. Prices and assumptions reflect that report date.`);
+        if (buy.symbol.includes(':')) {
+            addText('p', 'Estimates use the stated cost model. Check availability and actual fees with your broker.');
+        }
         table(body.appendChild(document.createElement('div')), ['Trade and valuation', 'Estimate or observation'], [
             ['Exchange', buy.exchange], ['Trading currency', buy.currency], ['ISIN', buy.isin],
             ['Verified market price', buy.price], ['Quote time', buy.quote_timestamp],

@@ -32,7 +32,7 @@ place orders.
    Existing installations using the older `INVESTMENT_SUPABASE_SERVICE_KEY`
    and `INVESTMENT_OWNER_ID` can remove both after validating the reporter.
    Recreate the Auth users and reporter mapping when restoring to a new project.
-5. For a licensed market feed, set `INVESTMENT_MARKET_DATA_URL` and optionally
+5. For a market feed permitted for this use, set `INVESTMENT_MARKET_DATA_URL` and optionally
    `INVESTMENT_MARKET_DATA_TOKEN` as repository secrets. Until then, the report
    can show confirmed positions and due dates with market prices unavailable.
 6. Dispatch the existing daily workflow with `send_email=false` and
@@ -110,7 +110,7 @@ Suspension and removal alerts require a matching identity and a current
 broker check. Verified close-only quotes can still inform a held position's
 valuation and exit review.
 An official catalogue row
-alone does not establish a current tradeable quote. The market feed must supply
+alone does not establish a current tradeable quote for an XTB holding. The monitoring feed supplies
 its own verified broker status, check time, MIC, provider identifier, ISIN,
 currency, execution costs and time-stamped market data. Each run selects the
 latest effective Portuguese commission table from XTB's published fees page,
@@ -124,7 +124,7 @@ exit reminders continue. The provider must verify applicable transaction taxes,
 exchange charges, spreads and slippage for each trade.
 [XTB Portugal fees and dated commission tables](https://www.xtb.com/pt/conta-e-taxas)
 Existing ETFs can be monitored using verified quotes matched to the separate
-OMI ETF table. The buy strategy receives only real shares. Any market value
+OMI ETF table. The portfolio uses XTB identities. The buy strategy screens fully paid common stocks across markets. Any market value
 shown is for confirmed holdings and requires a verified quote for every
 confirmed position.
 
@@ -142,21 +142,35 @@ triggers, executable quotes and historical strategy testing have separate
 data requirements. This source currently covers part of the German-market
 universe and the exchange retains the files for a short window.
 
-The broker-verified feed accepts an HTTPS JSON document containing `rows`. Each
-candidate row uses the following keys.
+The market feed accepts an HTTPS JSON document containing `rows`. Buy
+screening identifies verified listings using exchange MIC, ticker, ISIN and
+currency. Reports show a qualified symbol such as `XNYS:TICKER`. A row for
+the buy screen must include:
 
-- Identity and price data use `xtb_symbol`, `isin`, `currency`, `exchange`,
-  `provider_symbol`, `broker_status`, `broker_checked_at`, `quoted_at`, `price`
-  and `fx_eur`.
-- Research fields use `sector`, `region`, `fundamentals_available_at`,
-  `fcf_yield`, `roic`, `momentum_126`, `revenue_growth` and `interest_coverage`.
-  Source-provided research also includes `thesis`, `sources`, `risks`,
-  `catalysts`, `early_exit`, `downside` and `estimated_fair_value`. Providers
-  can include `valuation_method` to explain the fair-value estimate.
-- Cost fields use `expense_verified`, `monthly_turnover_eur`,
-  `exit_fx_scenario`, `buy_costs` and `sell_costs`. Estimates for a combined sell use
-  `corrida_monthly_turnover_eur` and model a single position. Each leg specifies
-  `half_spread`, `slippage`, `transaction_tax` and `exchange_fee_eur`.
+- `ticker`, `name`, `isin`, `currency`, `exchange`, `provider_symbol`,
+  `security_type: "common_stock"`, `listing_status: "active"`,
+  `listing_checked_at`, `quoted_at`, `price` and `fx_eur`.
+- `sector`, `region`, `fundamentals_available_at`, strategy factors such as
+  `fcf_yield` and `momentum_126`, plus `thesis`, `sources`, `risks`,
+  `early_exit`, `downside`, `estimated_fair_value`, and optional
+  `catalysts` and `valuation_method`.
+- `execution_type: "fully_paid_cash_equity"`, `additional_liability: false`,
+  `expense_verified: true`, `lot_size` in whole shares, `minimum_notional`
+  in trading currency, `monthly_turnover_eur`, `exit_fx_scenario`, and
+  `fee_schedule` with `source`, `effective`, `zero_turnover_eur`,
+  `commission`, `minimum_eur`, `conversion` and `commission_basis`.
+  Each of `buy_costs` and `sell_costs` must specify `half_spread`, `slippage`,
+  `transaction_tax` and `exchange_fee_eur`.
+
+OpenBB can supply provider-normalized market and fundamental inputs where
+its vendor terms permit. Supply dated execution costs and listing evidence
+from their relevant sources. The report uses the stated fee model, and
+actual fees and availability depend on the broker selected for execution.
+
+For monitored XTB holdings, the feed can also supply `xtb_symbol`,
+`broker_status` and `broker_checked_at` alongside the quote identity and
+price. Estimated sale proceeds use `corrida_monthly_turnover_eur` and the
+verified XTB commission schedule. These fields are specific to XTB monitoring.
 
 The fixed challenger ranks sector and region peers. Financials and real estate
 are excluded until they have suitable valuation models. The backtest CLI requires
@@ -198,7 +212,7 @@ public Pages output.
 
 | Project | Decision |
 | --- | --- |
-| [Qlib](https://github.com/microsoft/qlib) | MIT. Useful research and walk-forward infrastructure. Sample datasets and reported benchmarks cannot validate the XTB universe. Its full ML stack is deferred from the daily workflow. |
+| [Qlib](https://github.com/microsoft/qlib) | MIT. Useful research and walk-forward infrastructure. Sample datasets and reported benchmarks cannot validate the production universe. Its full ML stack is deferred from the daily workflow. |
 | [equity-screener](https://github.com/dedlydilip/equity-screener) | Relevant value, quality and momentum reference with point-in-time patterns. S&P 500 scope and unclear reuse licence. No code incorporated. |
 | [ai-hedge-fund](https://github.com/virattt/ai-hedge-fund) | MIT. Agent simulations require model and financial provider calls. No independent improvement established for this objective. |
 | [TradingAgents](https://github.com/TauricResearch/TradingAgents) | Apache-2.0 metadata. Multi-agent research costs and experiment comparability make it unsuitable for the operational screening path. |
@@ -212,8 +226,7 @@ public Pages output.
 | [Tesseract](https://github.com/tesseract-ocr/tesseract) and [ExcelJS](https://github.com/exceljs/exceljs) | Reused through Tesseract.js and ExcelJS for browser-only OCR and XLSX parsing. The Pages build pins npm dependencies. |
 
 The upstream metadata and project coverage were checked on 2026-12-01.
-No upstream performance figures were treated as evidence of future returns
-on XTB Portugal.
+Upstream performance figures do not establish future returns in the production universe.
 
 ## Operating cost and current verification
 
@@ -285,8 +298,9 @@ Keep the encrypted workflow result and review the dataset’s independence,
 point-in-time coverage, survivorship and execution assumptions. If promoting
 a strategy manually, record the reviewed workflow result as
 `promotion.evidence.evaluation` and the report reference as
-`promotion.independent_test_report`. The promotion checks reject research
-runs, reported execution issues, and changes to the chosen strategy,
+`promotion.independent_test_report`. For broker-independent buys set `universe: "market"` in both the dataset and
+the predeclared holdout plan. The promotion checks reject an XTB-scoped
+result, research runs, reported execution issues, and changes to the strategy,
 horizon, date range, score threshold or cash budget. The workflow never
 activates a strategy. Code changes and portfolio-level assumptions still
 require independent review.
@@ -302,7 +316,7 @@ at the settlement timestamp when it precedes the planned exit. A missing bar
 does not establish a settlement. Benchmark levels must still cover the cohort’s
 entry and settlement dates.
 
-Optional `paper_bars` in the daily feed maps XTB symbols to arrays of session
+Optional `paper_bars` in the daily feed maps the recommendation symbols to arrays of session
 opening observations. The simulator uses archived recommendations, first
 available openings inside the recorded entry range, accepted liquidity and
 identity, and planned exits. Bars carry `open_at`, `isin`, `currency`,
@@ -319,10 +333,9 @@ dates and shows only the current Lisbon date's record in today's buy list.
 
 ### Cash-only buy eligibility
 
-A buy requires a current official real-stock listing and verified feed evidence
-of `execution_type: "fully_paid_cash_equity"` and `additional_liability: false`.
+A buy requires verified active common-stock listing evidence with
+`execution_type: "fully_paid_cash_equity"` and `additional_liability: false`.
 This excludes CFDs, margin, short positions, derivatives and any instrument
 with possible additional capital calls or holding liabilities. The indicative
 quantity uses the upper entry price plus applicable estimated entry costs
-and stays within the configured cash budget. Eligibility does not guarantee
-a venue fill or protect against losing the entire amount invested.
+and stays within the configured cash budget.

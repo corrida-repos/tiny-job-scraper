@@ -22,7 +22,7 @@ from .fees import confirmed_terms
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
-from .research import broker_status, promotion_valid, quote, recommendations, timestamp, trading_cost
+from .research import broker_status, market_recommendations, promotion_valid, quote, timestamp, trading_cost
 from .transport import read_url
 from .xetra import fetch_references
 
@@ -163,7 +163,6 @@ def collect(source, started):
     rows = market['rows'] if market else []
     if catalog and catalog['excluded']:
         messages.append(f"XTB catalogue quarantined {len(catalog['excluded'])} ambiguous entries.")
-    instruments = catalog['instruments'] if catalog else {}
     monitorable = listings(catalog)
     changes = catalogue_changes(catalog) if catalog else None
     identity_changed = changes['identity_changed'] if changes else set()
@@ -191,11 +190,8 @@ def collect(source, started):
             marks[symbol] = quote(row, instrument, cutoff, allow_close_only=True)
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
-    buy_quotes = [row for symbol, row in marks.items()
-                  if symbol in instruments and not instruments[symbol].close_only and row['broker_status'] == 'active']
-    buys = (recommendations(buy_quotes, instruments, cutoff, {**policy, 'fees': verified_fees}, policy['max_buys'])
-            if verified_fees else [])
-    strategy_ready = promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur'))
+    buys = market_recommendations(rows, cutoff, policy, policy['max_buys'])
+    strategy_ready = promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur'), universe='market')
     print('strategy-ready' if strategy_ready else 'strategy-pending', file=sys.stderr)
     if not strategy_ready:
         messages.append('Buy strategy is in research. Independent validation and promotion are pending.')
@@ -207,11 +203,11 @@ def collect(source, started):
         feed_status = 'feed-ok' if rows else 'feed-empty'
     print(feed_status, file=sys.stderr)
     if feed_status == 'feed-unconfigured':
-        messages.append('No broker-verified feed for buy recommendations is configured.')
+        messages.append('No market data feed for buy recommendations is configured.')
     elif feed_status != 'feed-ok':
         messages.append(INPUT_STATUS[feed_status])
-    elif catalog and not buy_quotes:
-        messages.append('No market rows passed the XTB identity, availability and quote checks for buys.')
+    elif strategy_ready and not buys:
+        messages.append('No listed common stock met the strategy, data quality and net-upside requirements.')
     portfolio = value = paper = None
     coverage = {}
     sells, upcoming = [], []
@@ -342,6 +338,8 @@ def markdown(snapshot):
         if not sells:
             lines.append('No confirmed sell signals.')
     lines.extend(['', '## Today’s buy recommendations', ''])
+    if buys and any(':' in row['symbol'] for row in buys):
+        lines.extend(['Estimates use the stated cost model. Check availability and actual fees with your broker.', ''])
     for row in buys:
         currency = clean(row['currency'])
         lines.extend([

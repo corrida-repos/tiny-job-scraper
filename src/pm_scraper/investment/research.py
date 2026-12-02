@@ -1,5 +1,6 @@
 """Deterministic challenger scoring and explicit production promotion."""
-from datetime import datetime, timedelta
+from collections import Counter
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from statistics import median
 import re
@@ -56,13 +57,15 @@ def quote(row, instrument, cutoff, *, allow_close_only=False):
 def scores(rows, factors=FACTORS):
     groups = {}
     for row in rows:
-        if row.get('sector') in SKIP_SECTORS or not row.get('sector') or not row.get('region'):
+        sector, region = row.get('sector'), row.get('region')
+        if not isinstance(sector, str) or not isinstance(region, str) or not sector or not region or sector in SKIP_SECTORS:
             continue
-        if not all(name in row for name in factors):
+        try:
+            values = [Decimal(str(row[name])) for name in factors]
+        except (KeyError, ArithmeticError, ValueError):
             continue
-        values = [Decimal(str(row[name])) for name in factors]
         if all(value.is_finite() for value in values):
-            groups.setdefault((row['sector'], row['region']), []).append((row, values))
+            groups.setdefault((sector, region), []).append((row, values))
     result = []
     for group in groups.values():
         if len(group) < 5:
@@ -75,7 +78,7 @@ def scores(rows, factors=FACTORS):
                 for value, col in zip(values, columns)
             ]
             result.append((median(percentiles), row))
-    return sorted(result, key=lambda pair: (-pair[0], pair[1]['xtb_symbol']))
+    return sorted(result, key=lambda pair: (-pair[0], (pair[1].get('market_symbol') or pair[1]['xtb_symbol'])))
 
 
 def trading_cost(notional, turnover, currency, fee, execution):
@@ -110,7 +113,7 @@ def cash_quantity(budget, unit_cost, step, cost):
     return low * step
 
 
-def promotion_valid(promotion, cutoff, order_size_eur):
+def promotion_valid(promotion, cutoff, order_size_eur, *, universe='xtb'):
     if not promotion or promotion.get('version') not in CHALLENGERS or promotion.get('holding_days') not in HORIZONS:
         return False
     try:
@@ -118,6 +121,7 @@ def promotion_valid(promotion, cutoff, order_size_eur):
         evaluation = evidence['evaluation']
         metrics = evaluation['metrics']
         if (evaluation['mode'] != 'frozen_holdout' or evaluation.get('evaluation_version') != EVALUATION_VERSION
+                or evaluation.get('universe', 'xtb') != universe
                 or evaluation['version'] != promotion['version']
                 or evaluation['horizon_days'] != promotion['holding_days']
                 or not re.fullmatch('[a-f0-9]{64}', evaluation['dataset_sha256'])
@@ -145,7 +149,6 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
     promotion = policy.get('promotion')
     if limit < 1 or not promotion_valid(promotion, cutoff, policy.get('order_size_eur')):
         return []
-    version = promotion['version']
     fee = policy.get('fees', {})
     if not fee.get('source') or not fee.get('effective') or fee['effective'] > cutoff.date().isoformat():
         return []
@@ -161,34 +164,92 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             if (row['expense_verified'] is not True or not row['sources'] or not row['thesis']
                     or not cash_equity(row)):
                 continue
-            eligible.append(row)
+            eligible.append({**row, 'market_symbol': instrument.symbol, 'name': instrument.name,
+                             'minimum': instrument.minimum, 'minimum_currency': instrument.minimum_currency,
+                             'quantity_step': instrument.fraction_step or Decimal(1),
+                             'execution_minimum': instrument.fraction_minimum or instrument.minimum,
+                             'fee_schedule': fee})
         except (ValueError, KeyError, TypeError, ArithmeticError):
             continue
+    return rank_recommendations(eligible, cutoff, policy, limit)
+
+
+def market_recommendations(rows, cutoff, policy, limit=10):
+    """Rank verified common-stock listings without broker identifiers or terms."""
+    if limit < 1 or not promotion_valid(policy.get('promotion'), cutoff, policy.get('order_size_eur'), universe='market'):
+        return []
+    eligible = []
+    for row in rows:
+        try:
+            ticker, exchange, isin = row['ticker'], row['exchange'], row['isin']
+            currency = row['currency']
+            if (not re.fullmatch(r'[A-Z0-9][A-Z0-9._&-]{0,31}', ticker)
+                    or not re.fullmatch(r'[A-Z0-9]{4}', exchange)
+                    or not re.fullmatch(r'[A-Z]{2}[A-Z0-9]{9}\d', isin)
+                    or not re.fullmatch(r'[A-Z]{3}', currency)
+                    or next_session(exchange, cutoff.date()) is None):
+                continue
+            symbol = f'{exchange}:{ticker}'
+            identity_checked = timestamp(row['listing_checked_at'])
+            quoted = timestamp(row['quoted_at'])
+            if (row['security_type'] != 'common_stock' or row['listing_status'] != 'active'
+                    or not cutoff - timedelta(days=4) <= quoted <= cutoff
+                    or not cutoff - timedelta(days=4) <= identity_checked <= cutoff
+                    or timestamp(row['fundamentals_available_at']) > cutoff
+                    or not all(row[key] for key in ('provider_symbol', 'name', 'sources', 'thesis'))
+                    or row['expense_verified'] is not True or not cash_equity(row)):
+                continue
+            fee = row['fee_schedule']
+            if not fee['source'] or date.fromisoformat(fee['effective']) > cutoff.date():
+                continue
+            number(row['price'], above_zero=True)
+            number(row['fx_eur'], above_zero=True)
+            step = number(row['lot_size'], above_zero=True)
+            if step != step.to_integral_value():
+                continue
+            minimum = number(row['minimum_notional'])
+            # Validate input costs before letting the row affect peer rankings.
+            for leg in ('buy_costs', 'sell_costs'):
+                trading_cost(policy['order_size_eur'], row['monthly_turnover_eur'], currency, fee, row[leg])
+        except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
+            continue
+        eligible.append({**row, 'market_symbol': symbol, 'minimum': minimum, 'execution_minimum': minimum,
+                         'minimum_currency': currency, 'quantity_step': step})
+    symbols = Counter(row['market_symbol'] for row in eligible)
+    listings = Counter((row['exchange'], row['isin']) for row in eligible)
+    unique = [row for row in eligible if symbols[row['market_symbol']] == 1
+              and listings[row['exchange'], row['isin']] == 1]
+    return rank_recommendations(unique, cutoff, policy, limit)
+
+
+def rank_recommendations(eligible, cutoff, policy, limit):
+    promotion = policy['promotion']
+    version = promotion['version']
     output = []
     for score, row in scores(eligible, CHALLENGERS[version]):
         try:
             price = number(row['price'], above_zero=True)
-            instrument = instruments[row['xtb_symbol']]
+            fee = row['fee_schedule']
             fx = number(row['fx_eur'], above_zero=True)
             size = number(policy['order_size_eur'], above_zero=True)
-            minimum = instrument.minimum * fx
-            if instrument.minimum_currency != instrument.currency or size < minimum:
+            minimum = row['minimum'] * fx
+            if row['minimum_currency'] != row['currency'] or size < minimum:
                 continue
-            fraction = instrument.fraction_step or Decimal(1)
+            fraction = row['quantity_step']
             high = price * Decimal('1.01')
             target = number(row['estimated_fair_value'], above_zero=True)
             turnover = number(row['monthly_turnover_eur'])
             def entry_cost(gross):
-                return trading_cost(gross, turnover, instrument.currency, fee, row['buy_costs'])
+                return trading_cost(gross, turnover, row['currency'], fee, row['buy_costs'])
 
             quantity = cash_quantity(size, high * fx, fraction, entry_cost)
-            if not quantity or quantity * price < (instrument.fraction_minimum or instrument.minimum):
+            if not quantity or quantity * price < row['execution_minimum']:
                 continue
             entry = quantity * high * fx
             entry_fees = entry_cost(entry)
             exit_fx = number(row['exit_fx_scenario'], above_zero=True)
             proceeds = quantity * target * exit_fx
-            exit_fees = trading_cost(proceeds, turnover + entry, instrument.currency, fee, row['sell_costs'])
+            exit_fees = trading_cost(proceeds, turnover + entry, row['currency'], fee, row['sell_costs'])
             net = proceeds - entry - entry_fees - exit_fees
             if net <= 0 or score < Decimal(str(promotion['minimum_score'])):
                 continue
@@ -198,14 +259,14 @@ def recommendations(rows, instruments, cutoff, policy, limit=10):
             if session is None:
                 continue
             output.append(dict(
-                rank=len(output)+1, symbol=instrument.symbol, name=instrument.name,
-                isin=instrument.isin, cutoff=cutoff.isoformat(), quantity_step=str(fraction),
-                minimum=str(instrument.fraction_minimum or instrument.minimum),
+                rank=len(output)+1, symbol=row['market_symbol'], name=row['name'],
+                isin=row['isin'], cutoff=cutoff.isoformat(), quantity_step=str(fraction),
+                minimum=str(row['execution_minimum']),
                 quantity=str(quantity), max_entry_cost_eur=str((entry + entry_fees).quantize(Decimal('.01'))),
                 entry_fees_eur=str(entry_fees.quantize(Decimal('.01'))),
                 exit_fees_eur=str(exit_fees.quantize(Decimal('.01'))),
                 entry_fx_eur=str(fx), exit_fx_eur=str(exit_fx),
-                exchange=row['exchange'], currency=instrument.currency, quote_timestamp=row['quoted_at'],
+                exchange=row['exchange'], currency=row['currency'], quote_timestamp=row['quoted_at'],
                 price=str(price), entry_low=str(price * Decimal('0.99')), entry_high=str(high),
                 target=str(target), net_eur=str(net.quantize(Decimal('.01'))), holding_days=days,
                 exit_on=session.isoformat(),

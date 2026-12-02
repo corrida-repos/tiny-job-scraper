@@ -163,9 +163,9 @@ class InvestmentTests(unittest.TestCase):
              patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, [], None)), \
              patch('pm_scraper.investment.report.market_rows', return_value=dict(rows=feed)), \
              patch('pm_scraper.investment.report.confirmed_terms', return_value={'source': 'fixture'}), \
-             patch('pm_scraper.investment.report.recommendations', return_value=[]) as recommend:
+             patch('pm_scraper.investment.report.market_recommendations', return_value=[]) as recommend:
             _, sells, _, _, _, _, notes, _ = collect(ROOT, NOW.isoformat())
-        self.assertFalse(recommend.call_args.args[0])
+        self.assertEqual(recommend.call_args.args[0], feed)
         self.assertEqual({row['lot'].symbol: row['price'] for row in sells},
                          {'AAPL.US': None, 'FEED.US': None, 'HALT.US': Decimal('100'), 'PAUSE.US': None})
         self.assertIn('AAPL.US changed ISIN or currency in the XTB catalogue. Verify the holding.', notes)
@@ -190,9 +190,9 @@ class InvestmentTests(unittest.TestCase):
              patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, [], None)), \
              patch('pm_scraper.investment.report.market_rows', return_value=dict(rows=[quote])), \
              patch('pm_scraper.investment.report.confirmed_terms', return_value={'source': 'fixture'}), \
-             patch('pm_scraper.investment.report.recommendations', return_value=[]) as recommend:
+             patch('pm_scraper.investment.report.market_recommendations', return_value=[]) as recommend:
             snapshot = collect(ROOT, NOW.isoformat())
-        self.assertFalse(recommend.call_args.args[0])
+        self.assertEqual(recommend.call_args.args[0], [quote])
         self.assertEqual(snapshot[1][0]['reason'], 'Recorded target reached')
         self.assertEqual(snapshot[4], Decimal('135.00'))
         self.assertIn('Market value of confirmed holdings €135.00', markdown(snapshot))
@@ -536,6 +536,38 @@ class InvestmentTests(unittest.TestCase):
                 evidence[field] = rejected
                 self.assertFalse(recommendations(rows, instruments, NOW, policy))
                 evidence[field] = original
+        from pm_scraper.investment.research import market_recommendations
+
+        market_rows = []
+        for i, row in enumerate(rows):
+            neutral = {key: value for key, value in row.items() if key not in {
+                'xtb_symbol', 'broker_status', 'broker_checked_at',
+            }}
+            market_rows.append(dict(neutral, ticker=f'T{i}', name=f'Test Equity {i}',
+                                    isin=f'US00000000{i:02d}', security_type='common_stock', listing_status='active',
+                                    listing_checked_at=NOW.isoformat(), fee_schedule=policy['fees'],
+                                    lot_size='1', minimum_notional='0'))
+        self.assertFalse(market_recommendations(market_rows, NOW, policy))
+        evidence['universe'] = 'market'
+        selected = market_recommendations(market_rows, NOW, policy, limit=1)
+        self.assertEqual(selected[0]['symbol'], 'XNYS:T5')
+        self.assertLessEqual(Decimal(selected[0]['max_entry_cost_eur']), Decimal(250))
+        from pm_scraper.investment.report import collect
+
+        with (patch('pm_scraper.investment.report.Path.read_text', return_value=json.dumps({
+                    **policy, 'max_buys': 1, 'reconciliation_days': 7,
+                })),
+              patch('pm_scraper.investment.report.fetch_catalog', side_effect=ValueError('fixture unavailable')),
+              patch('pm_scraper.investment.report.confirmed_terms', side_effect=ValueError('fixture unavailable')),
+              patch('pm_scraper.investment.report.private_portfolio', return_value=([], [], None, [], None)),
+              patch('pm_scraper.investment.report.market_rows', return_value={'rows': market_rows})):
+            report = collect(ROOT, NOW.isoformat())
+        self.assertEqual(report[0][0]['symbol'], 'XNYS:T5')
+        market_rows[-1]['additional_liability'] = True
+        self.assertEqual(market_recommendations(market_rows, NOW, policy, limit=1)[0]['symbol'], 'XNYS:T4')
+        ambiguous = dict(market_rows[4], provider_symbol='duplicate')
+        self.assertEqual(market_recommendations(market_rows + [ambiguous], NOW, policy), [])
+        del evidence['universe']
         rows[4]['additional_liability'] = True
         self.assertFalse(any(row['symbol'] == 'T4.US' for row in recommendations(rows, instruments, NOW, policy)))
         for row in rows:
