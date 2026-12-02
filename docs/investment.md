@@ -142,6 +142,38 @@ triggers, executable quotes and historical strategy testing have separate
 data requirements. This source currently covers part of the German-market
 universe and the exchange retains the files for a short window.
 
+### Prospective exchange research
+
+The daily workflow also joins
+[Xetra's dated instrument reference](https://www.cashmarket.deutsche-boerse.com/cash-en/trading/Tradable-Instruments-Xetra/)
+to the exchange's completed delayed trade file by ISIN. It captures the EUR
+share listings and their statuses, first and last eligible trades and volume.
+Listings with missing prices remain in the snapshot. The workflow retains
+source links, content digests, the quote cutoff and the actual listing
+observation time. Today's reference file cannot establish past listing
+membership. The first snapshot of each session is immutable.
+
+The normal encrypted runtime checkpoint retains these observations in SQLite.
+A manual validation archives them only in its encrypted test artifact. To export
+an already decrypted database into a private work directory, run:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.observations /private/state.sqlite3 --output /private/xetra.jsonl
+```
+
+These observations build an auditable dataset for research. Before using them
+for an independent test, supply corporate actions, delisting outcomes,
+verified common-stock classification, comparable factors, a EUR total-return
+benchmark and dated execution costs. Record the approved research and holdout
+windows before evaluating the holdout. The
+[deprecated Xetra Public Dataset](https://registry.opendata.aws/deutsche-boerse-pds/)
+did not provide an accessible supported history for this setup. The public
+HistoricalIndexPrices and sp500-data repositories supplied no repository license
+or verified redistribution rights for their aggregated vendor datasets. They
+were excluded from automatic ingestion.
+
+### Production buy feed
+
 The market feed accepts an HTTPS JSON document containing `rows`. Buy
 screening identifies verified listings using exchange MIC, ticker, ISIN and
 currency. Reports show a qualified symbol such as `XNYS:TICKER`. A row for

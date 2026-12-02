@@ -19,6 +19,7 @@ from pm_scraper.daily import clean
 from .calendar import next_session
 from .catalog import catalogue_changes, fetch_catalog, listings
 from .fees import confirmed_terms
+from .observations import archive_session
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
@@ -46,6 +47,8 @@ INPUT_STATUS = {
     'strategy-ready': 'A validated buy strategy is configured.',
     'xetra-ok': 'The delayed Xetra reference feed loaded.',
     'xetra-unavailable': 'The delayed Xetra reference feed could not be loaded.',
+    'research-market-ok': 'The Xetra research observation is archived in the encrypted checkpoint.',
+    'research-market-unavailable': 'The Xetra research observation could not be collected.',
     'xetra-no-match': 'The Xetra file had no usable trades for the applicable holdings.',
 }
 XTB_INPUTS = {'XTB catalogue', 'XTB fees'}
@@ -133,15 +136,16 @@ def market_rows():
     return data
 
 
-def collect(source, started):
+def collect(source, started, *, market_archive=None):
     policy = json.loads((Path(source) / 'config/investment.json').read_text())
     cutoff = timestamp(started)
     today = cutoff.astimezone(ZoneInfo('Europe/Lisbon')).date()
     messages = []
     feed_failed = False
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         futures = [pool.submit(call) for call in (lambda: fetch_catalog(today), lambda: private_portfolio(today), market_rows,
                                                   lambda: confirmed_terms(today))]
+        research = pool.submit(archive_session, market_archive, cutoff) if market_archive else None
         results = []
         for task, name in zip(futures, ('XTB catalogue', 'Private portfolio', 'Market data', 'XTB fees')):
             try:
@@ -154,6 +158,14 @@ def collect(source, started):
                 else:
                     messages.append(name + ' unavailable.')
                 results.append(None)
+        if research is not None:
+            try:
+                sessions = research.result()
+                print('research-market-ok', file=sys.stderr)
+                messages.append(f'Xetra research archive has {sessions} dated sessions.')
+            except Exception:
+                print('research-market-unavailable', file=sys.stderr)
+                messages.append(INPUT_STATUS['research-market-unavailable'])
     catalog, private, market, verified_fees = results
     print('catalogue-ok' if catalog else 'catalogue-unavailable', file=sys.stderr)
     print('fees-ok' if verified_fees else 'fees-unavailable', file=sys.stderr)
@@ -428,11 +440,13 @@ def save_daily(snapshot, started):
                       'Prefer': 'resolution=ignore-duplicates,return=minimal'})
 
 
-def attach(draft, source, started, *, save=False):
+def attach(draft, source, started, *, save=False, market_archive=None):
     if not (Path(source) / 'config/investment.json').is_file():
         return
     try:
         command = [sys.executable, '-m', 'pm_scraper.investment.report', str(Path(source).resolve()), started]
+        if market_archive is not None:
+            command.extend(['--market-archive', str(market_archive)])
         if save:
             command.append('--save')
         result = subprocess.run(command, cwd=source, capture_output=True, text=True, timeout=60, check=True)
@@ -455,9 +469,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source')
     parser.add_argument('started')
+    parser.add_argument('--market-archive', type=Path)
     parser.add_argument('--save', action='store_true')
     args = parser.parse_args()
-    snapshot = collect(args.source, args.started)
+    snapshot = collect(args.source, args.started, market_archive=args.market_archive)
     if args.save:
         try:
             save_daily(snapshot, args.started)

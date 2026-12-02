@@ -307,7 +307,7 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
             from .data_report import attach_data_report
             attach_data_report(draft, source, reports, started, freshness_days)
             from .investment.report import attach as attach_investment_report
-            attach_investment_report(draft, source, started, save=send)
+            attach_investment_report(draft, source, started, save=send, market_archive=folder/'state.sqlite3')
             from .travel_report import attach_report
             draft = attach_report(draft, source)
             announce_coverage(reports)

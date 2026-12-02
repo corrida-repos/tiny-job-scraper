@@ -1,0 +1,120 @@
+"""Capture exchange observations as they become available for prospective research."""
+import argparse
+from collections import Counter
+from contextlib import closing
+import csv
+from datetime import date, datetime, timedelta, timezone
+from hashlib import sha256
+from io import StringIO
+from pathlib import Path
+import json
+import re
+import sqlite3
+from urllib.parse import urljoin
+import zlib
+
+from pm_scraper.htmlutil import document
+from .transport import read_url
+from .xetra import parse_trades, session_file
+
+INSTRUMENTS = 'https://www.cashmarket.deutsche-boerse.com/cash-en/trading/Tradable-Instruments-Xetra/'
+REFERENCE_HOSTS = {'www.cashmarket.deutsche-boerse.com', 'cashmarket.deutsche-boerse.com'}
+
+
+def read_listings(payload, observed_at):
+    rows = csv.reader(StringIO(payload.decode('utf-8-sig')), delimiter=';')
+    if next(rows, []) != ['Market:', 'XETR']:
+        raise ValueError('Unexpected Xetra instrument reference')
+    date_row = next(rows, [])
+    if len(date_row) != 2 or date_row[0] != 'Date Last Update:':
+        raise ValueError('Missing Xetra instrument reference date')
+    effective = datetime.strptime(date_row[1], '%d.%m.%Y').date()
+    if not observed_at.date() - timedelta(days=4) <= effective <= observed_at.date():
+        raise ValueError('Stale or future Xetra instrument reference')
+    reference = []
+    header = next(rows, [])
+    required = {'ISIN', 'Currency', 'Instrument', 'Mnemonic', 'Instrument Type', 'MIC Code',
+                'Product Status', 'Instrument Status', 'DisableOnBookTrading', 'First Trading Date',
+                'Last Trading Date', 'Reporting Market', 'Primary Market MIC Code'}
+    if not required <= set(header) or len(header) != len(set(header)):
+        raise ValueError('Unexpected Xetra instrument columns')
+    for values in rows:
+        if not values:
+            continue
+        if len(values) != len(header):
+            raise ValueError('Malformed Xetra instrument row')
+        row = dict(zip(header, values))
+        if (row.get('Instrument Type') != 'CS' or row.get('Currency') != 'EUR'
+                or row.get('MIC Code') != 'XETR' or not re.fullmatch(r'[A-Z]{2}[A-Z0-9]{9}\d', row['ISIN'])
+                or not re.fullmatch(r'[A-Z0-9][A-Z0-9._&-]{0,31}', row['Mnemonic'])):
+            continue
+        first = date.fromisoformat(row['First Trading Date']) if row['First Trading Date'] else None
+        last = date.fromisoformat(row['Last Trading Date']) if row['Last Trading Date'] else None
+        active = (row['Product Status'] == row['Instrument Status'] == 'Active'
+                  and row['DisableOnBookTrading'] == 'N' and first is not None
+                  and first <= effective and (last is None or effective <= last))
+        reference.append({'isin': row['ISIN'], 'ticker': row['Mnemonic'], 'name': row['Instrument'],
+                          'active': active, 'first_trading_day': row['First Trading Date'],
+                          'last_trading_day': row['Last Trading Date'], 'segment': row['Reporting Market'],
+                          'primary_mic': row['Primary Market MIC Code']})
+    counts = Counter(row['isin'] for row in reference)
+    tickers = Counter(row['ticker'] for row in reference)
+    return effective, {row['isin']: row for row in reference if counts[row['isin']] == tickers[row['ticker']] == 1}
+
+
+def fetch_listings():
+    page = read_url(INSTRUMENTS, hosts=REFERENCE_HOSTS)
+    links = {urljoin(INSTRUMENTS, href) for href in document(page).xpath('//a/@href')
+             if href.endswith('/t7-xetr-allTradableInstruments.csv')}
+    if len(links) != 1:
+        raise ValueError('Xetra instrument file could not be identified')
+    source, = links
+    return source, read_url(source, hosts=REFERENCE_HOSTS, limit=12_000_000)
+
+
+def archive_session(path, cutoff):
+    """Write one immutable, dated sample into the encrypted report's SQLite state."""
+    listing_source, listing_payload = fetch_listings()
+    listing_observed = datetime.now(timezone.utc)
+    effective, listings = read_listings(listing_payload, listing_observed)
+    if not listings:
+        raise ValueError('No valid Xetra listings')
+    day, price_source, payload = session_file(cutoff)
+    prices = parse_trades(payload, day, cutoff, listings, session_bars=True)
+    if not prices:
+        raise ValueError('No Xetra prices matched the listing file')
+    observed = datetime.now(timezone.utc)
+    snapshot = {'schema_version': 1, 'exchange': 'XETR', 'currency': 'EUR',
+                'observed_at': observed.isoformat(), 'listing_observed_at': listing_observed.isoformat(),
+                'price_cutoff': cutoff.isoformat(),
+                'listing_effective_date': effective.isoformat(), 'price_session': day.isoformat(),
+                'listing_source': listing_source, 'listing_sha256': sha256(listing_payload).hexdigest(),
+                'price_source': price_source, 'price_sha256': sha256(payload).hexdigest(),
+                'listings': listings, 'prices': prices}
+    encoded = zlib.compress(json.dumps(snapshot, default=str, sort_keys=True).encode())
+    with closing(sqlite3.connect(path)) as database, database:
+        database.execute('''CREATE TABLE IF NOT EXISTS research_market_observations (
+            exchange TEXT NOT NULL, session_date TEXT NOT NULL, observed_at TEXT NOT NULL,
+            payload BLOB NOT NULL, PRIMARY KEY (exchange, session_date)
+        )''')
+        database.execute('INSERT OR IGNORE INTO research_market_observations VALUES (?, ?, ?, ?)',
+                         ('XETR', day.isoformat(), observed.isoformat(), encoded))
+        return database.execute('SELECT COUNT(*) FROM research_market_observations WHERE exchange = ?',
+                                ('XETR',)).fetchone()[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('database', type=Path, help='Private, decrypted runtime-state SQLite file')
+    parser.add_argument('--output', type=Path, required=True, help='Private JSONL export')
+    args = parser.parse_args()
+    with closing(sqlite3.connect(args.database.resolve().as_uri() + '?mode=ro', uri=True)) as database:
+        rows = database.execute('SELECT payload FROM research_market_observations ORDER BY exchange, session_date')
+        with args.output.open('xb') as stream:
+            args.output.chmod(0o600)
+            for payload, in rows:
+                stream.write(zlib.decompress(payload) + b'\n')
+
+
+if __name__ == '__main__':
+    main()

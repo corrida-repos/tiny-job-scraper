@@ -38,7 +38,7 @@ def daily_file(index, cutoff):
     return max(choices)
 
 
-def parse_trades(payload, day, cutoff, isins):
+def parse_trades(payload, day, cutoff, isins, *, session_bars=False):
     trades = defaultdict(dict)
     corrections = defaultdict(set)
     read_bytes = 0
@@ -75,22 +75,32 @@ def parse_trades(payload, day, cutoff, isins):
                 continue
             try:
                 price = number(row['price'], above_zero=True)
-                number(row['quantity'], above_zero=True)
+                quantity = number(row['quantity'], above_zero=True)
             except (KeyError, ValueError, TypeError, ArithmeticError):
                 continue
-            trades[isin][trade_id] = traded, quote_time, price
+            trades[isin][trade_id] = traded, quote_time, price, quantity
     latest = {}
     for isin, rows in trades.items():
         remaining = rows.keys() - corrections[isin]
         if remaining:
-            _, quoted_at, price = max(rows[trade_id] for trade_id in remaining)
+            executions = [rows[trade_id] for trade_id in remaining]
+            _, quoted_at, price, _ = max(executions)
             latest[isin] = {'price_eur': price, 'quoted_at': quoted_at}
+            if session_bars:
+                _, opened_at, opening_price, _ = min(executions)
+                latest[isin].update(open_price_eur=opening_price, opened_at=opened_at,
+                                    volume=sum(trade[3] for trade in executions))
     return latest
 
 
-def fetch_references(cutoff, isins):
+def session_file(cutoff):
     index = json.loads(read_url(INDEX, hosts=HOSTS, limit=1_000_000, timeout=6))
     day, name = daily_file(index, cutoff)
-    payload = read_url(ORIGIN + '/api/download/' + name, hosts=DOWNLOAD_HOSTS,
-                       limit=36_000_000, timeout=8)
+    source = ORIGIN + '/api/download/' + name
+    payload = read_url(source, hosts=DOWNLOAD_HOSTS, limit=36_000_000, timeout=8)
+    return day, source, payload
+
+
+def fetch_references(cutoff, isins):
+    day, _, payload = session_file(cutoff)
     return parse_trades(payload, day, cutoff, isins)
