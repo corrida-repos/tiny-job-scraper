@@ -38,8 +38,10 @@ place orders.
    `purge_daily_audit=false`. The run writes its validation draft only inside
    the existing encrypted bundle. Review it before enabling live use.
 
-The GitHub Pages build publishes static assets and the public project connection
-only. Read access is enforced by PostgreSQL RLS and changes run through audited
+The GitHub Pages workflow stages the dashboard's fixed static assets and a
+generated public project connection in a separate directory. It excludes local
+uploads, other data files in the investment directory and local settings.
+Read access is enforced by PostgreSQL RLS and changes run through audited
 RPCs that check the owner and lock concurrent mutations. Browser tokens are
 held in memory and sign-in is required again after a reload. Statement and
 screenshot content is processed locally in the browser.

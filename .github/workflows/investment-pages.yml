@@ -22,28 +22,18 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
-      - name: Generate the public connection settings
-        env:
-          PUBLIC_URL: ${{ vars.INVESTMENT_SUPABASE_URL }}
-          PUBLIC_KEY: ${{ vars.INVESTMENT_SUPABASE_PUBLISHABLE_KEY }}
-        run: |
-          python - <<'PY'
-          import json, os, re
-          from pathlib import Path
-          url, key = os.environ['PUBLIC_URL'], os.environ['PUBLIC_KEY']
-          if not re.fullmatch(r'https://[a-z0-9]+\.supabase\.co', url):
-              raise SystemExit('Missing public Supabase URL.')
-          if not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]+', key):
-              raise SystemExit('Only a Supabase publishable key is allowed in the dashboard.')
-          Path('site/investment/settings.json').write_text(json.dumps({'url': url, 'key': key}))
-          PY
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: bash scripts/investment-ui/build.sh
+      - name: Stage the public dashboard package
+        env:
+          PUBLIC_URL: ${{ vars.INVESTMENT_SUPABASE_URL }}
+          PUBLIC_KEY: ${{ vars.INVESTMENT_SUPABASE_PUBLISHABLE_KEY }}
+        run: python scripts/investment-ui/package-pages.py "$RUNNER_TEMP/portfolio-pages"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: ${{ runner.temp }}/portfolio-pages
       - uses: actions/deploy-pages@v4
         id: deployment

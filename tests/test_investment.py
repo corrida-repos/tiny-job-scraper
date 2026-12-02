@@ -2,8 +2,10 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 import json
 import os
+import runpy
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -30,6 +32,33 @@ Direitos fracionários relativos a ETF, ETN e ETC
 
 
 class InvestmentTests(unittest.TestCase):
+    def test_pages_package_excludes_private_files_and_rejects_privileged_keys(self):
+        packager = runpy.run_path(str(ROOT / 'scripts/investment-ui/package-pages.py'))
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            dashboard = root / packager['DASHBOARD']
+            paths = [dashboard / name for name in packager['DASHBOARD_FILES']]
+            paths.extend(dashboard / 'reader-assets' / name for name in packager['READER_FILES'])
+            paths.extend([root / 'site/index.html', dashboard / 'review.xlsx', dashboard / 'settings.json',
+                          root / 'site/local-portfolio.csv', dashboard / 'reader-assets/private.csv'])
+            for path in paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture', encoding='utf-8')
+            subprocess.run(['git', 'add', 'site/index.html', 'site/investment/review.xlsx'], cwd=root, check=True)
+            public = root / 'public'
+            with self.assertRaisesRegex(ValueError, 'publishable key'):
+                packager['stage'](root, public, 'https://fixture.supabase.co', 'sb_secret_fixture')
+            self.assertFalse(public.exists())
+            packager['stage'](root, public, 'https://fixture.supabase.co', 'sb_publishable_fixture')
+            self.assertTrue((public / 'index.html').is_file())
+            self.assertTrue((public / 'investment/reader-assets/languages/por.traineddata.gz').is_file())
+            self.assertFalse((public / 'local-portfolio.csv').exists())
+            self.assertFalse((public / 'investment/review.xlsx').exists())
+            self.assertFalse((public / 'investment/reader-assets/private.csv').exists())
+            self.assertEqual(json.loads((public / 'investment/settings.json').read_text()),
+                             {'url': 'https://fixture.supabase.co', 'key': 'sb_publishable_fixture'})
+
     def test_scoped_reporter_authenticates_once_and_reuses_the_session(self):
         from pm_scraper.investment.report import private_portfolio, reporter_session, save_daily
 

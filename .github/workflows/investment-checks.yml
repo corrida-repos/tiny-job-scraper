@@ -1,10 +1,10 @@
 name: Investment checks
 on:
   pull_request:
-    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'scripts/dump-investment-portfolio.sh', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml', '.github/workflows/investment-backup.yml']
+    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'scripts/dump-investment-portfolio.sh', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml', '.github/workflows/investment-backup.yml', '.github/workflows/investment-pages.yml']
   push:
     branches: [main]
-    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'scripts/dump-investment-portfolio.sh', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml', '.github/workflows/investment-backup.yml']
+    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'scripts/dump-investment-portfolio.sh', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml', '.github/workflows/investment-backup.yml', '.github/workflows/investment-pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +26,14 @@ jobs:
       - run: bash scripts/investment-ui/build.sh
       - run: node --check site/investment/app.js
       - run: node tests/investment_imports.mjs
+      - name: Stage the deployable Pages package without production settings
+        env:
+          PUBLIC_URL: https://fixture.supabase.co
+          PUBLIC_KEY: sb_publishable_fixture
+        run: |
+          python scripts/investment-ui/package-pages.py "$RUNNER_TEMP/portfolio-pages"
+          test -s "$RUNNER_TEMP/portfolio-pages/investment/index.html"
+          test -s "$RUNNER_TEMP/portfolio-pages/investment/reader-assets/languages/por.traineddata.gz"
       - name: Verify portfolio confirmation, reconciliation, reversal and privacy
         env:
           PGPASSWORD: fixture-only
