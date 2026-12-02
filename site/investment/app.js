@@ -153,14 +153,14 @@ async function displayRecommendation() {
         table(body.appendChild(document.createElement('div')), ['Trade and valuation', 'Estimate or observation'], [
             ['Exchange', buy.exchange], ['Trading currency', buy.currency], ['ISIN', buy.isin],
             ['Verified market price', buy.price], ['Quote time', buy.quote_timestamp],
-            ['Estimated entry range', `${buy.entry_low}–${buy.entry_high}`], ['Estimated fair value', buy.target],
+            ['Estimated entry range', `${buy.entry_low}–${buy.entry_high}`], [buy.forecast_only ? 'Forecast price' : 'Estimated fair value', buy.target],
             ['Valuation method', buy.valuation_method], ['Suggested quantity', buy.quantity],
             ['Maximum entry cost EUR', buy.max_entry_cost_eur], ['Estimated net upside EUR', buy.net_eur],
             ['Estimated entry fees EUR', buy.entry_fees_eur], ['Estimated exit fees EUR', buy.exit_fees_eur],
             ['EUR per unit of trading currency at entry', buy.entry_fx_eur], ['Exit FX scenario', buy.exit_fx_eur],
             ['Expected holding days', buy.holding_days], ['Planned exit date', buy.exit_on],
             ['Strategy version', buy.strategy], ['Strategy score', buy.score],
-            ['Fundamentals available from', buy.fundamentals_available_at],
+            ['Fundamentals available from', buy.fundamentals_available_at], ['Signal available from', buy.signal_available_at],
         ].filter(([, value]) => value != null));
         if (buy.financial_metrics && Object.keys(buy.financial_metrics).length) {
             const labels = { fcf_yield: 'Free cash flow yield', roic: 'Return on invested capital',

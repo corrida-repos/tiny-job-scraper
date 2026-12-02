@@ -5,13 +5,13 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
-from statistics import mean, pstdev
+from statistics import mean, median, pstdev
 
 from .calendar import next_session, session_bounds
 from .portfolio import number
 from .research import (
     CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, XETRA_PILOT_SCOPE,
-    cash_equity, cash_quantity, scores, timestamp, trading_cost,
+    cash_equity, cash_quantity, forecast_digest, scores, timestamp, trading_cost, validate_xetra_forecast, xetra_forecast_quantity,
 )
 
 
@@ -65,7 +65,8 @@ def benchmark_window(levels, start, end):
     return float(number(observations[end_day], above_zero=True) / number(observations[start_day], above_zero=True))
 
 
-def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, minimum_score=Decimal(0)):
+def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, minimum_score=Decimal(0),
+             forecast=None):
     if horizon not in HORIZONS or start <= date.fromisoformat(data['research_through']) or end <= start:
         raise ValueError('Test window overlaps strategy research or is invalid')
     if not data['benchmark']['total_return_eur']:
@@ -155,6 +156,22 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                         (closed > scheduled_exit if settlement else closed != scheduled_exit)):
                     raise ValueError('Missing the scheduled Xetra exit session')
             price = number(entry['open'], above_zero=True)
+            planned_quantity = None
+            if forecast is not None:
+                reference = number(row['reference_price_eur'], above_zero=True)
+                price_ceiling = reference * Decimal('1.01')
+                price_floor = reference * Decimal('0.99')
+                if not price_floor <= price <= price_ceiling:
+                    continue
+                terms = row['order_terms']
+                fee = costs[terms['fee_schedule']]
+                if (timestamp(terms['available_at']) > cutoff
+                        or not date.fromisoformat(fee['effective']) <= day <= date.fromisoformat(fee['verified_through'])):
+                    raise ValueError('Missing cost model at the signal cutoff')
+                planned_quantity = xetra_forecast_quantity(reference, forecast, size, terms, fee,
+                                                           number(row['minimum'], above_zero=True))
+                if not planned_quantity:
+                    continue
             entry_fx = number(entry['fx_eur'], above_zero=True)
             step = number(row['quantity_step'], above_zero=True)
 
@@ -163,6 +180,8 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                                     costs[entry['fee_schedule']], entry['costs'])
 
             quantity = cash_quantity(size, price * entry_fx, step, cost)
+            if planned_quantity is not None:
+                quantity = min(quantity, planned_quantity)
             if not quantity or quantity * price < number(row['minimum'], above_zero=True):
                 issues.append('Cash budget did not support the historical order minimum')
                 continue
@@ -194,12 +213,39 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         # Include cash left idle when the budget cannot buy another increment.
         output.append({'entry': opened, 'exit': closed, 'return': float(pnl / size),
                        'turnover': float((entry_gross + gross_exit) / size), 'cost_eur': float(entry_cost + exit_cost),
-                       'benchmark': float(market_end / market_start - 1)})
+                       'benchmark': float(market_end / market_start - 1),
+                       'gross_price_return': (exit_value + exit_cost) / entry_gross - 1})
         free_after = closed_time
+    metrics = statistics(output, data['benchmark']['name'], (end - start).days, benchmark_wealth)
+    if xetra_pilot and output:
+        metrics['median_gross_price_return'] = str(median(row['gross_price_return'] for row in output))
     return {'version': version, 'horizon_days': horizon, 'test_start': start.isoformat(),
             'test_end': end.isoformat(), 'issues': issues,
-            'metrics': statistics(output, data['benchmark']['name'], (end - start).days, benchmark_wealth),
+            'metrics': metrics,
             'eligible_for_promotion': False}
+
+
+def fit_xetra_forecast(raw, *, expected_sha256, start, end, horizon, budget, minimum_score):
+    """Learn a price-return estimate on research data before an independent holdout."""
+    digest = sha256(raw).hexdigest()
+    if digest != expected_sha256:
+        raise ValueError('Forecast training dataset digest mismatch')
+    data = json.loads(raw, parse_float=Decimal)
+    if data.get('dataset_scope') != XETRA_PILOT_SCOPE:
+        raise ValueError('Forecast needs a reviewed Xetra pilot dataset')
+    if 'holdout_plan' in data and end >= date.fromisoformat(data['holdout_plan']['test_start']):
+        raise ValueError('Forecast training overlaps the frozen holdout')
+    result = evaluate(data, horizon=horizon, start=start, end=end, size=budget,
+                      version='momentum-v1', minimum_score=minimum_score)
+    metrics = result['metrics']
+    if (result['issues'] or metrics['observations'] < 20
+            or number(metrics['excess_return'], above_zero=True) <= 0):
+        raise ValueError('Forecast training did not pass the evidence and performance checks')
+    price_return = number(metrics['median_gross_price_return'], above_zero=True)
+    return {'method': 'median-gross-price-return-v1', 'strategy': 'momentum-v1', 'training_sha256': digest,
+            'training_start': start.isoformat(), 'training_end': end.isoformat(), 'holding_days': horizon,
+            'budget_eur': str(number(budget, above_zero=True)), 'minimum_score': str(number(minimum_score)),
+            'observations': metrics['observations'], 'gross_price_return': str(price_return)}
 
 
 def evaluate_frozen(raw, *, expected_sha256, start, end):
@@ -218,12 +264,23 @@ def evaluate_frozen(raw, *, expected_sha256, start, end):
         raise ValueError('Holdout universe differs from the frozen plan')
     budget = number(plan['budget_eur'], above_zero=True)
     threshold = number(plan['minimum_score'])
+    forecast = None
+    forecast_metadata = {}
+    if data.get('dataset_scope') == XETRA_PILOT_SCOPE and 'forecast' in plan:
+        forecast = plan['forecast']
+        forecast_metadata['forecast_sha256'] = forecast_digest(forecast)
+        evaluation = {**forecast_metadata, 'horizon_days': plan['horizon_days'],
+                      'budget_eur': str(budget), 'minimum_score': str(threshold)}
+        research_end = timestamp(data['research_through'] + 'T23:59:59Z')
+        if not validate_xetra_forecast(forecast, evaluation, research_end,
+                                      timestamp(start.isoformat() + 'T00:00:00Z')):
+            raise ValueError('Forecast evidence differs from the frozen holdout plan')
     result = evaluate(data, horizon=plan['horizon_days'], start=start, end=end,
-                      size=budget, version=plan['version'], minimum_score=threshold)
+                      size=budget, version=plan['version'], minimum_score=threshold, forecast=forecast)
     return {
         'mode': 'frozen_holdout', 'dataset_sha256': digest, 'evaluation_version': EVALUATION_VERSION,
         'budget_eur': str(budget), 'minimum_score': str(threshold), 'universe': universe,
-        **({'dataset_scope': XETRA_PILOT_SCOPE} if data.get('dataset_scope') == XETRA_PILOT_SCOPE else {}), **result,
+        **({'dataset_scope': XETRA_PILOT_SCOPE} if data.get('dataset_scope') == XETRA_PILOT_SCOPE else {}), **forecast_metadata, **result,
     }
 
 
@@ -283,8 +340,20 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--frozen-sha256', help='Evaluate only the candidate recorded in the frozen holdout')
     mode.add_argument('--walk-forward', action='store_true', help='Run the predeclared research folds')
+    mode.add_argument('--fit-forecast-sha256', help='Fit the Xetra forecast on a pinned research dataset')
+    parser.add_argument('--horizon', type=int, choices=HORIZONS)
+    parser.add_argument('--budget-eur', type=Decimal, default=Decimal(250))
+    parser.add_argument('--minimum-score', type=Decimal, default=Decimal(0))
     args = parser.parse_args()
     raw = args.dataset.read_bytes()
+    if args.fit_forecast_sha256:
+        if args.horizon is None:
+            parser.error('--fit-forecast-sha256 requires --horizon')
+        model = fit_xetra_forecast(raw, expected_sha256=args.fit_forecast_sha256,
+                                  start=args.start, end=args.end, horizon=args.horizon,
+                                  budget=args.budget_eur, minimum_score=args.minimum_score)
+        print(json.dumps(model, indent=2, allow_nan=False))
+        return
     if args.frozen_sha256:
         print(json.dumps(evaluate_frozen(raw, expected_sha256=args.frozen_sha256, start=args.start, end=args.end),
                          indent=2, allow_nan=False))

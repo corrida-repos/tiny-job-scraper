@@ -267,6 +267,35 @@ recent session or seed the production archive. It writes the encrypted
 checkpoint through the existing concurrency guard. Email and saved delivery
 metadata are untouched. Leave the input false for an ordinary dry run.
 
+### Fit and freeze a momentum price forecast
+
+After walk-forward research selects an eligible horizon and threshold, fit
+the median gross price return on the pinned research dataset. Use the same
+horizon, score threshold and budget in the holdout. The research window
+must end before the holdout starts and contain at least 20 clean cohorts
+and positive benchmark excess after costs.
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.backtest /private/research.json \
+  --start YYYY-MM-DD --end YYYY-MM-DD --fit-forecast-sha256 HASH \
+  --horizon DAYS --minimum-score SCORE --budget-eur 250 > /private/forecast.json
+```
+
+Record the returned model under `holdout_plan.forecast` before evaluation.
+For each candidate, include `order_terms` in its reviewed signal-day row,
+with `available_at`, `fee_schedule`, `monthly_turnover_eur`, `buy_costs`
+and `sell_costs`. The holdout checks costs as of the cutoff, admits only
+openings within the quoted entry range, and caps the purchase at the
+planned cash quantity. The result records the exact forecast digest.
+Promotion requires the matching model under `promotion.forecast` plus the
+existing independent review and held-out performance gates.
+
+The Xetra pilot can publish one fully paid German EUR common-share idea
+before market opening. It waits until the previous idea's scheduled exit
+has passed. The report labels the price as a statistical forecast. Live
+pilot rows need `issuer_country: "DE"` and `signal_available_at` alongside
+the common listing, quote and cost fields below.
+
 ### Production buy feed
 
 The market feed accepts an HTTPS JSON document containing `rows`. Buy

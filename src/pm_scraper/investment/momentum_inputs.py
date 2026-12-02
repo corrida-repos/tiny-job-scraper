@@ -63,11 +63,14 @@ def build_signals(snapshots, reviews):
                 minimum = number(classification['minimum_notional_eur'], above_zero=True)
             except (KeyError, ValueError, TypeError, ArithmeticError, AttributeError):
                 continue
+            terms = classification.get('order_terms')
             rows.append({'market_symbol': f"XETR:{listing['ticker']}", 'provider_symbol': isin, 'isin': isin,
                          'tradable_at_cutoff': True, 'available_at': cutoff.isoformat(),
                          'execution_type': 'fully_paid_cash_equity', 'additional_liability': False,
                          'sector': sector, 'region': 'Germany', 'currency': 'EUR',
                          'quantity_step': '1', 'minimum': str(minimum),
+                         **({'order_terms': terms} if terms else {}),
+                         'reference_price_eur': str(number(current['prices'][isin]['price_eur'], above_zero=True)),
                          'momentum_126': str(levels[-1] / levels[0] - 1)})
         if rows:
             events.append({'cutoff': cutoff.isoformat(), 'rows': rows})

@@ -73,6 +73,26 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertIn('Missing the scheduled Xetra entry session', result['issues'])
         self.assertIn(EXIT + ' · Missing or unmatched EUR total-return benchmark level', result['issues'])
 
+    def test_frozen_forecast_requires_costs_known_at_decision_moment(self):
+        from pm_scraper.investment.research import forecast_digest
+
+        model = {'method': 'median-gross-price-return-v1', 'strategy': 'momentum-v1', 'training_sha256': 'a' * 64,
+                 'training_start': '2026-01-02', 'training_end': '2026-11-06', 'holding_days': 7,
+                 'budget_eur': '250', 'minimum_score': '0.5', 'observations': 25, 'gross_price_return': '0.12'}
+        self.evidence['holdout_plan']['forecast'] = model
+        top = self.signals[0]['rows'][-1]
+        top['reference_price_eur'] = '100'
+        self.assertTrue(self.evaluate()['issues'])
+        costs = self.evidence['executions'][SYMBOL][ENTRY]['costs']
+        top['order_terms'] = {'available_at': ENTRY + 'T04:00:00Z', 'fee_schedule': 'fixture',
+                              'monthly_turnover_eur': '0', 'buy_costs': costs, 'sell_costs': costs}
+        result = self.evaluate()
+        self.assertEqual(result['forecast_sha256'], forecast_digest(model))
+        self.assertEqual(result['issues'], [])
+        self.assertEqual(result['metrics']['observations'], 1)
+        top['order_terms']['available_at'] = ENTRY + 'T09:00:00Z'
+        self.assertTrue(self.evaluate()['issues'])
+
     def test_needs_evidence_for_terminal_value_even_when_zero(self):
         settlement = '2026-11-11'
         self.evidence['executions'][SYMBOL][settlement] = {

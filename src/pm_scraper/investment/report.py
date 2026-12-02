@@ -30,6 +30,8 @@ from .xetra import fetch_references
 
 BUY_STRATEGY_PENDING = 'Buy strategy is in research. Independent validation and promotion are pending.'
 BUY_FEED_MISSING = 'No market data feed for buy recommendations is configured.'
+BUY_OPEN_COHORT = 'The pilot is waiting for its prior signal to reach the planned exit.'
+BUY_HISTORY_MISSING = 'The pilot could not confirm whether a prior signal is still open.'
 BUY_NO_MATCH = 'No listed common stock met the strategy, data quality and net-upside requirements.'
 
 PORTFOLIO_ACCESS = {
@@ -224,6 +226,22 @@ def collect(source, started, *, market_archive=None):
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
     buys = market_recommendations(rows, cutoff, policy, policy['max_buys'])
+    buy_history_issue = None
+    if buys and buys[0].get('forecast_only'):
+        if private is None or private[-1]:
+            buy_history_issue = BUY_HISTORY_MISSING
+        else:
+            try:
+                for day in private[1]:
+                    if any(previous.get('forecast_only') and date.fromisoformat(previous['exit_on']) >= today
+                           for previous in day.get('buys', [])):
+                        buy_history_issue = BUY_OPEN_COHORT
+                        break
+            except (KeyError, ValueError, TypeError):
+                buy_history_issue = BUY_HISTORY_MISSING
+        if buy_history_issue:
+            buys = []
+            messages.append(buy_history_issue)
     strategy_ready = promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur'), universe='market')
     print('strategy-ready' if strategy_ready else 'strategy-pending', file=sys.stderr)
     if not strategy_ready:
@@ -239,7 +257,7 @@ def collect(source, started, *, market_archive=None):
         messages.append(BUY_FEED_MISSING)
     elif feed_status != 'feed-ok':
         messages.append(INPUT_STATUS[feed_status])
-    elif strategy_ready and not buys:
+    elif strategy_ready and not buys and not buy_history_issue:
         messages.append(BUY_NO_MATCH)
     portfolio = value = paper = None
     coverage = {}
@@ -375,11 +393,14 @@ def markdown(snapshot):
         lines.extend(['Estimates use the stated cost model. Check availability and actual fees with your broker.', ''])
     for row in buys:
         currency = clean(row['currency'])
+        target_label = 'Forecast price' if row.get('forecast_only') else 'Target'
+        quote_time = [f"- **Quote time** · {clean(row['quote_timestamp'])}"] if row.get('quote_timestamp') else []
         lines.extend([
             f"### {row['rank']}. {clean(row['symbol'])} · {clean(row['name'])}",
             '',
-            f"- **Entry range** · {row['entry_low']}–{row['entry_high']} {currency} · **Target** · {row['target']} {currency}",
+            f"- **Entry range** · {row['entry_low']}–{row['entry_high']} {currency} · **{target_label}** · {row['target']} {currency}",
             f"- **Estimated net upside** · EUR {row['net_eur']} · **Score** · {row['score']}",
+            *quote_time,
             f"- **Holding period** · {row['holding_days']} days · **Planned exit** · {row['exit_on']}",
             f"- **Thesis** · {clean(row['thesis'])}",
             f"- **Major risks** · {clean(row['risks'])}",
@@ -388,7 +409,7 @@ def markdown(snapshot):
     buy_notes = []
     if not buys:
         lines.append('No verified buy recommendations.')
-        buy_reasons = {BUY_STRATEGY_PENDING, BUY_FEED_MISSING, BUY_NO_MATCH,
+        buy_reasons = {BUY_STRATEGY_PENDING, BUY_FEED_MISSING, BUY_NO_MATCH, BUY_OPEN_COHORT, BUY_HISTORY_MISSING,
                        INPUT_STATUS['feed-unavailable'], INPUT_STATUS['feed-empty']}
         buy_notes = [note for note in messages if note in buy_reasons or note.startswith('Momentum data warm-up · ')]
         if buy_notes:

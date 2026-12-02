@@ -2,10 +2,12 @@
 from collections import Counter
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
+import json
 from statistics import median
 import re
 
-from .calendar import next_session
+from .calendar import next_session, session_bounds
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
@@ -114,6 +116,41 @@ def cash_quantity(budget, unit_cost, step, cost):
     return low * step
 
 
+def xetra_forecast_quantity(reference, forecast, budget, terms, fee, minimum):
+    """Apply the same EUR cash-only profit and budget checks to pilot orders."""
+    target = reference * (1 + number(forecast['gross_price_return'], above_zero=True))
+    high = reference * Decimal('1.01')
+    turnover = number(terms['monthly_turnover_eur'])
+    def entry_cost(gross):
+        return trading_cost(gross, turnover, 'EUR', fee, terms['buy_costs'])
+
+    quantity = cash_quantity(budget, high, Decimal(1), entry_cost)
+    if not quantity or quantity * reference < minimum:
+        return Decimal(0)
+    entry, exit_ = quantity * high, quantity * target
+    net = exit_ - entry - entry_cost(entry) - trading_cost(
+        exit_, turnover + entry, 'EUR', fee, terms['sell_costs'])
+    return quantity if net > 0 else Decimal(0)
+
+
+def forecast_digest(forecast):
+    return sha256(json.dumps(forecast, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+
+
+def validate_xetra_forecast(forecast, evaluation, research_cutoff, holdout_start):
+    return (forecast['method'] == 'median-gross-price-return-v1'
+            and forecast['strategy'] == 'momentum-v1'
+            and type(forecast['observations']) is int and forecast['observations'] >= 20
+            and date.fromisoformat(forecast['training_start']) < date.fromisoformat(forecast['training_end'])
+            <= research_cutoff.date() < holdout_start.date()
+            and re.fullmatch('[a-f0-9]{64}', forecast['training_sha256'])
+            and forecast['holding_days'] == evaluation['horizon_days']
+            and number(forecast['budget_eur'], above_zero=True) == number(evaluation['budget_eur'], above_zero=True)
+            and number(forecast['minimum_score']) == number(evaluation['minimum_score'])
+            and number(forecast['gross_price_return'], above_zero=True) > 0
+            and forecast_digest(forecast) == evaluation['forecast_sha256'])
+
+
 def promotion_valid(promotion, cutoff, order_size_eur, *, universe='xtb'):
     if not promotion or promotion.get('version') not in CHALLENGERS or promotion.get('holding_days') not in HORIZONS:
         return False
@@ -133,7 +170,11 @@ def promotion_valid(promotion, cutoff, order_size_eur, *, universe='xtb'):
             return False
         holdout_start = timestamp(evidence['holdout_start'])
         holdout_end = timestamp(evidence['holdout_end'])
-        return (timestamp(evidence['research_cutoff']) < holdout_start < holdout_end < cutoff
+        research_cutoff = timestamp(evidence['research_cutoff'])
+        if evaluation.get('dataset_scope') == XETRA_PILOT_SCOPE:
+            if not validate_xetra_forecast(promotion['forecast'], evaluation, research_cutoff, holdout_start):
+                return False
+        return (research_cutoff < holdout_start < holdout_end < cutoff
                 and evaluation['test_start'] == holdout_start.date().isoformat()
                 and evaluation['test_end'] == holdout_end.date().isoformat()
                 and evidence['point_in_time'] is True and evidence['survivorship_controlled'] is True
@@ -179,6 +220,11 @@ def market_recommendations(rows, cutoff, policy, limit=10):
     """Rank verified common-stock listings without broker identifiers or terms."""
     if limit < 1 or not promotion_valid(policy.get('promotion'), cutoff, policy.get('order_size_eur'), universe='market'):
         return []
+    xetra_pilot = policy['promotion']['evidence']['evaluation'].get('dataset_scope') == XETRA_PILOT_SCOPE
+    if xetra_pilot:
+        day = cutoff.date()
+        if next_session('XETR', day) != day or cutoff >= session_bounds('XETR', day)[0]:
+            return []
     eligible = []
     for row in rows:
         try:
@@ -193,10 +239,15 @@ def market_recommendations(rows, cutoff, policy, limit=10):
             symbol = f'{exchange}:{ticker}'
             identity_checked = timestamp(row['listing_checked_at'])
             quoted = timestamp(row['quoted_at'])
+            signal_at = timestamp(row['signal_available_at' if xetra_pilot else 'fundamentals_available_at'])
+            if xetra_pilot and (exchange, currency, row.get('issuer_country'), row.get('region')) != (
+                    'XETR', 'EUR', 'DE', 'Germany'):
+                continue
             if (row['security_type'] != 'common_stock' or row['listing_status'] != 'active'
                     or not cutoff - timedelta(days=4) <= quoted <= cutoff
                     or not cutoff - timedelta(days=4) <= identity_checked <= cutoff
-                    or timestamp(row['fundamentals_available_at']) > cutoff
+                    or signal_at > cutoff
+                    or (xetra_pilot and not quoted <= signal_at <= cutoff)
                     or not all(row[key] for key in ('provider_symbol', 'name', 'sources', 'thesis'))
                     or row['expense_verified'] is not True or not cash_equity(row)):
                 continue
@@ -206,7 +257,8 @@ def market_recommendations(rows, cutoff, policy, limit=10):
             number(row['price'], above_zero=True)
             number(row['fx_eur'], above_zero=True)
             step = number(row['lot_size'], above_zero=True)
-            if step != step.to_integral_value():
+            if (xetra_pilot and (step != 1 or number(row['fx_eur']) != 1 or number(row['exit_fx_scenario']) != 1)
+                    or step != step.to_integral_value()):
                 continue
             minimum = number(row['minimum_notional'])
             # Validate input costs before letting the row affect peer rankings.
@@ -220,14 +272,15 @@ def market_recommendations(rows, cutoff, policy, limit=10):
     listings = Counter((row['exchange'], row['isin']) for row in eligible)
     unique = [row for row in eligible if symbols[row['market_symbol']] == 1
               and listings[row['exchange'], row['isin']] == 1]
-    return rank_recommendations(unique, cutoff, policy, limit)
+    return rank_recommendations(unique, cutoff, policy, limit, xetra_pilot=xetra_pilot)
 
 
-def rank_recommendations(eligible, cutoff, policy, limit):
+def rank_recommendations(eligible, cutoff, policy, limit, *, xetra_pilot=False):
     promotion = policy['promotion']
     version = promotion['version']
     output = []
-    for score, row in scores(eligible, CHALLENGERS[version]):
+    ranked = scores(eligible, CHALLENGERS[version])
+    for score, row in ranked[:1] if xetra_pilot else ranked:
         try:
             price = number(row['price'], above_zero=True)
             fee = row['fee_schedule']
@@ -238,7 +291,12 @@ def rank_recommendations(eligible, cutoff, policy, limit):
                 continue
             fraction = row['quantity_step']
             high = price * Decimal('1.01')
-            target = number(row['estimated_fair_value'], above_zero=True)
+            if xetra_pilot:
+                if not xetra_forecast_quantity(price, promotion['forecast'], size, row, fee, row['execution_minimum']):
+                    continue
+                target = price * (1 + number(promotion['forecast']['gross_price_return'], above_zero=True))
+            else:
+                target = number(row['estimated_fair_value'], above_zero=True)
             turnover = number(row['monthly_turnover_eur'])
             def entry_cost(gross):
                 return trading_cost(gross, turnover, row['currency'], fee, row['buy_costs'])
@@ -275,8 +333,9 @@ def rank_recommendations(eligible, cutoff, policy, limit):
                 capital_at_risk='The entire purchase amount and applicable costs can be lost.',
                 strategy=version, thesis=row['thesis'], catalysts=row.get('catalysts', []),
                 risks=row['risks'], confidence=promotion['independent_test_report'], sources=row['sources'],
-                valuation_method=row.get('valuation_method'),
-                fundamentals_available_at=row['fundamentals_available_at'],
+                valuation_method=('Frozen momentum price forecast' if xetra_pilot else row.get('valuation_method')),
+                **({'signal_available_at': row['signal_available_at'], 'forecast_only': True}
+                   if xetra_pilot else {'fundamentals_available_at': row['fundamentals_available_at']}),
                 financial_metrics={factor: str(Decimal(str(row[factor]))) for factor in CHALLENGERS[version]},
                 fee_source=fee['source'], fees_effective=fee['effective'],
                 fee_document_sha256=fee.get('source_sha256'),
