@@ -28,17 +28,25 @@ def timestamp(value):
     return dt
 
 
+def broker_status(row, instrument, cutoff):
+    """Verify the broker check by exact instrument identity and time."""
+    if (row['isin'] != instrument.isin or row['currency'] != instrument.currency
+            or row['xtb_symbol'] != instrument.symbol or not row['exchange']
+            or not row['provider_symbol'] or row['broker_status'] not in ('active', 'close_only', 'suspended', 'delisted')):
+        raise ValueError('Instrument mapping or availability is unverified')
+    verified = timestamp(row['broker_checked_at'])
+    if not cutoff - timedelta(hours=24) <= verified <= cutoff:
+        raise ValueError('Broker availability is stale')
+    return row['broker_status']
+
+
 def quote(row, instrument, cutoff, *, allow_close_only=False):
     """Match by identifiers and currency, never by display name or bare ticker."""
     allowed = ('active', 'close_only') if allow_close_only else ('active',)
-    if (row['isin'] != instrument.isin or row['currency'] != instrument.currency
-            or row['xtb_symbol'] != instrument.symbol or not row['exchange']
-            or not row['provider_symbol'] or row['broker_status'] not in allowed):
-        raise ValueError('Instrument mapping or availability is unverified')
+    if broker_status(row, instrument, cutoff) not in allowed:
+        raise ValueError('The broker feed marks the instrument as restricted')
     time = timestamp(row['quoted_at'])
-    verified = timestamp(row['broker_checked_at'])
-    if not (cutoff - timedelta(days=4) <= time <= cutoff
-            and cutoff - timedelta(hours=24) <= verified <= cutoff):
+    if not cutoff - timedelta(days=4) <= time <= cutoff:
         raise ValueError('Market price or broker availability is stale')
     number(row['price'], above_zero=True)
     number(row['fx_eur'], above_zero=True)

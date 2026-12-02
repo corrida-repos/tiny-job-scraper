@@ -146,13 +146,15 @@ class InvestmentTests(unittest.TestCase):
         shares.update({
             'AAPL.US': replace(base, isin='US0000000004'),
             'PAUSE.US': replace(base, symbol='PAUSE.US', close_only=True, restriction='suspended'),
+            'FEED.US': replace(base, symbol='FEED.US'),
         })
         accounts = [dict(portfolio_member='cucu', latest_as_of='2026-11-30', complete_as_of=None,
                          holdings=[dict(symbol=symbol, quantity='1.5', as_of='2026-11-30', upload_id=symbol,
                                         currency='USD', target='90', exit_on='2026-12-01')
                                    for symbol in shares])]
+        statuses = {'HALT.US': 'close_only', 'FEED.US': 'suspended'}
         feed = [dict(xtb_symbol=symbol, currency='USD', isin=instrument.isin, exchange='XNYS',
-                     provider_symbol=symbol, broker_status='close_only' if symbol == 'HALT.US' else 'active',
+                     provider_symbol=symbol, broker_status=statuses.get(symbol, 'active'),
                      broker_checked_at='2026-11-30T21:00:00Z', quoted_at='2026-11-30T20:00:00Z',
                      price='100', fx_eur='.9') for symbol, instrument in shares.items()]
         catalogue = dict(instruments=shares, excluded=[], effective='2026-11-30',
@@ -165,9 +167,10 @@ class InvestmentTests(unittest.TestCase):
             _, sells, _, _, _, _, notes, _ = collect(ROOT, NOW.isoformat())
         self.assertFalse(recommend.call_args.args[0])
         self.assertEqual({row['lot'].symbol: row['price'] for row in sells},
-                         {'AAPL.US': None, 'HALT.US': Decimal('100'), 'PAUSE.US': None})
+                         {'AAPL.US': None, 'FEED.US': None, 'HALT.US': Decimal('100'), 'PAUSE.US': None})
         self.assertIn('AAPL.US changed ISIN or currency in the XTB catalogue. Verify the holding.', notes)
         self.assertIn('PAUSE.US is listed as suspended by XTB.', notes)
+        self.assertIn('FEED.US is reported as suspended by the verified broker feed.', notes)
 
     def test_existing_etfs_are_marked_and_monitored_but_excluded_from_buys(self):
         from pm_scraper.investment.report import collect, markdown

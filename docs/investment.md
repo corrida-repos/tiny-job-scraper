@@ -124,7 +124,11 @@ ISIN and currency. It quarantines ambiguous entries. The report compares the
 two latest effective tables and flags additions, absences and changes. For
 confirmed holdings it flags explicit suspensions, close-only status and
 changes in ISIN or currency. Absences are shown as missing listings, and only
-an explicit broker label is described as removed from trading.
+an explicit broker label is described as removed from trading. The market
+feed can report `active`, `close_only`, `suspended` or `delisted` status.
+Suspension and removal alerts require a matching identity and a current
+broker check. Verified close-only quotes can still inform a held position's
+valuation and exit review.
 An official catalogue row
 alone does not establish a current tradeable quote. The market feed must supply
 its own verified broker status, check time, MIC, provider identifier, ISIN,

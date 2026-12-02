@@ -21,7 +21,7 @@ from .fees import confirmed_terms
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
-from .research import promotion_valid, quote, recommendations, timestamp, trading_cost
+from .research import broker_status, promotion_valid, quote, recommendations, timestamp, trading_cost
 from .transport import read_url
 
 
@@ -122,17 +122,20 @@ def collect(source, started):
     if catalog and catalog.get('previous_unavailable'):
         messages.append('The prior XTB catalogue was unavailable for comparison.')
     marks = {}
+    market_statuses = {}
     seen = set()
     for row in rows or []:
         try:
             symbol = row['xtb_symbol']
             if symbol in seen:
                 marks.pop(symbol, None)
+                market_statuses.pop(symbol, None)
                 continue
             seen.add(symbol)
             instrument = monitorable[symbol]
             if symbol in identity_changed or instrument.restriction not in (None, 'close_only'):
                 continue
+            market_statuses[symbol] = broker_status(row, instrument, cutoff)
             marks[symbol] = quote(row, instrument, cutoff, allow_close_only=True)
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
@@ -180,11 +183,16 @@ def collect(source, started):
                         messages.append(f'{symbol} is absent from the current verified XTB share and ETF tables.')
                 else:
                     restriction = monitorable[symbol].restriction
+                    market_status = market_statuses.get(symbol)
                     if restriction == 'suspended':
                         messages.append(f'{symbol} is listed as suspended by XTB.')
                     elif restriction == 'delisted':
                         messages.append(f'{symbol} is listed as removed from trading by XTB.')
-                    elif restriction == 'close_only' or marks.get(symbol, {}).get('broker_status') == 'close_only':
+                    elif market_status == 'suspended':
+                        messages.append(f'{symbol} is reported as suspended by the verified broker feed.')
+                    elif market_status == 'delisted':
+                        messages.append(f'{symbol} is reported as removed from trading by the verified broker feed.')
+                    elif restriction == 'close_only' or market_status == 'close_only':
                         messages.append(f'{symbol} is close-only at XTB.')
                     elif restriction == 'hours_unverified':
                         messages.append(f'{symbol} has unverified XTB trading hours.')
