@@ -153,6 +153,27 @@ source links, content digests, the quote cutoff and the actual listing
 observation time. Today's reference file cannot establish past listing
 membership. The first snapshot of each session is immutable.
 
+Each new session can also retain three timestamped research inputs:
+
+- Top bid, ask and displayed sizes from a bounded sample of
+  [Xetra's delayed pre-trade file](https://mfs.deutsche-boerse.com/DETR-pretrade)
+  near the regular session close. The file segment must match the listing
+  reference. The snapshot records the sample's digest and byte count. One
+  sample cannot establish typical spread, slippage or execution quality.
+- The observed
+  [IBKR Ireland fixed direct-routing stock commission for Germany](https://www.interactivebrokers.ie/en/pricing/commissions-stocks.php),
+  with its page digest. It is a cost scenario for a whole-share EUR order.
+  Its observation date establishes when it was seen. It provides no evidence
+  about earlier fees.
+- The latest available
+  [Xetra newsboard notices](https://www.cashmarket.deutsche-boerse.com/cash-en/Stay-Informed/newsroom/Xetra-Frankfurt-Newsboard),
+  with official publication times and links. These can identify events for
+  reconciliation. Complete dividend cash flows and terminal settlements
+  still require separate evidence.
+
+Inputs can be missing independently. The report flags gaps, and these
+observations never turn an incomplete test into validation.
+
 The normal encrypted runtime checkpoint retains these observations in SQLite.
 A manual validation archives them only in its encrypted test artifact. To export
 an already decrypted database into a private work directory, run:

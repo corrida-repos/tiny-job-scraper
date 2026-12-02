@@ -1,6 +1,7 @@
 """Capture exchange observations as they become available for prospective research."""
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import csv
 from datetime import date, datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from urllib.parse import urljoin
 import zlib
 
 from pm_scraper.htmlutil import document
+from .execution_evidence import fetch_books, fetch_notices, fetch_routing_fees
 from .transport import read_url
 from .xetra import parse_trades, session_file
 
@@ -91,16 +93,35 @@ def archive_session(path, cutoff):
                 'listing_source': listing_source, 'listing_sha256': sha256(listing_payload).hexdigest(),
                 'price_source': price_source, 'price_sha256': sha256(payload).hexdigest(),
                 'listings': listings, 'prices': prices}
+    segments = {isin: listings[isin]['segment'] for isin in prices}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        tasks = {'order_book': pool.submit(fetch_books, day, cutoff, segments),
+                 'commission': pool.submit(fetch_routing_fees),
+                 'notices': pool.submit(fetch_notices)}
+        evidence = {}
+        for label, task in tasks.items():
+            try:
+                evidence[label] = task.result()
+            except Exception:
+                evidence[label] = None
+    snapshot['execution_evidence'] = evidence
+    snapshot['recorded_at'] = datetime.now(timezone.utc).isoformat()
     encoded = zlib.compress(json.dumps(snapshot, default=str, sort_keys=True).encode())
     with closing(sqlite3.connect(path)) as database, database:
         database.execute('''CREATE TABLE IF NOT EXISTS research_market_observations (
             exchange TEXT NOT NULL, session_date TEXT NOT NULL, observed_at TEXT NOT NULL,
             payload BLOB NOT NULL, PRIMARY KEY (exchange, session_date)
         )''')
-        database.execute('INSERT OR IGNORE INTO research_market_observations VALUES (?, ?, ?, ?)',
-                         ('XETR', day.isoformat(), observed.isoformat(), encoded))
-        return database.execute('SELECT COUNT(*) FROM research_market_observations WHERE exchange = ?',
-                                ('XETR',)).fetchone()[0]
+        inserted = database.execute('INSERT OR IGNORE INTO research_market_observations VALUES (?, ?, ?, ?)',
+                                    ('XETR', day.isoformat(), observed.isoformat(), encoded))
+        count, = database.execute('SELECT COUNT(*) FROM research_market_observations WHERE exchange = ?',
+                                  ('XETR',)).fetchone()
+        if inserted.rowcount == 0:
+            previous, = database.execute(
+                'SELECT payload FROM research_market_observations WHERE exchange = ? AND session_date = ?',
+                ('XETR', day.isoformat())).fetchone()
+            evidence = json.loads(zlib.decompress(previous)).get('execution_evidence', {})
+        return count, {label for label, item in evidence.items() if item is not None}
 
 
 def main():

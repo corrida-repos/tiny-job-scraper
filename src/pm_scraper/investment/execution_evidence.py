@@ -1,0 +1,152 @@
+"""Public execution evidence for Xetra research."""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from hashlib import sha256
+from io import BytesIO
+import json
+import re
+from urllib.parse import urljoin
+from zoneinfo import ZoneInfo
+import zlib
+
+from pm_scraper.htmlutil import document
+from .portfolio import number
+from .research import timestamp
+from .transport import read_url
+from .xetra import DOWNLOAD_HOSTS, HOSTS, ON_BOOK, ORIGIN
+
+IBKR_FEES = 'https://www.interactivebrokers.ie/en/pricing/commissions-stocks.php'
+NEWS_HOST = 'www.cashmarket.deutsche-boerse.com'
+NEWS = ('https://' + NEWS_HOST + '/cash-en/Stay-Informed/newsroom/Xetra-Frankfurt-Newsboard'
+        '/4091644!search?query=XETR%3A')
+BOOK_FILE = re.compile(r'DETR-pretrade-(\d{4}-\d{2}-\d{2})T(\d{2})_(\d{2})\.json\.gz')
+
+
+def text(node):
+    return ' '.join(node.text_content().split())
+
+
+def direct_routing_fees(payload):
+    headings = document(payload).xpath('//h3[normalize-space(.)="Germany"]')
+    if len(headings) != 1:
+        raise ValueError('Germany commission section unavailable')
+    tables = headings[0].xpath('./following-sibling::*[1]//table')
+    if len(tables) != 1:
+        raise ValueError('Germany commission table unavailable')
+    rows = [[text(cell) for cell in row.xpath('./th|./td')] for row in tables[0].xpath('.//tr')]
+    columns = [i for i, label in enumerate(rows[0]) if re.fullmatch(r'Fixed - Direct Routing\d*', label)]
+    if len(columns) != 1:
+        raise ValueError('Direct routing commission column unavailable')
+    col, = columns
+    minimum, = [row[col] for row in rows if row and row[0] == 'Minimum per order (shares)']
+    maximum, = [row[col] for row in rows if row and row[0] == 'Maximum per order (shares)']
+    venue_fees, = [row[col] for row in rows if row and row[0].startswith('Third Party Fees')]
+    minimum_field = re.fullmatch(r'EUR (\d+(?:\.\d+)?)', minimum)
+    rate_field = re.fullmatch(r'(\d+(?:\.\d+)?)% of Trade Value', rows[1][col])
+    if not minimum_field or not rate_field or maximum != 'None' or venue_fees != 'None':
+        raise ValueError('Unsupported direct routing commission structure')
+    return {'commission': str(Decimal(rate_field[1]) / 100), 'minimum_eur': minimum_field[1],
+            'type': 'IBKR Germany fixed direct routing, whole shares'}
+
+
+def fetch_routing_fees():
+    payload = read_url(IBKR_FEES, hosts={'www.interactivebrokers.ie'}, timeout=6)
+    return {**direct_routing_fees(payload), 'source': IBKR_FEES, 'sha256': sha256(payload).hexdigest(),
+            'observed_at': datetime.now(timezone.utc).isoformat()}
+
+
+def book_file(index, day, close):
+    if index['SourcePrefix'] != 'DETR-pretrade' or not isinstance(index['CurrentFiles'], list):
+        raise ValueError('Unexpected Xetra order-book index')
+    choices = []
+    for name in index['CurrentFiles']:
+        match = BOOK_FILE.fullmatch(name) if isinstance(name, str) else None
+        if not match or match[1] != day.isoformat():
+            continue
+        minute = datetime.combine(day, datetime.min.time(), timezone.utc).replace(
+            hour=int(match[2]), minute=int(match[3]))
+        if close - timedelta(minutes=15) <= minute < close:
+            choices.append((minute, name))
+    if not choices:
+        raise ValueError('No late-session Xetra order-book sample')
+    return max(choices)
+
+
+def parse_books(payload, minute, cutoff, segments):
+    """Select the first usable book per listing from a bounded gzip prefix."""
+    decoder = zlib.decompressobj(31)
+    sample = decoder.decompress(payload, 32_000_000)
+    if not decoder.eof:
+        sample = sample[:sample.rfind(b'\n') + 1]
+    books = {}
+    with BytesIO(sample) as stream:
+        while raw := stream.readline(16_385):
+            if len(raw) > 16_384:
+                raise ValueError('Xetra order-book row exceeds extraction limits')
+            row = json.loads(raw, parse_float=Decimal)
+            isin = row.get('instrumentIdentificationCode')
+            venue = row.get('venue')
+            if (isin in books or venue not in ON_BOOK or segments.get(isin) != venue
+                    or row.get('priceCurrency') != 'EUR' or row.get('priceNotation') != 'MONE'
+                    or row.get('tradingSystem') != 'CLOB' or row.get('tradingSystemPhase') != 'COTR'):
+                continue
+            try:
+                published = timestamp(row['publicationDateAndTime'])
+                if not (minute <= published < minute + timedelta(minutes=1)
+                        and published <= cutoff - timedelta(minutes=15)):
+                    continue
+                bids, asks = row['side']['BUYI'], row['side']['SELL']
+                bid, bid_qty = max((number(r['price'], above_zero=True), number(r['quantity'], above_zero=True))
+                                   for r in bids)
+                ask, ask_qty = min((number(r['price'], above_zero=True), number(r['quantity'], above_zero=True))
+                                   for r in asks)
+                if bid >= ask:
+                    continue
+            except (KeyError, ValueError, TypeError, ArithmeticError):
+                continue
+            books[isin] = {'venue': venue, 'quoted_at': row['publicationDateAndTime'],
+                           'bid_eur': bid, 'ask_eur': ask, 'bid_quantity': bid_qty, 'ask_quantity': ask_qty,
+                           'half_spread': (ask - bid) / (ask + bid)}
+    return books
+
+
+def fetch_books(day, cutoff, segments):
+    import exchange_calendars
+
+    close = exchange_calendars.get_calendar('XETR').session_close(day.isoformat()).to_pydatetime()
+    index = json.loads(read_url(ORIGIN + '/api/DETR-pretrade', hosts=HOSTS, limit=1_000_000, timeout=6))
+    minute, name = book_file(index, day, close)
+    source = ORIGIN + '/api/download/' + name
+    # A minute file can expand to gigabytes. Collect the first bounded sample.
+    payload = read_url(source, hosts=DOWNLOAD_HOSTS, limit=2_000_000, timeout=8, prefix=True)
+    books = parse_books(payload, minute, cutoff, segments)
+    if not books:
+        raise ValueError('No usable Xetra order-book observations')
+    return {'source': source, 'compressed_prefix_sha256': sha256(payload).hexdigest(),
+            'compressed_prefix_bytes': len(payload), 'minute': minute.isoformat(), 'books': books}
+
+
+def fetch_notices():
+    payload = read_url(NEWS, hosts={NEWS_HOST}, timeout=6)
+    observed = datetime.now(timezone.utc)
+    notices = []
+    for link in document(payload).xpath('//a[contains(@class,"teasable-search-result-link")]'):
+        titles = link.xpath('.//*[contains(@class,"search-result-description")]')
+        dates = link.xpath('.//*[contains(@class,"search-result-date")]')
+        if len(titles) != 1 or len(dates) != 1 or not link.get('href'):
+            continue
+        title = text(titles[0])
+        if not title.startswith('XETR:'):
+            continue
+        stamp, zone = text(dates[0]).rsplit(' ', 1)
+        published = datetime.strptime(stamp, '%b %d, %Y %I:%M:%S %p').replace(tzinfo=ZoneInfo('Europe/Berlin'))
+        if published.tzname() != zone or published > observed:
+            continue
+        href = urljoin(NEWS, link.get('href'))
+        if not href.startswith('https://' + NEWS_HOST + '/cash-en/Stay-Informed/newsroom/Xetra-Frankfurt-Newsboard/'):
+            continue
+        notices.append({'title': title, 'published_at': published.isoformat(), 'source': href})
+    if not notices:
+        raise ValueError('No Xetra notice evidence found')
+    return {'source': NEWS, 'sha256': sha256(payload).hexdigest(),
+            'observed_at': observed.isoformat(), 'notices': notices}

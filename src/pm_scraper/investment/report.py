@@ -48,6 +48,8 @@ INPUT_STATUS = {
     'xetra-ok': 'The delayed Xetra reference feed loaded.',
     'xetra-unavailable': 'The delayed Xetra reference feed could not be loaded.',
     'research-market-ok': 'The Xetra research observation is archived in the encrypted checkpoint.',
+    'research-execution-ok': 'The research snapshot includes order-book, commission and newsboard observations.',
+    'research-execution-partial': 'Some execution evidence is missing from the research snapshot.',
     'research-market-unavailable': 'The Xetra research observation could not be collected.',
     'xetra-no-match': 'The Xetra file had no usable trades for the applicable holdings.',
 }
@@ -160,9 +162,14 @@ def collect(source, started, *, market_archive=None):
                 results.append(None)
         if research is not None:
             try:
-                sessions = research.result()
+                sessions, evidence = research.result()
                 print('research-market-ok', file=sys.stderr)
                 messages.append(f'Xetra research archive has {sessions} dated sessions.')
+                if evidence == {'order_book', 'commission', 'notices'}:
+                    print('research-execution-ok', file=sys.stderr)
+                else:
+                    print('research-execution-partial', file=sys.stderr)
+                    messages.append(INPUT_STATUS['research-execution-partial'])
             except Exception:
                 print('research-market-unavailable', file=sys.stderr)
                 messages.append(INPUT_STATUS['research-market-unavailable'])

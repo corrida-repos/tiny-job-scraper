@@ -32,7 +32,10 @@ class ObservationTests(unittest.TestCase):
     def test_archive_preserves_first_observation_for_a_session(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'state.sqlite3'
-            with patch('pm_scraper.investment.observations.datetime', wraps=datetime) as clock, \
+            with patch('pm_scraper.investment.observations.fetch_books', return_value={'books': {}}), \
+                 patch('pm_scraper.investment.observations.fetch_routing_fees', side_effect=ValueError), \
+                 patch('pm_scraper.investment.observations.fetch_notices', return_value={'notices': []}), \
+                 patch('pm_scraper.investment.observations.datetime', wraps=datetime) as clock, \
                  patch('pm_scraper.investment.observations.fetch_listings',
                        return_value=('https://example.test/listings.csv', LISTINGS)), \
                  patch('pm_scraper.investment.observations.session_file',
@@ -40,8 +43,8 @@ class ObservationTests(unittest.TestCase):
                  patch('pm_scraper.investment.observations.parse_trades',
                        side_effect=[{ISIN: {'price_eur': '100'}}, {ISIN: {'price_eur': '101'}}]):
                 clock.now.return_value = NOW
-                self.assertEqual(archive_session(path, NOW), 1)
-                self.assertEqual(archive_session(path, NOW), 1)
+                self.assertEqual(archive_session(path, NOW), (1, {'order_book', 'notices'}))
+                self.assertEqual(archive_session(path, NOW), (1, {'order_book', 'notices'}))
             with closing(sqlite3.connect(path)) as database:
                 payload, = database.execute('SELECT payload FROM research_market_observations').fetchone()
             observed = json.loads(zlib.decompress(payload))
