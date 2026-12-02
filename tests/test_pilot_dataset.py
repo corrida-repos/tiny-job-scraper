@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from pm_scraper.investment.backtest import evaluate_frozen
+from pm_scraper.investment.execution_evidence import NEWS_HOST
 from pm_scraper.investment.observations import BENCHMARK_ISIN
 from pm_scraper.investment.pilot_dataset import compile_dataset, required_sessions
 
@@ -44,6 +45,8 @@ class XetraPilotDatasetTests(unittest.TestCase):
                 'isin': SYMBOL, 'source': SOURCE, 'open_eur': raw_price, 'share_factor': factor,
                 'prior_monthly_turnover_eur': '0', 'cumulative_net_cash_eur': '0', 'fee_schedule': 'fixture',
                 'liquidity_ok': True, 'costs': costs,
+                'corporate_action_review': {'start': str(FIRST), 'through': day, 'source': SOURCE,
+                                            'resolved_leads': {}, 'outcome_source': SOURCE},
             }
         self.signals = [{'cutoff': ENTRY + 'T04:30:00Z', 'rows': [
             dict(market_symbol=f'XETR:STOCK{i}', provider_symbol=SYMBOL if i == 4 else f'fixture{i}',
@@ -52,9 +55,12 @@ class XetraPilotDatasetTests(unittest.TestCase):
                  tradable_at_cutoff=True, available_at=ENTRY + 'T04:00:00Z') for i in range(5)
         ]}]
 
-    def evaluate(self):
+    def compile(self):
         with patch('pm_scraper.investment.pilot_dataset.build_signals', return_value=self.signals):
-            dataset = compile_dataset(self.snapshots, {}, self.evidence)
+            return compile_dataset(self.snapshots, {}, self.evidence)
+
+    def evaluate(self):
+        dataset = self.compile()
         payload = json.dumps(dataset).encode()
         return evaluate_frozen(payload, expected_sha256=sha256(payload).hexdigest(), start=START, end=END)
 
@@ -99,6 +105,7 @@ class XetraPilotDatasetTests(unittest.TestCase):
             'isin': SYMBOL, 'source': SOURCE, 'share_factor': '1', 'cumulative_net_cash_eur': '0',
             'settled_at': settlement + 'T12:00:00Z', 'delisting_settlement': True,
             'net_settlement_eur_per_share': '0',
+            'corporate_action_review': self.evidence['executions'][SYMBOL][settlement]['corporate_action_review'],
         }
         for day in list(self.evidence['executions'][SYMBOL]):
             if day > settlement:
@@ -109,3 +116,47 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertEqual(result['issues'], [])
         self.assertEqual(result['metrics']['observations'], 1)
         self.assertAlmostEqual(result['metrics']['annualised_return'], (.2 ** (365 / 11)) - 1)
+
+    def test_scoped_notice_requires_resolution_and_keeps_market_wide_lead(self):
+        news = f'https://{NEWS_HOST}/cash-en/Stay-Informed/newsroom/Xetra-Frankfurt-Newsboard'
+        rows = [
+            {'title': f'XETR: DIVIDEND/INTEREST INFORMATION - 16.11.2026 - {SYMBOL}',
+             'source': news + '/cash-distribution', 'published_at': '2026-11-12T12:00:00Z'},
+            {'title': 'XETR: Deletion of Instruments from XETRA - 16.11.2026',
+             'source': news + '/market-deletion', 'published_at': '2026-11-12T12:00:00Z'},
+            {'title': 'XETR: DIVIDEND/INTEREST INFORMATION - 16.11.2026 - US46982L1089',
+             'source': news + '/unrelated', 'published_at': '2026-11-12T12:00:00Z'},
+            {'title': f'XETR: SPLIT - 16.11.2026 - {SYMBOL}',
+             'source': news + '/future', 'published_at': '2026-11-20T12:00:00Z'},
+        ]
+        for snapshot in self.snapshots[-2:]:
+            snapshot['execution_evidence'] = {'notices': {'observed_at': '2026-11-19T13:00:00Z',
+                                                           'notices': rows}}
+        dataset = self.compile()
+        self.assertEqual(len(dataset['corporate_action_leads']), 2)
+        scoped, = (lead for lead in dataset['corporate_action_leads'] if lead['isin'] == SYMBOL)
+        self.assertEqual(scoped['date'], EXIT)
+        self.assertIn(EXIT + ' · Incomplete corporate-action review for ' + SYMBOL, self.evaluate()['issues'])
+        self.evidence['executions'][SYMBOL][EXIT]['corporate_action_review']['resolved_leads'][scoped['id']] = {
+            'outcome': 'no_position_effect', 'source': SOURCE,
+        }
+        self.assertEqual(self.evaluate()['issues'], [])
+
+    def test_listing_disappearance_requires_review_and_does_not_invent_proceeds(self):
+        for snapshot in self.snapshots:
+            day = snapshot['price_session']
+            snapshot.update(listing_source=SOURCE, listing_effective_date=day,
+                            listings={SYMBOL: {'active': True}} if day < EXIT else {})
+        dataset = self.compile()
+        change, = dataset['corporate_action_leads']
+        self.assertEqual((change['kind'], change['date']), ('listing_change', EXIT))
+        self.assertTrue(any(gap['date'] == EXIT for gap in dataset['evidence_issues']))
+        self.assertFalse(any(bar.get('delisting_settlement') for bar in dataset['bars'][SYMBOL]))
+
+    def test_split_requires_dated_review_and_outcome_source(self):
+        review = self.evidence['executions'][SYMBOL][EXIT]['corporate_action_review']
+        del review['outcome_source']
+        self.assertIn(EXIT + ' · Incomplete corporate-action review for ' + SYMBOL, self.evaluate()['issues'])
+        review['outcome_source'] = SOURCE
+        review['through'] = ENTRY
+        self.assertIn(EXIT + ' · Incomplete corporate-action review for ' + SYMBOL, self.evaluate()['issues'])

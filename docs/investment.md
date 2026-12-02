@@ -253,6 +253,19 @@ evaluation window. Supply:
   is the cumulative distribution per original reference share. The evaluator
   sizes at the raw entry price, then adjusts the number of shares at exit.
   Fractional proceeds that cannot be reconciled prevent validation.
+- Each execution row also needs a `corporate_action_review` with `start`,
+  `through` and an HTTPS `source` covering the interval from the preceding
+  reviewed execution date plus one day (or `coverage_start`) through this
+  row's date. Review unscoped market notices using the exchange and issuer
+  documents and record the coverage source here. Use `outcome_source` to cite
+  the documented cash, share ratio or terminal proceeds whenever the
+  cumulative numbers change or the row records a settlement.
+- The private compiled file lists `corporate_action_leads` by stable ID. A first
+  compile can identify leads before the execution review is complete. For
+  each lead scoped to the ISIN within the interval, list its ID in the
+  same row's `corporate_action_review.resolved_leads` with an HTTPS `source`
+  and an `outcome` of `no_position_effect` or `reflected_in_execution`.
+  Include the relevant evidence even when the outcome is zero.
 - A `fees` object keyed by schedule identifier. Each schedule includes the
   existing commission fields, the HTTPS source, `effective` and
   `verified_through`. Include the predeclared `walk_forward` or
@@ -261,6 +274,14 @@ evaluation window. Supply:
 The compiler records dated gaps. The evaluator flags missed intended
 execution sessions and retains the gaps in the frozen result for independent
 review. It does not activate the strategy.
+
+The public newsboard is a rolling capture and may omit earlier notices. Its
+headlines and observed listing changes identify events to investigate. A missing
+listing may reflect a halt or reference change. A deletion notice cannot establish
+terminal value. Review independent exchange, issuer or authoritative settlement
+documents before recording holdings adjustments, distributions or proceeds.
+The file contains private research evidence and belongs with the encrypted
+dataset and review material.
 
 Use the daily workflow's **capture_market_only** manual input to recover a
 recent session or seed the production archive. It writes the encrypted

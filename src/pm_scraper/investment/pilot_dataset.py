@@ -3,10 +3,12 @@ import argparse
 from datetime import date, timedelta
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .calendar import next_session, session_bounds
+from .corporate_actions import collect_leads
 from .momentum_inputs import build_signals
 from .observations import BENCHMARK_ISIN
 from .portfolio import number
@@ -67,6 +69,27 @@ def execution_bar(row, symbol, day, snapshot, fees):
             'prior_monthly_turnover_eur': str(turnover), 'costs': costs}
 
 
+def verify_action_review(row, start, day, leads, previous, bar):
+    review = row['corporate_action_review']
+    cited_source(review['source'])
+    if date.fromisoformat(review['start']) > start or date.fromisoformat(review['through']) != day:
+        raise ValueError('Corporate-action review does not cover the execution interval')
+
+    resolved = review['resolved_leads']
+    for lead in leads:
+        if start.isoformat() <= lead['date'] <= day.isoformat():
+            resolution = resolved[lead['id']]
+            cited_source(resolution['source'])
+            if resolution['outcome'] not in {'no_position_effect', 'reflected_in_execution'}:
+                raise ValueError('Unresolved listing or corporate-action notice')
+
+    changed = previous and any(number(bar[field]) != number(previous[field])
+                               for field in ('share_factor', 'cumulative_net_cash_eur'))
+    if changed or bar.get('delisting_settlement'):
+        cited_source(review['outcome_source'])
+    return review
+
+
 def required_sessions(start, end):
     sessions = []
     day = next_session('XETR', start)
@@ -107,19 +130,36 @@ def compile_dataset(snapshots, reviews, evidence):
             issues.append({'date': str(day), 'message': 'Missing or unmatched EUR total-return benchmark level'})
     signals = [event for event in build_signals(indexed.values(), reviews)
                if start <= timestamp(event['cutoff']).date() <= end]
+    symbols = {row['provider_symbol'] for event in signals for row in event['rows']}
+    leads = collect_leads(indexed, symbols)
+    scoped = {symbol: [] for symbol in symbols}
+    for lead in leads:
+        if lead['isin']:
+            scoped[lead['isin']].append(lead)
     bars = {}
-    for symbol in sorted({row['provider_symbol'] for event in signals for row in event['rows']}):
+    for symbol in sorted(symbols):
         series = bars.setdefault(symbol, [])
+        checked_from = start
         for day_key, row in sorted(evidence['executions'].get(symbol, {}).items()):
             day = date.fromisoformat(day_key)
             if not start <= day <= end:
                 continue
             try:
-                series.append(execution_bar(row, symbol, day, indexed.get(day), evidence['fees']))
+                bar = execution_bar(row, symbol, day, indexed.get(day), evidence['fees'])
             except (KeyError, TypeError, ValueError, ArithmeticError):
                 issues.append({'date': day_key, 'message': f'Unverified execution evidence for {symbol}'})
+                continue
+            try:
+                bar['corporate_action_review'] = verify_action_review(
+                    row, checked_from, day, scoped[symbol], series[-1] if series else None, bar)
+            except (KeyError, TypeError, ValueError, ArithmeticError):
+                issues.append({'date': day_key, 'message': f'Incomplete corporate-action review for {symbol}'})
+                continue
+            series.append(bar)
+            checked_from = day + timedelta(days=1)
     dataset = {'universe': 'market', 'dataset_scope': XETRA_PILOT_SCOPE, 'research_through': str(through),
                'coverage_start': str(start), 'coverage_end': str(end), 'evidence_issues': issues,
+               'corporate_action_leads': leads,
                'benchmark': {'name': 'iShares Core DAX EUR accumulating fund proxy',
                              'total_return_eur': True, 'levels': levels, 'sources': benchmark_sources},
                'signals': signals, 'bars': bars, 'fees': evidence['fees']}
@@ -140,8 +180,8 @@ def main():
         dataset = compile_dataset((json.loads(line) for line in stream), json.loads(args.reviews.read_text()),
                                   json.loads(args.execution_evidence.read_text()))
     payload = (json.dumps(dataset, indent=2, sort_keys=True, allow_nan=False) + '\n').encode()
-    with args.output.open('xb') as stream:
-        args.output.chmod(0o600)
+    descriptor = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(descriptor, 'wb') as stream:
         stream.write(payload)
     print(f'Dataset SHA-256 {sha256(payload).hexdigest()} · {len(dataset["evidence_issues"])} dated gaps')
 
