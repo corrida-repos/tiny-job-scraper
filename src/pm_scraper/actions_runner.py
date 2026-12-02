@@ -19,10 +19,12 @@ import time
 from datetime import datetime, timezone
 from email.message import EmailMessage
 import zipfile
+from zoneinfo import ZoneInfo
 
 AAD = b'tiny-job-scraper-state-v1'
 FILES = {'state.sqlite3', 'meta.json', 'audit.md', 'results.json', 'email.json'}
 MAX_REPORT_ENTRY_BYTES = 100_000_000
+LISBON = ZoneInfo('Europe/Lisbon')
 
 
 class StateArchiveError(ValueError):
@@ -223,7 +225,7 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
     if not re.fullmatch(r'\d+', run_id):
         raise ValueError('Invalid GitHub run ID')
     marker = 'tiny-actions-'+run_id
-    message_id = '<'+marker+'@tiny-job-scraper.invalid>'
+    legacy_message_id = '<'+marker+'@tiny-job-scraper.invalid>'
     output = Path(output);output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='tiny-actions-') as temp:
         folder = Path(temp)
@@ -240,21 +242,36 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
             remove_daily_audit(folder)
         meta = json.loads((folder/'meta.json').read_text())
         attempt = meta.setdefault('attempts', {}).get(run_id, {})
+        local_now = datetime.now(LISBON)
+        report_date = attempt.get('report_date') or local_now.date().isoformat()
+        scheduled = os.environ.get('GITHUB_EVENT_NAME') == 'schedule'
+        send_at = attempt.get('send_at')
         if send:
+            if attempt.get('status') == 'sent' or any(
+                previous.get('status') == 'sent' and previous.get('report_date') == report_date
+                for previous in meta['attempts'].values()
+            ):
+                print(f'The {report_date} Lisbon report already has a confirmed receipt.')
+                return 0
+            if scheduled and not attempt:
+                # A very late trigger can arrive before the following morning.
+                if local_now.hour < 4:
+                    print('A delayed schedule arrived before the current Lisbon morning window.')
+                    return 0
+                send_at = int(local_now.replace(hour=6, minute=0, second=0, microsecond=0).timestamp())
             missing = [name for name in ('GMAIL_ADDRESS','GMAIL_APP_PASSWORD') if not os.environ.get(name,'').strip()]
             if missing:
                 raise ValueError('Missing Actions secret: '+', '.join(missing))
         gmail = Gmail(os.environ['GMAIL_ADDRESS'], os.environ['GMAIL_APP_PASSWORD']) if send else None
-        if send and attempt.get('status') == 'sent':
-            print('This GitHub run already has a confirmed receipt; no retrieval or send repeated.')
-            return 0
+        message_id = (attempt.get('message_id') or legacy_message_id) if attempt or not send else (
+            f'<tiny-daily-{report_date}@tiny-job-scraper.invalid>')
         if send and any(k != run_id and v.get('status') in {'prepared','sending'} for k,v in meta['attempts'].items()):
             raise RuntimeError('Another run has an unresolved delivery; reconcile it before starting a new run')
         # Always reconcile before retrieval: even an earlier failure to persist
         # a receipt must not make a retry send the same run twice.
         found = gmail.find(message_id) if send else []
         if found:
-            attempt.update(status='sent', message_id=message_id, sent_uids=found)
+            attempt.update(status='sent', message_id=message_id, sent_uids=found, report_date=report_date)
             meta['attempts'][run_id] = attempt;write_meta(folder, meta)
             persist(folder, checkout, key, 'Reconcile '+marker)
             print('Existing Gmail message reconciled; no duplicate sent.')
@@ -295,7 +312,10 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
             draft = attach_report(draft, source)
             announce_coverage(reports)
         attempt = {'status':'prepared','scraper_exit_code':code,'message_id':message_id,
-                   'freshness_days':freshness_days, 'source_commit':git(source,'rev-parse','HEAD')}
+                   'freshness_days':freshness_days,
+                   'source_commit':attempt.get('source_commit') or git(source,'rev-parse','HEAD')}
+        if send:
+            attempt.update(report_date=report_date, send_at=send_at)
         meta['attempts'][run_id] = attempt
         if not send:
             results = reports/'results.json'
@@ -314,8 +334,8 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
         write_meta(folder,meta)
         try:
             persist(folder,checkout,key,'Prepare '+marker)
-            if os.environ.get('REPORT_SEND_AT'):
-                time.sleep(max(0, int(os.environ['REPORT_SEND_AT']) - time.time()))
+            if send_at is not None:
+                time.sleep(max(0, send_at - time.time()))
             attempt['status']='sending';write_meta(folder,meta)
             persist(folder,checkout,key,'Record send intent '+marker)
         except subprocess.CalledProcessError:

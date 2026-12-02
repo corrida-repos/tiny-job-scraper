@@ -1,5 +1,6 @@
 import base64
 import contextlib
+from datetime import datetime
 import io
 import imaplib
 import json
@@ -127,6 +128,40 @@ raise SystemExit(2)
    code=execute(checkout,source,self.root/'output',True)
   self.assertEqual(code,0)
   self.assertEqual(events,['Prepare tiny-actions-123','Record send intent tiny-actions-123','SMTP','Receipt tiny-actions-123'])
+ def test_a_second_run_skips_a_report_already_sent_for_the_lisbon_date(self):
+  checkout,source,_=self.run_fixture(attempt={'status':'sent','report_date':'2026-07-12'})
+  start=datetime.fromisoformat('2026-07-11T23:30:00+00:00')
+  with patch.dict(os.environ,{'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'456'},clear=True), \
+       patch('pm_scraper.actions_runner.datetime') as clock, patch.object(Gmail,'send') as send, \
+       patch('pm_scraper.actions_runner.persist') as save, patch('pm_scraper.actions_runner.subprocess.run') as retrieve:
+   clock.now.side_effect=start.astimezone
+   self.assertEqual(execute(checkout,source,self.root/'output',True),0)
+  send.assert_not_called();save.assert_not_called();retrieve.assert_not_called()
+ def test_schedule_targets_six_lisbon_and_reuses_the_daily_message_id(self):
+  checkout,source,_=self.run_fixture()
+  environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'456',
+               'GITHUB_EVENT_NAME':'schedule','GMAIL_ADDRESS':'sender@example.org','GMAIL_APP_PASSWORD':'fixture-only'}
+  for iso, target in [('2026-07-12T03:33:00+00:00','2026-07-12T05:00:00+00:00'),
+                      ('2026-12-02T04:33:00+00:00','2026-12-02T06:00:00+00:00')]:
+   with self.subTest(iso=iso):
+    start=datetime.fromisoformat(iso)
+    receipts=[]
+    def save_receipt(folder,*_):
+     receipts.append(json.loads((folder/'meta.json').read_text())['attempts']['456'])
+    with patch.dict(os.environ,environment),patch('pm_scraper.actions_runner.datetime') as clock, \
+         patch('pm_scraper.actions_runner.time.time',return_value=start.timestamp()), \
+         patch('pm_scraper.actions_runner.time.sleep') as wait,patch('pm_scraper.actions_runner.git',return_value='abc'), \
+         patch('pm_scraper.actions_runner.persist',side_effect=save_receipt), \
+         patch.object(Gmail,'find',return_value=[]) as find,patch.object(Gmail,'send') as send:
+     clock.now.side_effect=start.astimezone
+     self.assertEqual(execute(checkout,source,self.root/'output',True),0)
+    day=iso[:10]
+    message_id=f'<tiny-daily-{day}@tiny-job-scraper.invalid>'
+    find.assert_called_once_with(message_id)
+    self.assertEqual(send.call_args.args[2],message_id)
+    self.assertEqual(receipts[-1]['report_date'],day)
+    self.assertEqual(receipts[-1]['send_at'],int(datetime.fromisoformat(target).timestamp()))
+    wait.assert_called_once_with(87*60)
  def test_uncertain_send_never_automatically_repeats(self):
   checkout,source,_=self.run_fixture(attempt={'status':'sending'})
   environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'123','GMAIL_ADDRESS':'sender@example.org','GMAIL_APP_PASSWORD':'fixture-only'}

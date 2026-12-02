@@ -19,10 +19,9 @@ on:
           - '7'
         default: 'configured'
   schedule:
-    # Start at 04:33 Lisbon to prepare the email for 06:00 delivery.
-    # Select the seasonal UTC trigger below, even if GitHub starts it late.
-    - cron: '33 3 * * *'
+    # Prepare at 04:33 Lisbon and hold delivery until 06:00.
     - cron: '33 4 * * *'
+      timezone: Europe/Lisbon
 permissions:
   contents: write
 concurrency:
@@ -33,49 +32,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 115
     steps:
-      - name: Select Lisbon morning
-        id: gate
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          EVENT_SCHEDULE: ${{ github.event.schedule }}
-        run: |
-          python - <<'PYGATE'
-          import os
-          from datetime import datetime, timezone
-          from zoneinfo import ZoneInfo
-          local = datetime.now(ZoneInfo('Europe/Lisbon')).replace(hour=4, minute=33, second=0, microsecond=0)
-          expected = f"33 {local.astimezone(timezone.utc).hour} * * *"
-          if os.environ['EVENT_NAME'] == 'workflow_dispatch' or os.environ['EVENT_SCHEDULE'] == expected:
-              if os.environ['EVENT_NAME'] == 'schedule':
-                  target = local.replace(hour=6, minute=0)
-                  with open(os.environ['GITHUB_ENV'], 'a') as env:
-                      env.write(f'REPORT_SEND_AT={int(target.timestamp())}\n')
-              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-                  output.write('run=true\n')
-          PYGATE
       - uses: actions/checkout@v4
-        if: steps.gate.outputs.run == 'true'
         with:
           path: source
       - uses: actions/checkout@v4
-        if: steps.gate.outputs.run == 'true'
         with:
           ref: runtime-state
           path: encrypted-state
           fetch-depth: 1
       - uses: actions/setup-python@v5
-        if: steps.gate.outputs.run == 'true'
         with:
           python-version: '3.12'
       - name: Install and test
-        if: steps.gate.outputs.run == 'true'
         working-directory: source
         run: |
           python -m pip install -r requirements-actions.txt
           python run.py validate-criteria
           PYTHONPATH=src python -m unittest discover -s tests -v
       - name: Retrieve, checkpoint and optionally deliver
-        if: steps.gate.outputs.run == 'true'
         working-directory: source
         env:
           STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
@@ -103,7 +77,7 @@ jobs:
           if [ "$FRESHNESS_DAYS" != configured ]; then args+=(--freshness-days "$FRESHNESS_DAYS"); fi
           python -m pm_scraper.actions_runner --state-checkout ../encrypted-state "${args[@]}"
       - uses: actions/upload-artifact@v4
-        if: always() && steps.gate.outputs.run == 'true'
+        if: always()
         with:
           name: encrypted-run-validation-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

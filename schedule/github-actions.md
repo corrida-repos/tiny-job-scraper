@@ -5,8 +5,8 @@ after the recipient confirmed the test email and paused the original ChatGPT
 task. No repository variable is required. To pause it, open Actions → Tiny’s Daily
 Report → Disable workflow; re-enable it there when ready.
 The workflow starts at 04:33 Lisbon to target email delivery at 06:00.
-GitHub schedules may start late; delivery is not an exact-time service guarantee. Two UTC triggers are filtered against the date's Lisbon UTC
-offset so only the appropriate trigger runs, including daylight-saving changes.
+GitHub uses one timezone-aware trigger and applies Lisbon daylight-saving time.
+If the run starts after 06:00, it delivers when preparation finishes.
 
 The email combines jobs, weather and driving windows. See
 [Daily Report setup](../docs/daily-report.md) for the optional `TOMTOM_API_KEY`
@@ -79,9 +79,11 @@ failure notifications as the independent operational channel.
 The workflow concurrency group permits only one runner at a time. Every state
 checkpoint uses a normal, non-forced Git push; another writer causes a conflict
 rather than overwriting newer state. It saves job state and the draft, then send
-intent, then SMTP receipt. A stable Message-ID based on `GITHUB_RUN_ID` is searched
-in Gmail's Sent folder before every production attempt. Rerunning a successful
-run does not send again. If a saved intent has no matching Sent message, the
+intent, then SMTP receipt. The Message-ID for a new report uses its Lisbon date.
+The runner checks encrypted receipts and Gmail's Sent folder before delivery.
+A manual catch-up and a scheduled run for the same date share that identity.
+Older prepared attempts retain their saved Message-ID and original draft.
+If a saved intent has no matching Sent message, the
 runner refuses automatic resend until the uncertain outcome is reconciled.
 New deliveries are blocked while an older delivery is unresolved.
 
