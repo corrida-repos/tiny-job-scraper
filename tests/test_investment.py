@@ -19,7 +19,8 @@ Ações
 AAPL.US Apple Inc US0378331005 USD 1 USD 15:30 - 22:00 2ª feira a 6ª feira
 HALT.US* Closed Inc US0378331005 USD 1 USD - 2ª feira a 6ª feira
 ETF, ETN, ETC
-ETF.US An ETF US0378331005 USD 1 USD 15:30 - 22:00 2ª feira a 6ª feira
+ETF.US An ETF US0000000001 USD ETF 1 USD 15:30 - 22:00 2ª feira a 6ª feira
+ETN.US An ETN US0000000002 USD ETN 1 USD 15:30 - 22:00 2ª feira a 6ª feira
 direitos fracionados relativos a ações
 AAPL.US Apple Inc US0378331005 USD 5 USD 0.0001 15:30 - 22:00 2ª feira a 6ª feira
 Direitos fracionários relativos a ETF, ETN e ETC
@@ -37,6 +38,31 @@ class InvestmentTests(unittest.TestCase):
         self.assertEqual(rows['AAPL.US'].fraction_step, Decimal('.0001'))
         self.assertEqual(rows['AAPL.US'].fraction_minimum, Decimal(5))
         self.assertTrue(rows['HALT.US'].close_only)
+
+    def test_existing_etfs_are_marked_and_monitored_but_excluded_from_buys(self):
+        from pm_scraper.investment.report import collect, markdown
+
+        funds = {}
+        shares = parse_catalog(CATALOG, monitored_etfs=funds)
+        self.assertEqual(set(funds), {'ETF.US'})
+        accounts = [dict(portfolio_member='cucu', latest_as_of='2026-11-30', complete_as_of=None,
+                         holdings=[dict(symbol='ETF.US', quantity='1.5', as_of='2026-11-30',
+                                        upload_id='fund-upload', currency='USD', target='90')])]
+        quote = dict(xtb_symbol='ETF.US', currency='USD', isin=funds['ETF.US'].isin,
+                     exchange='XNYS', provider_symbol='FIXTURE', broker_status='active',
+                     broker_checked_at='2026-11-30T21:00:00Z', quoted_at='2026-11-30T20:00:00Z',
+                     price='100', fx_eur='.9')
+        with patch('pm_scraper.investment.report.fetch_catalog',
+                   return_value=dict(instruments=shares, monitored_etfs=funds, excluded=[])), \
+             patch('pm_scraper.investment.report.private_portfolio', return_value=(accounts, [], 7, None)), \
+             patch('pm_scraper.investment.report.market_rows', return_value=dict(rows=[quote])), \
+             patch('pm_scraper.investment.report.confirmed_terms', return_value=True), \
+             patch('pm_scraper.investment.report.recommendations', return_value=[]) as recommend:
+            snapshot = collect(ROOT, NOW.isoformat())
+        self.assertFalse(recommend.call_args.args[0])
+        self.assertEqual(snapshot[1][0]['reason'], 'Recorded target reached')
+        self.assertEqual(snapshot[4], Decimal('135.00'))
+        self.assertIn('Market value of confirmed holdings €135.00', markdown(snapshot))
 
     def test_partial_sale_then_exit_and_close(self):
         buy = dict(id=1, kind='buy', occurred_at='2026-11-16T08:00:00Z', symbol='AAPL.US',

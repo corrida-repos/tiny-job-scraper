@@ -95,6 +95,10 @@ currency, execution costs and time-stamped market data. The Portuguese
 are the sources for the example commission schedule. The runner compares the dated policy with the current public EUR terms. Review the effective
 period and account applicability before promotion. Instrument taxes and
 execution friction must be verified per trade by the feed.
+Existing ETFs can be monitored using verified quotes matched to the separate
+OMI ETF table. The buy strategy receives only real shares. Any market value
+shown is for confirmed holdings and requires a verified quote for every
+confirmed position.
 
 The feed currently accepts an HTTPS JSON document containing `rows`. Each
 candidate row uses the following keys.

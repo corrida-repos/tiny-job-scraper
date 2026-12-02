@@ -78,6 +78,7 @@ def collect(source, started):
     if catalog and catalog['excluded']:
         messages.append(f"XTB catalogue quarantined {len(catalog['excluded'])} ambiguous entries.")
     instruments = catalog['instruments'] if catalog else {}
+    monitorable = {**(catalog.get('monitored_etfs', {}) if catalog else {}), **instruments}
     marks = {}
     seen = set()
     for row in rows or []:
@@ -87,10 +88,11 @@ def collect(source, started):
                 marks.pop(symbol, None)
                 continue
             seen.add(symbol)
-            marks[symbol] = quote(row, instruments[symbol], cutoff)
+            marks[symbol] = quote(row, monitorable[symbol], cutoff)
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
-    buys = recommendations(list(marks.values()), instruments, cutoff, policy, policy['max_buys']) if verified_fees else []
+    buy_quotes = [row for symbol, row in marks.items() if symbol in instruments]
+    buys = recommendations(buy_quotes, instruments, cutoff, policy, policy['max_buys']) if verified_fees else []
     if not verified_fees:
         messages.append('The public XTB fee terms could not be reconciled with the dated EUR policy.')
     if not promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur')):
@@ -121,11 +123,11 @@ def collect(source, started):
                     messages.append('Paper portfolio data could not be reconciled.')
             open_lots = [lot for lots in portfolio.lots.values() for lot in lots]
             for symbol in sorted(portfolio.lots):
-                if catalog and symbol not in instruments:
-                    messages.append(f'{symbol} is absent from the current verified XTB share table.')
-                elif catalog and instruments[symbol].close_only:
+                if catalog and symbol not in monitorable:
+                    messages.append(f'{symbol} is absent from the current verified XTB share and ETF tables.')
+                elif catalog and monitorable[symbol].close_only:
                     messages.append(f'{symbol} has a close-only or unavailable XTB listing.')
-            if all(coverage.get(member, {}).get('complete_as_of') for member in MEMBERS):
+            if open_lots or all(coverage.get(member, {}).get('complete_as_of') for member in MEMBERS):
                 if all(lot.symbol in marks and lot.currency in (None, marks[lot.symbol]['currency']) for lot in open_lots):
                     value = sum((lot.quantity * number(marks[lot.symbol]['price'])
                                  * number(marks[lot.symbol]['fx_eur']) for lot in open_lots), ZERO)
@@ -195,7 +197,7 @@ def markdown(snapshot):
                          f"· complete upload {account.get('complete_as_of') or 'unavailable'}")
         lines.extend(f'- {symbol} · {quantity} confirmed shares' for symbol, quantity in sorted(totals(portfolio).items()))
         if value is not None:
-            lines.append(f'- Combined portfolio value €{value:,.2f}')
+            lines.append(f'- Market value of confirmed holdings €{value:,.2f}')
         lines.append('- Purchase costs and returns cannot be inferred from holdings uploads.')
     if coverage:
         lines.extend(['', '## Upcoming exits', ''])
