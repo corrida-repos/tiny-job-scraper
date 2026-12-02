@@ -14,3 +14,19 @@ def next_session(exchange, day):
         return session.date()
     except (ValueError, KeyError):
         return None
+
+
+def session_bounds(exchange, day):
+    import exchange_calendars as calendars
+
+    calendar = calendars.get_calendar(exchange)
+    return (calendar.session_open(day.isoformat()).to_pydatetime(),
+            calendar.session_close(day.isoformat()).to_pydatetime())
+
+
+def last_sessions(exchange, day, count):
+    import exchange_calendars as calendars
+
+    calendar = calendars.get_calendar(exchange)
+    end = calendar.date_to_session(day.isoformat(), direction='previous')
+    return tuple(session.date() for session in calendar.sessions_window(end, -count))

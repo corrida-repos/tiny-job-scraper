@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 from urllib.error import HTTPError, URLError
@@ -19,13 +20,17 @@ from pm_scraper.daily import clean
 from .calendar import next_session
 from .catalog import catalogue_changes, fetch_catalog, listings
 from .fees import confirmed_terms
-from .observations import archive_session
+from .observations import MOMENTUM_LOOKBACK, archive_session, research_progress
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
 from .research import broker_status, market_recommendations, promotion_valid, quote, timestamp, trading_cost
 from .transport import read_url
 from .xetra import fetch_references
+
+BUY_STRATEGY_PENDING = 'Buy strategy is in research. Independent validation and promotion are pending.'
+BUY_FEED_MISSING = 'No market data feed for buy recommendations is configured.'
+BUY_NO_MATCH = 'No listed common stock met the strategy, data quality and net-upside requirements.'
 
 PORTFOLIO_ACCESS = {
     'portfolio-read-ok': 'The configured reporter could read the portfolio.',
@@ -163,6 +168,10 @@ def collect(source, started, *, market_archive=None):
         if research is not None:
             try:
                 sessions, evidence = research.result()
+            except Exception:
+                print('research-market-unavailable', file=sys.stderr)
+                messages.append(INPUT_STATUS['research-market-unavailable'])
+            else:
                 print('research-market-ok', file=sys.stderr)
                 messages.append(f'Xetra research archive has {sessions} dated sessions.')
                 if evidence == {'order_book', 'commission', 'notices'}:
@@ -170,9 +179,14 @@ def collect(source, started, *, market_archive=None):
                 else:
                     print('research-execution-partial', file=sys.stderr)
                     messages.append(INPUT_STATUS['research-execution-partial'])
-            except Exception:
-                print('research-market-unavailable', file=sys.stderr)
-                messages.append(INPUT_STATUS['research-market-unavailable'])
+                try:
+                    streak = research_progress(market_archive, cutoff.date())
+                except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                    messages.append('Momentum archive coverage could not be calculated.')
+                else:
+                    if streak <= MOMENTUM_LOOKBACK:
+                        messages.append(f'Momentum data warm-up · {streak} of {MOMENTUM_LOOKBACK + 1} consecutive '
+                                        'Xetra sessions with benchmark observations. Corporate-action review is separate.')
     catalog, private, market, verified_fees = results
     print('catalogue-ok' if catalog else 'catalogue-unavailable', file=sys.stderr)
     print('fees-ok' if verified_fees else 'fees-unavailable', file=sys.stderr)
@@ -213,7 +227,7 @@ def collect(source, started, *, market_archive=None):
     strategy_ready = promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur'), universe='market')
     print('strategy-ready' if strategy_ready else 'strategy-pending', file=sys.stderr)
     if not strategy_ready:
-        messages.append('Buy strategy is in research. Independent validation and promotion are pending.')
+        messages.append(BUY_STRATEGY_PENDING)
     if feed_failed:
         feed_status = 'feed-unavailable'
     elif market is None:
@@ -222,11 +236,11 @@ def collect(source, started, *, market_archive=None):
         feed_status = 'feed-ok' if rows else 'feed-empty'
     print(feed_status, file=sys.stderr)
     if feed_status == 'feed-unconfigured':
-        messages.append('No market data feed for buy recommendations is configured.')
+        messages.append(BUY_FEED_MISSING)
     elif feed_status != 'feed-ok':
         messages.append(INPUT_STATUS[feed_status])
     elif strategy_ready and not buys:
-        messages.append('No listed common stock met the strategy, data quality and net-upside requirements.')
+        messages.append(BUY_NO_MATCH)
     portfolio = value = paper = None
     coverage = {}
     sells, upcoming = [], []
@@ -371,8 +385,15 @@ def markdown(snapshot):
             f"- **Major risks** · {clean(row['risks'])}",
             '',
         ])
+    buy_notes = []
     if not buys:
         lines.append('No verified buy recommendations.')
+        buy_reasons = {BUY_STRATEGY_PENDING, BUY_FEED_MISSING, BUY_NO_MATCH,
+                       INPUT_STATUS['feed-unavailable'], INPUT_STATUS['feed-empty']}
+        buy_notes = [note for note in messages if note in buy_reasons or note.startswith('Momentum data warm-up · ')]
+        if buy_notes:
+            lines.append('')
+            lines.extend(f'- {clean(note)}' for note in buy_notes)
     lines.extend(['', '## Corrida’s portfolio', ''])
     if portfolio is None:
         lines.append('Portfolio overview unavailable.')
@@ -412,9 +433,10 @@ def markdown(snapshot):
         lines.extend(['', '## Upcoming exits', ''])
         lines.extend([f"- **{clean(row['lot'].symbol)}** · {row['lot'].exit_on} · {row['lot'].quantity} total"
                       for row in upcoming] or ['No scheduled exits in the next seven days.'])
-    if messages:
+    system_notes = [note for note in messages if note not in buy_notes]
+    if system_notes:
         lines.extend(['', '## System status', ''])
-        lines.extend(f'- {clean(note)}' for note in messages)
+        lines.extend(f'- {clean(note)}' for note in system_notes)
     lines.extend(['', '[Investment dashboard](https://corrida-repos.github.io/tiny-job-scraper/investment/)', ''])
     return '\n'.join(lines)
 

@@ -15,12 +15,16 @@ from urllib.parse import urljoin
 import zlib
 
 from pm_scraper.htmlutil import document
+from .calendar import last_sessions, session_bounds
 from .execution_evidence import fetch_books, fetch_notices, fetch_routing_fees
 from .transport import read_url
 from .xetra import parse_trades, session_file
 
 INSTRUMENTS = 'https://www.cashmarket.deutsche-boerse.com/cash-en/trading/Tradable-Instruments-Xetra/'
 REFERENCE_HOSTS = {'www.cashmarket.deutsche-boerse.com', 'cashmarket.deutsche-boerse.com'}
+BENCHMARK_ISIN = 'DE0005933931'
+BENCHMARK_SOURCE = 'https://www.ishares.com/de/privatanleger/de/produkte/251464/ishares-dax-ucits-etf-de-fund'
+MOMENTUM_LOOKBACK = 126
 
 
 def read_listings(payload, observed_at):
@@ -46,7 +50,8 @@ def read_listings(payload, observed_at):
         if len(values) != len(header):
             raise ValueError('Malformed Xetra instrument row')
         row = dict(zip(header, values))
-        if (row.get('Instrument Type') != 'CS' or row.get('Currency') != 'EUR'
+        benchmark = row['ISIN'] == BENCHMARK_ISIN and row['Instrument Type'] == 'ETF'
+        if ((row['Instrument Type'] != 'CS' and not benchmark) or row.get('Currency') != 'EUR'
                 or row.get('MIC Code') != 'XETR' or not re.fullmatch(r'[A-Z]{2}[A-Z0-9]{9}\d', row['ISIN'])
                 or not re.fullmatch(r'[A-Z0-9][A-Z0-9._&-]{0,31}', row['Mnemonic'])):
             continue
@@ -58,7 +63,7 @@ def read_listings(payload, observed_at):
         reference.append({'isin': row['ISIN'], 'ticker': row['Mnemonic'], 'name': row['Instrument'],
                           'active': active, 'first_trading_day': row['First Trading Date'],
                           'last_trading_day': row['Last Trading Date'], 'segment': row['Reporting Market'],
-                          'primary_mic': row['Primary Market MIC Code']})
+                          'primary_mic': row['Primary Market MIC Code'], 'instrument_type': row['Instrument Type']})
     counts = Counter(row['isin'] for row in reference)
     tickers = Counter(row['ticker'] for row in reference)
     return effective, {row['isin']: row for row in reference if counts[row['isin']] == tickers[row['ticker']] == 1}
@@ -79,20 +84,29 @@ def archive_session(path, cutoff):
     listing_source, listing_payload = fetch_listings()
     listing_observed = datetime.now(timezone.utc)
     effective, listings = read_listings(listing_payload, listing_observed)
+    benchmark = listings.pop(BENCHMARK_ISIN, None)
     if not listings:
         raise ValueError('No valid Xetra listings')
     day, price_source, payload = session_file(cutoff)
-    prices = parse_trades(payload, day, cutoff, listings, session_bars=True)
+    eligible = set(listings)
+    if benchmark and benchmark['active']:
+        eligible.add(BENCHMARK_ISIN)
+    market_hours = session_bounds('XETR', day)
+    prices = parse_trades(payload, day, cutoff, eligible, session_bars=True, regular_session=market_hours)
+    benchmark_price = prices.pop(BENCHMARK_ISIN, None)
     if not prices:
         raise ValueError('No Xetra prices matched the listing file')
     observed = datetime.now(timezone.utc)
-    snapshot = {'schema_version': 1, 'exchange': 'XETR', 'currency': 'EUR',
+    snapshot = {'schema_version': 2, 'exchange': 'XETR', 'currency': 'EUR',
                 'observed_at': observed.isoformat(), 'listing_observed_at': listing_observed.isoformat(),
                 'price_cutoff': cutoff.isoformat(),
                 'listing_effective_date': effective.isoformat(), 'price_session': day.isoformat(),
                 'listing_source': listing_source, 'listing_sha256': sha256(listing_payload).hexdigest(),
                 'price_source': price_source, 'price_sha256': sha256(payload).hexdigest(),
-                'listings': listings, 'prices': prices}
+                'listings': listings, 'prices': prices,
+                'regular_session': [point.isoformat() for point in market_hours],
+                'benchmark': {'isin': BENCHMARK_ISIN, 'source': BENCHMARK_SOURCE, 'listing': benchmark,
+                              'observed_price_bar': benchmark_price}}
     segments = {isin: listings[isin]['segment'] for isin in prices}
     with ThreadPoolExecutor(max_workers=3) as pool:
         tasks = {'order_book': pool.submit(fetch_books, day, cutoff, segments),
@@ -122,6 +136,26 @@ def archive_session(path, cutoff):
                 ('XETR', day.isoformat())).fetchone()
             evidence = json.loads(zlib.decompress(previous)).get('execution_evidence', {})
         return count, {label for label, item in evidence.items() if item is not None}
+
+
+def research_progress(path, before):
+    """Count consecutive regular sessions with a raw benchmark observation."""
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)) as database:
+        rows = database.execute(
+            "SELECT session_date, payload FROM research_market_observations "
+            "WHERE exchange = 'XETR' AND session_date < ? ORDER BY session_date DESC LIMIT ?",
+            (before.isoformat(), MOMENTUM_LOOKBACK + 1)).fetchall()
+    expected = last_sessions('XETR', before - timedelta(days=1), MOMENTUM_LOOKBACK + 1)
+    streak = 0
+    for (stored_day, payload), day in zip(rows, reversed(expected)):
+        if stored_day != day.isoformat():
+            break
+        snapshot = json.loads(zlib.decompress(payload))
+        if snapshot.get('schema_version') != 2 or not (snapshot.get('benchmark') or {}).get('observed_price_bar'):
+            break
+        streak += 1
+    return streak
+
 
 
 def main():

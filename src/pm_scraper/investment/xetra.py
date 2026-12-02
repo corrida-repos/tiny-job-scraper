@@ -38,7 +38,7 @@ def daily_file(index, cutoff):
     return max(choices)
 
 
-def parse_trades(payload, day, cutoff, isins, *, session_bars=False):
+def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_session=None):
     trades = defaultdict(dict)
     corrections = defaultdict(set)
     read_bytes = 0
@@ -72,6 +72,8 @@ def parse_trades(payload, day, cutoff, isins, *, session_bars=False):
             if flags & {'CANC', 'AMND'}:
                 corrections[isin].add(trade_id)
             if flags - TRADE_FLAGS:
+                continue
+            if regular_session and not regular_session[0] <= traded <= regular_session[1]:
                 continue
             try:
                 price = number(row['price'], above_zero=True)

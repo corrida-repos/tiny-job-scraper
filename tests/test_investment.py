@@ -387,6 +387,16 @@ class InvestmentTests(unittest.TestCase):
             '::notice title=Investment portfolio access::The configured reporter could read the portfolio.')
         self.assertIn(report, draft['body_markdown'])
 
+    def test_empty_buy_section_puts_validation_status_next_to_picks(self):
+        from pm_scraper.investment.report import BUY_STRATEGY_PENDING, markdown
+
+        warmup = 'Momentum data warm-up · 1 of 127 consecutive Xetra sessions.'
+        report = markdown(([], [], [], None, None, {}, [BUY_STRATEGY_PENDING, warmup], None))
+        buy_section = report.split('## Today’s buy recommendations', 1)[1].split('## Corrida’s portfolio', 1)[0]
+        self.assertIn(BUY_STRATEGY_PENDING, buy_section)
+        self.assertIn(warmup, buy_section)
+        self.assertEqual(report.count(warmup), 1)
+
     def test_calendar_skips_us_market_holiday(self):
         from pm_scraper.investment.calendar import next_session
 

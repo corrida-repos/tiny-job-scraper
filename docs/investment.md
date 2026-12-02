@@ -193,6 +193,36 @@ HistoricalIndexPrices and sp500-data repositories supplied no repository license
 or verified redistribution rights for their aggregated vendor datasets. They
 were excluded from automatic ingestion.
 
+### Xetra momentum pilot
+
+New snapshots store the regular-session prices and a separate price
+observation for the accumulating iShares Core DAX UCITS ETF
+(`DE0005933931`). The ETF is a large-cap proxy for the German-market pilot.
+Archive observations are raw prices. Verify any splits or other events
+before using the series as a EUR total-return benchmark. Older snapshots
+stay readable and do not count as complete sessions for this pilot. The daily
+buy section shows progress toward 127 consecutive sessions, the endpoints
+needed for a 126-session return.
+
+The signal builder consumes the private Xetra JSONL export and a reviewed
+JSON file keyed by ISIN and ISO session date:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.momentum_inputs /private/xetra.jsonl \
+  --reviews /private/returns.json --output /private/signals.json
+```
+
+Every reviewed daily row contains `source` (HTTPS), `available_at` (UTC or offset
+timestamp), `close_eur` and `total_return_level`. The current row also carries
+`common_stock`, `issuer_country` (DE for this pilot), `fully_paid_cash_equity`,
+`additional_liability`, `sector` and `minimum_notional_eur`. Build the return
+levels from verified splits and distributions. The builder requires every
+session in the window, matches each close against the archive and uses only
+evidence available by the recorded signal cutoff. Its output supplies
+`signals` and `universe: "market"` for the existing backtest. The test dataset
+also needs independently reconciled execution bars, costs, settlements and a
+total-return benchmark. The signal export itself is research input.
+
 ### Production buy feed
 
 The market feed accepts an HTTPS JSON document containing `rows`. Buy

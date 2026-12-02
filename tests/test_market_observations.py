@@ -8,7 +8,9 @@ from unittest.mock import patch
 import json
 import zlib
 
-from pm_scraper.investment.observations import archive_session, read_listings
+from test_xetra import ROW as TRADE, trades
+
+from pm_scraper.investment.observations import BENCHMARK_ISIN, archive_session, read_listings, research_progress
 
 NOW = datetime(2026, 12, 2, 4, 33, tzinfo=timezone.utc)
 ISIN = 'DE0007164600'
@@ -51,3 +53,32 @@ class ObservationTests(unittest.TestCase):
             self.assertEqual(observed['prices'][ISIN]['price_eur'], '100')
             self.assertEqual(observed['price_session'], '2026-12-01')
             self.assertEqual(observed['listing_effective_date'], '2026-12-02')
+
+    def test_archives_regular_benchmark_separately_and_counts_as_one_session(self):
+        benchmark_row = (ROW.replace(ISIN, BENCHMARK_ISIN)
+                         .replace(';TEST;CS;', ';DAXEX;ETF;').encode())
+        market = dict(TRADE, instrumentIdentificationCode=ISIN,
+                      tradingDateAndTime='2026-12-01T16:20:00Z', publicationDateAndTime='2026-12-01T16:20:01Z')
+        benchmark = dict(market, instrumentIdentificationCode=BENCHMARK_ISIN, price=210)
+        late = dict(benchmark, price=219, tradingDateAndTime='2026-12-01T17:10:00Z',
+                    publicationDateAndTime='2026-12-01T17:10:01Z', transactionIdentificationCode='extended')
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'state.sqlite3'
+            with (patch('pm_scraper.investment.observations.fetch_books', return_value=None),
+                  patch('pm_scraper.investment.observations.fetch_routing_fees', return_value=None),
+                  patch('pm_scraper.investment.observations.fetch_notices', return_value=None),
+                  patch('pm_scraper.investment.observations.datetime', wraps=datetime) as clock,
+                  patch('pm_scraper.investment.observations.fetch_listings',
+                        return_value=('https://example.test/listings.csv', LISTINGS + benchmark_row)),
+                  patch('pm_scraper.investment.observations.session_file',
+                        return_value=(date(2026, 12, 1), 'https://example.test/prices.gz', trades(market, benchmark, late)))):
+                clock.now.return_value = NOW
+                self.assertEqual(archive_session(path, NOW), (1, set()))
+            with closing(sqlite3.connect(path)) as database:
+                payload, = database.execute('SELECT payload FROM research_market_observations').fetchone()
+            observed = json.loads(zlib.decompress(payload))
+            self.assertNotIn(BENCHMARK_ISIN, observed['listings'])
+            self.assertNotIn(BENCHMARK_ISIN, observed['prices'])
+            self.assertEqual(observed['benchmark']['observed_price_bar']['price_eur'], '210')
+            self.assertEqual(research_progress(path, NOW.date()), 1)
+            self.assertEqual(research_progress(path, date(2026, 12, 3)), 0)
