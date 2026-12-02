@@ -10,6 +10,10 @@ on:
         description: 'Remove saved daily audits from active state without sending email'
         type: boolean
         default: false
+      capture_market_only:
+        description: 'Capture a dated Xetra research session in encrypted state without sending email'
+        type: boolean
+        default: false
   schedule:
     # Prepare at 04:33 Lisbon and hold delivery until 06:00.
     - cron: '33 4 * * *'
@@ -67,6 +71,7 @@ jobs:
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
           SEND_EMAIL: ${{ github.event_name == 'schedule' || inputs.send_email }}
           PURGE_DAILY_AUDIT: ${{ inputs.purge_daily_audit }}
+          CAPTURE_MARKET_ONLY: ${{ inputs.capture_market_only }}
           PYTHONPATH: src
         run: |
           git -C ../encrypted-state config user.name github-actions[bot]
@@ -74,6 +79,7 @@ jobs:
           args=()
           if [ "$SEND_EMAIL" = true ]; then args+=(--send); fi
           if [ "$PURGE_DAILY_AUDIT" = true ]; then args+=(--purge-daily-audit); fi
+          if [ "$CAPTURE_MARKET_ONLY" = true ]; then args+=(--capture-market-only); fi
           python -m pm_scraper.actions_runner --state-checkout ../encrypted-state "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: always()

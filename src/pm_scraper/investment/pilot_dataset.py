@@ -1,0 +1,150 @@
+"""Compile a frozen Xetra momentum test from the archive and reviewed outcomes."""
+import argparse
+from datetime import date, timedelta
+from hashlib import sha256
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from .calendar import next_session, session_bounds
+from .momentum_inputs import build_signals
+from .observations import BENCHMARK_ISIN
+from .portfolio import number
+from .research import XETRA_PILOT_SCOPE, timestamp, trading_cost
+
+COST_FIELDS = ('half_spread', 'slippage', 'transaction_tax', 'exchange_fee_eur')
+
+
+def cited_source(value):
+    parsed = urlsplit(value)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError('A reviewed HTTPS evidence source is required')
+    return value
+
+
+def benchmark_level(row, snapshot):
+    raw = snapshot['benchmark']
+    cited_source(row['source'])
+    if (raw['isin'] != BENCHMARK_ISIN or row['isin'] != BENCHMARK_ISIN
+            or number(row['raw_open_eur'], above_zero=True)
+            != number(raw['observed_price_bar']['open_price_eur'], above_zero=True)):
+        raise ValueError('Reviewed benchmark must match the archived opening observation')
+    return str(number(row['total_return_level_eur'], above_zero=True))
+
+
+def execution_bar(row, symbol, day, snapshot, fees):
+    source = cited_source(row['source'])
+    if row['isin'] != symbol:
+        raise ValueError('Execution ISIN does not match the reviewed series')
+    common = {'share_factor': str(number(row['share_factor'], above_zero=True)),
+              'cumulative_net_cash_eur': str(number(row['cumulative_net_cash_eur'])),
+              'source': source}
+    if row.get('delisting_settlement') is True:
+        settled = timestamp(row['settled_at'])
+        if settled.date() != day or row.get('settlement_documented') is not True:
+            raise ValueError('A documented settlement is required on its exact date')
+        return {**common, 'open_at': settled.isoformat(), 'delisting_settlement': True,
+                'net_settlement_eur_per_share': str(number(row['net_settlement_eur_per_share']))}
+
+    raw = snapshot['prices'][symbol]
+    price = number(row['open_eur'], above_zero=True)
+    opened = timestamp(raw['opened_at'])
+    regular_open, regular_close = session_bounds('XETR', day)
+    opening_limit = min(regular_close, regular_open + timedelta(minutes=5))
+    if (price != number(raw['open_price_eur'], above_zero=True)
+            or not regular_open <= opened <= opening_limit
+            or type(row['liquidity_ok']) is not bool):
+        raise ValueError('Reviewed execution must match the regular-session opening print and liquidity evidence')
+    schedule = fees[row['fee_schedule']]
+    cited_source(schedule['source'])
+    if not date.fromisoformat(schedule['effective']) <= day <= date.fromisoformat(schedule['verified_through']):
+        raise ValueError('Commission schedule lacks dated coverage')
+    costs = {field: str(number(row['costs'][field])) for field in COST_FIELDS}
+    turnover = number(row['prior_monthly_turnover_eur'])
+    trading_cost(price, turnover, 'EUR', schedule, costs)
+    return {**common, 'open_at': opened.isoformat(), 'open': str(price), 'fx_eur': '1',
+            'liquidity_ok': row['liquidity_ok'], 'fee_schedule': row['fee_schedule'],
+            'prior_monthly_turnover_eur': str(turnover), 'costs': costs}
+
+
+def required_sessions(start, end):
+    sessions = []
+    day = next_session('XETR', start)
+    while day and day <= end:
+        sessions.append(day)
+        day = next_session('XETR', day + timedelta(days=1))
+    return sessions
+
+
+def compile_dataset(snapshots, reviews, evidence):
+    """Emit evaluator inputs and explicit gaps, without assuming returns or fills."""
+    start = date.fromisoformat(evidence['coverage_start'])
+    end = date.fromisoformat(evidence['coverage_end'])
+    if start >= end:
+        raise ValueError('Invalid evidence window')
+    through = date.fromisoformat(evidence['research_through'])
+    indexed = {}
+    for snapshot in snapshots:
+        if snapshot.get('schema_version') != 2 or snapshot.get('exchange') != 'XETR':
+            continue
+        day = date.fromisoformat(snapshot['price_session'])
+        if day in indexed:
+            raise ValueError('Duplicate Xetra session')
+        indexed[day] = snapshot
+    sessions = required_sessions(start, end)
+    issues = []
+    levels = {}
+    benchmark_sources = {}
+    for day in sessions:
+        if day not in indexed:
+            issues.append({'date': str(day), 'message': 'Missing regular Xetra session observation'})
+            continue
+        try:
+            review = evidence['benchmark'][str(day)]
+            levels[str(day)] = benchmark_level(review, indexed[day])
+            benchmark_sources[str(day)] = review['source']
+        except (KeyError, TypeError, ValueError, ArithmeticError):
+            issues.append({'date': str(day), 'message': 'Missing or unmatched EUR total-return benchmark level'})
+    signals = [event for event in build_signals(indexed.values(), reviews)
+               if start <= timestamp(event['cutoff']).date() <= end]
+    bars = {}
+    for symbol in sorted({row['provider_symbol'] for event in signals for row in event['rows']}):
+        series = bars.setdefault(symbol, [])
+        for day_key, row in sorted(evidence['executions'].get(symbol, {}).items()):
+            day = date.fromisoformat(day_key)
+            if not start <= day <= end:
+                continue
+            try:
+                series.append(execution_bar(row, symbol, day, indexed.get(day), evidence['fees']))
+            except (KeyError, TypeError, ValueError, ArithmeticError):
+                issues.append({'date': day_key, 'message': f'Unverified execution evidence for {symbol}'})
+    dataset = {'universe': 'market', 'dataset_scope': XETRA_PILOT_SCOPE, 'research_through': str(through),
+               'coverage_start': str(start), 'coverage_end': str(end), 'evidence_issues': issues,
+               'benchmark': {'name': 'iShares Core DAX EUR accumulating fund proxy',
+                             'total_return_eur': True, 'levels': levels, 'sources': benchmark_sources},
+               'signals': signals, 'bars': bars, 'fees': evidence['fees']}
+    for field in ('holdout_plan', 'walk_forward'):
+        if field in evidence:
+            dataset[field] = evidence[field]
+    return dataset
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('observations', type=Path)
+    parser.add_argument('--reviews', type=Path, required=True)
+    parser.add_argument('--execution-evidence', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    with args.observations.open() as stream:
+        dataset = compile_dataset((json.loads(line) for line in stream), json.loads(args.reviews.read_text()),
+                                  json.loads(args.execution_evidence.read_text()))
+    payload = (json.dumps(dataset, indent=2, sort_keys=True, allow_nan=False) + '\n').encode()
+    with args.output.open('xb') as stream:
+        args.output.chmod(0o600)
+        stream.write(payload)
+    print(f'Dataset SHA-256 {sha256(payload).hexdigest()} · {len(dataset["evidence_issues"])} dated gaps')
+
+
+if __name__ == '__main__':
+    main()

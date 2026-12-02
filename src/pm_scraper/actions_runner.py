@@ -217,7 +217,10 @@ def announce_coverage(folder):
     if gaps:print('::notice title=Coverage gaps::'+escaped('; '.join(gaps)))
 
 
-def execute(checkout, source, output, send=False, freshness_days=None, *, purge_daily_audit=False):
+def execute(checkout, source, output, send=False, freshness_days=None, *, purge_daily_audit=False,
+            capture_market_only=False):
+    if capture_market_only and (send or purge_daily_audit):
+        raise ValueError('Market-only capture cannot send email or alter saved audits')
     from .criteria import freshness_days as configured_freshness
     freshness_days = configured_freshness(source, freshness_days)
     key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
@@ -231,6 +234,22 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
         folder = Path(temp)
         unseal((Path(checkout)/'state.enc').read_bytes(), folder, key)
         print(f"Restored encrypted checkpoint (SQLite: {(folder/'state.sqlite3').stat().st_size:,} bytes).")
+        if capture_market_only:
+            from .investment.observations import archive_session
+            database = folder/'state.sqlite3'
+            with database.open('rb') as stream:
+                before = hashlib.file_digest(stream, 'sha256').digest()
+            sessions, evidence = archive_session(database, datetime.now(timezone.utc))
+            with database.open('rb') as stream:
+                changed = hashlib.file_digest(stream, 'sha256').digest() != before
+            if changed:
+                persist(folder, checkout, key, 'Archive research market session '+marker)
+            (output/'summary.json').write_text(json.dumps({
+                'mode': 'market_capture', 'delivery': 'not_sent', 'sessions': sessions,
+                'evidence': sorted(evidence), 'checkpoint_updated': changed,
+            })+'\n')
+            print(f'Encrypted market archive contains {sessions} dated sessions. No email sent.')
+            return 0
         if purge_daily_audit:
             if remove_daily_audit(folder):
                 persist(folder, checkout, key, 'Remove daily audits '+marker)
@@ -387,10 +406,13 @@ def main():
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--send', action='store_true')
     mode.add_argument('--purge-daily-audit', action='store_true', help='Clean the encrypted checkpoint without scraping or sending email')
+    mode.add_argument('--capture-market-only', action='store_true',
+                      help='Capture Xetra research data into encrypted state without sending email')
     p.add_argument('--freshness-days',type=int,choices=range(1,31),default=None,help='One-run override; otherwise use saved criteria')
     args=p.parse_args()
     try:
-        return execute(Path(args.state_checkout).resolve(),Path(args.source).resolve(),Path(args.output).resolve(),args.send,args.freshness_days,purge_daily_audit=args.purge_daily_audit)
+        return execute(Path(args.state_checkout).resolve(),Path(args.source).resolve(),Path(args.output).resolve(),args.send,args.freshness_days,purge_daily_audit=args.purge_daily_audit,
+                       capture_market_only=args.capture_market_only)
     except Exception as error:
         # SMTP/IMAP exceptions can contain account details; never dump them.
         print('::error::'+safe_error(error),file=sys.stderr)

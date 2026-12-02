@@ -223,6 +223,50 @@ evidence available by the recorded signal cutoff. Its output supplies
 also needs independently reconciled execution bars, costs, settlements and a
 total-return benchmark. The signal export itself is research input.
 
+### Compile reviewed execution evidence
+
+To freeze a test for the existing evaluator, compile the same observations and
+reviewed returns with a separate, private execution-evidence file:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.pilot_dataset /private/xetra.jsonl \
+  --reviews /private/returns.json --execution-evidence /private/executions.json \
+  --output /private/pilot.json
+```
+
+The execution file declares `coverage_start`, `coverage_end` and
+`research_through`. Include the benchmark session immediately preceding the
+evaluation window. Supply:
+
+- A `benchmark` object keyed by date. Each row has `isin`, `raw_open_eur`,
+  `total_return_level_eur` and an HTTPS `source`.
+- An `executions` object keyed by ISIN and session date. An opening row has
+  `isin`, `source`, `open_eur`, boolean `liquidity_ok`, `fee_schedule`,
+  `prior_monthly_turnover_eur` and the four `costs` fields documented below.
+  The opening price must match the archived print within five minutes of
+  regular opening. A documented terminal event uses `delisting_settlement`,
+  `settlement_documented`, `settled_at` and `net_settlement_eur_per_share`
+  in place of the opening data. Use a zero settlement only when supported
+  by the source.
+- For both execution row types, `share_factor` is the cumulative number of
+  shares per original reference share after splits. `cumulative_net_cash_eur`
+  is the cumulative distribution per original reference share. The evaluator
+  sizes at the raw entry price, then adjusts the number of shares at exit.
+  Fractional proceeds that cannot be reconciled prevent validation.
+- A `fees` object keyed by schedule identifier. Each schedule includes the
+  existing commission fields, the HTTPS source, `effective` and
+  `verified_through`. Include the predeclared `walk_forward` or
+  `holdout_plan` object when preparing the corresponding evaluation.
+
+The compiler records dated gaps. The evaluator flags missed intended
+execution sessions and retains the gaps in the frozen result for independent
+review. It does not activate the strategy.
+
+Use the daily workflow's **capture_market_only** manual input to recover a
+recent session or seed the production archive. It writes the encrypted
+checkpoint through the existing concurrency guard. Email and saved delivery
+metadata are untouched. Leave the input false for an ordinary dry run.
+
 ### Production buy feed
 
 The market feed accepts an HTTPS JSON document containing `rows`. Buy

@@ -7,8 +7,12 @@ import json
 from pathlib import Path
 from statistics import mean, pstdev
 
+from .calendar import next_session, session_bounds
 from .portfolio import number
-from .research import CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, cash_equity, cash_quantity, scores, timestamp, trading_cost
+from .research import (
+    CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, XETRA_PILOT_SCOPE,
+    cash_equity, cash_quantity, scores, timestamp, trading_cost,
+)
 
 
 def statistics(positions, benchmark, elapsed, benchmark_wealth):
@@ -82,6 +86,14 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
     costs = data['fees']
     output = []
     issues = []
+    xetra_pilot = data.get('dataset_scope') == XETRA_PILOT_SCOPE
+    if xetra_pilot:
+        if version != 'momentum-v1':
+            raise ValueError('The Xetra pilot supplies momentum inputs only')
+        if not date.fromisoformat(data['coverage_start']) < start <= end <= date.fromisoformat(data['coverage_end']):
+            raise ValueError('Evaluation is outside the reviewed Xetra evidence window')
+        issues.extend(f"{gap['date']} · {gap['message']}" for gap in data['evidence_issues']
+                      if start - timedelta(days=7) <= date.fromisoformat(gap['date']) <= end)
     levels = data['benchmark']['levels']
     try:
         benchmark_wealth = benchmark_window(levels, start, end)
@@ -112,6 +124,13 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             continue
         entry_time, entry = future[0]
         opened = entry_time.date()
+        if xetra_pilot:
+            intended = next_session('XETR', day)
+            if intended and session_bounds('XETR', intended)[0] <= cutoff:
+                intended = next_session('XETR', intended + timedelta(days=1))
+            if opened != intended:
+                issues.append('Missing the scheduled Xetra entry session')
+                continue
         if opened > day + timedelta(days=7):
             issues.append('Opening price unreasonably delayed')
             continue
@@ -124,12 +143,17 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             continue
         closed_time, exit_bar = exit_event
         closed = closed_time.date()
-        # The feed must pre-reconcile split-adjusted execution units and cash distributions.
+        # The pilot sizes entry at the raw price and reconciles exit shares across corporate actions.
         try:
             settlement = exit_bar.get('delisting_settlement') is True
             if (not entry['liquidity_ok'] or (not settlement and
                     (closed > deadline + timedelta(days=7) or not exit_bar['liquidity_ok']))):
                 raise ValueError('Execution dates or liquidity are unsupported')
+            if xetra_pilot:
+                scheduled_exit = next_session('XETR', deadline)
+                if (scheduled_exit is None or
+                        (closed > scheduled_exit if settlement else closed != scheduled_exit)):
+                    raise ValueError('Missing the scheduled Xetra exit session')
             price = number(entry['open'], above_zero=True)
             entry_fx = number(entry['fx_eur'], above_zero=True)
             step = number(row['quantity_step'], above_zero=True)
@@ -145,19 +169,23 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             entry_gross = quantity * price * entry_fx
             entry_cost = cost(entry_gross)
             invested = entry_gross + entry_cost
+            entry_factor = number(entry['share_factor'], above_zero=True) if xetra_pilot else Decimal(1)
+            exit_factor = number(exit_bar['share_factor'], above_zero=True) if xetra_pilot else Decimal(1)
+            exit_quantity = quantity * exit_factor / entry_factor
+            if xetra_pilot and exit_quantity != exit_quantity.to_integral_value():
+                raise ValueError('Fractional corporate-action proceeds are unreconciled')
             if settlement:
-                # The verified settlement value is net EUR per split-adjusted share.
-                exit_value = quantity * number(exit_bar['net_settlement_eur_per_share'])
+                exit_value = exit_quantity * number(exit_bar['net_settlement_eur_per_share'])
                 gross_exit = exit_cost = Decimal(0)
             else:
-                gross_exit = quantity * number(exit_bar['open'], above_zero=True) * number(exit_bar['fx_eur'], above_zero=True)
+                gross_exit = exit_quantity * number(exit_bar['open'], above_zero=True) * number(exit_bar['fx_eur'], above_zero=True)
                 exit_cost = trading_cost(gross_exit, exit_bar['prior_monthly_turnover_eur'], row['currency'],
                                          costs[exit_bar['fee_schedule']], exit_bar['costs'])
                 exit_value = gross_exit - exit_cost
             distributions = number(exit_bar['cumulative_net_cash_eur']) - number(entry['cumulative_net_cash_eur'])
             if exit_value < 0 or distributions < 0:
                 raise ValueError('Execution would require additional cash')
-            pnl = exit_value + distributions * quantity - invested
+            pnl = exit_value + distributions * quantity / entry_factor - invested
             market_start = number(levels[str(opened)], above_zero=True)
             market_end = number(levels[str(closed)], above_zero=True)
         except (ValueError, KeyError, TypeError, ArithmeticError):
@@ -194,7 +222,8 @@ def evaluate_frozen(raw, *, expected_sha256, start, end):
                       size=budget, version=plan['version'], minimum_score=threshold)
     return {
         'mode': 'frozen_holdout', 'dataset_sha256': digest, 'evaluation_version': EVALUATION_VERSION,
-        'budget_eur': str(budget), 'minimum_score': str(threshold), 'universe': universe, **result,
+        'budget_eur': str(budget), 'minimum_score': str(threshold), 'universe': universe,
+        **({'dataset_scope': XETRA_PILOT_SCOPE} if data.get('dataset_scope') == XETRA_PILOT_SCOPE else {}), **result,
     }
 
 
@@ -202,8 +231,9 @@ def research_results(data, start, end):
     holdout = data.get('holdout_plan')
     if holdout is not None and end >= date.fromisoformat(holdout['test_start']):
         raise ValueError('Research must finish before the frozen holdout starts')
+    versions = ('momentum-v1',) if data.get('dataset_scope') == XETRA_PILOT_SCOPE else CHALLENGERS
     return [evaluate(data, horizon=h, start=start, end=end, version=version)
-            for version in CHALLENGERS for h in HORIZONS]
+            for version in versions for h in HORIZONS]
 
 
 def evaluate_walk_forward(data, *, start, end):

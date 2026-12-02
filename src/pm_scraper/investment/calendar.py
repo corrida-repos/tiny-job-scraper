@@ -16,6 +16,7 @@ def next_session(exchange, day):
         return None
 
 
+@lru_cache(maxsize=1024)
 def session_bounds(exchange, day):
     import exchange_calendars as calendars
 

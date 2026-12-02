@@ -86,6 +86,26 @@ class ActionsRunnerTests(unittest.TestCase):
   with sqlite3.connect(restored/'state.sqlite3') as db:
    self.assertIsNone(db.execute("SELECT 1 FROM sqlite_schema WHERE name='comprehensive_run_audits'").fetchone())
    self.assertEqual(db.execute('SELECT id FROM deliveries').fetchall(), [('delivery-fixture',)])
+ def test_market_only_persists_research_without_sending_or_changing_delivery_metadata(self):
+  checkout,source,_=self.run_fixture()
+  environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'234'}
+  def archive(database, _):
+   with sqlite3.connect(database) as db:
+    db.execute('CREATE TABLE research_fixture (v TEXT)')
+   return 1, {'order_book'}
+  def checkpoint(folder, _checkout, key, _label):
+   (checkout/'state.enc').write_bytes(seal(folder,key))
+  with patch.dict(os.environ,environment),patch.object(Gmail,'find') as find,patch.object(Gmail,'send') as send, \
+       patch('pm_scraper.investment.observations.archive_session',side_effect=archive), \
+       patch('pm_scraper.actions_runner.persist',side_effect=checkpoint) as save:
+   self.assertEqual(execute(checkout,source,self.root/'output',capture_market_only=True),0)
+  find.assert_not_called();send.assert_not_called();save.assert_called_once()
+  restored=self.root/'restored-capture'
+  unseal((checkout/'state.enc').read_bytes(),restored,self.key)
+  self.assertEqual((restored/'meta.json').read_bytes(),(self.data/'meta.json').read_bytes())
+  with sqlite3.connect(restored/'state.sqlite3') as db:
+   self.assertIsNotNone(db.execute("SELECT 1 FROM sqlite_schema WHERE name='research_fixture'").fetchone())
+  self.assertEqual(json.loads((self.root/'output/summary.json').read_text())['delivery'],'not_sent')
  def run_fixture(self,send=False,attempt=None):
   if attempt:
    (self.data/'meta.json').write_text(json.dumps({'recipient':'test@example.org','attempts':{'123':attempt}}))
