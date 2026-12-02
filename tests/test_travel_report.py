@@ -189,27 +189,12 @@ class TravelReportTests(unittest.TestCase):
         self.assertIn('Job evidence', result['body_markdown'])
         self.assertNotIn('secret', result['body_markdown'])
 
-    def test_schedule_selects_one_trigger_in_winter_and_summer(self):
+    def test_workflow_uses_one_lisbon_schedule(self):
         workflow = (Path(__file__).parents[1] / '.github/workflows/daily-jobs.yml').read_text()
-        # Execute the actual workflow gate without adding a YAML dependency.
-        gate = workflow.split("python - <<'PYGATE'\n", 1)[1].split('          PYGATE', 1)[0]
-        gate = '\n'.join(line[10:] for line in gate.splitlines())
-        for month, expected_hour in [(1, 4), (7, 3)]:
-            for cron_hour in (3, 4):
-                class Clock(datetime):
-                    @classmethod
-                    def now(cls, tz=None):
-                        # A delayed execution still chooses the seasonal trigger.
-                        return datetime(2026, month, 10, 9, tzinfo=travel.LISBON)
-                with tempfile.TemporaryDirectory() as temp:
-                    output = Path(temp) / 'gate'
-                    env = {'EVENT_NAME': 'schedule', 'EVENT_SCHEDULE': f'33 {cron_hour} * * *', 'GITHUB_OUTPUT': str(output), 'GITHUB_ENV': str(Path(temp) / 'env')}
-                    with patch.dict('os.environ', env), patch('datetime.datetime', Clock):
-                        exec(gate, {})
-                    self.assertEqual(output.exists(), cron_hour == expected_hour)
-                    if output.exists():
-                        target = datetime(2026, month, 10, 6, tzinfo=travel.LISBON)
-                        self.assertEqual((Path(temp) / 'env').read_text(), f'REPORT_SEND_AT={int(target.timestamp())}\n')
+        schedule = workflow.split('  schedule:', 1)[1].split('permissions:', 1)[0]
+        self.assertEqual(schedule.count('cron:'), 1)
+        self.assertIn("cron: '33 4 * * *'", schedule)
+        self.assertIn('timezone: Europe/Lisbon', schedule)
 
 
 if __name__ == '__main__':

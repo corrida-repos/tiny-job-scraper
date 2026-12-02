@@ -149,11 +149,11 @@ raise SystemExit(2)
     def save_receipt(folder,*_):
      receipts.append(json.loads((folder/'meta.json').read_text())['attempts']['456'])
     with patch.dict(os.environ,environment),patch('pm_scraper.actions_runner.datetime') as clock, \
-         patch('pm_scraper.actions_runner.time.time',return_value=start.timestamp()), \
-         patch('pm_scraper.actions_runner.time.sleep') as wait,patch('pm_scraper.actions_runner.git',return_value='abc'), \
+         patch('pm_scraper.actions_runner.time') as timer,patch('pm_scraper.actions_runner.git',return_value='abc'), \
          patch('pm_scraper.actions_runner.persist',side_effect=save_receipt), \
          patch.object(Gmail,'find',return_value=[]) as find,patch.object(Gmail,'send') as send:
      clock.now.side_effect=start.astimezone
+     timer.time.return_value=start.timestamp()
      self.assertEqual(execute(checkout,source,self.root/'output',True),0)
     day=iso[:10]
     message_id=f'<tiny-daily-{day}@tiny-job-scraper.invalid>'
@@ -161,7 +161,7 @@ raise SystemExit(2)
     self.assertEqual(send.call_args.args[2],message_id)
     self.assertEqual(receipts[-1]['report_date'],day)
     self.assertEqual(receipts[-1]['send_at'],int(datetime.fromisoformat(target).timestamp()))
-    wait.assert_called_once_with(87*60)
+    timer.sleep.assert_called_once_with(87*60)
  def test_uncertain_send_never_automatically_repeats(self):
   checkout,source,_=self.run_fixture(attempt={'status':'sending'})
   environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'123','GMAIL_ADDRESS':'sender@example.org','GMAIL_APP_PASSWORD':'fixture-only'}
