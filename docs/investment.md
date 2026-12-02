@@ -236,9 +236,11 @@ age -d -i "$AGE_IDENTITY_FILE" portfolio.dump.age >/dev/null &&
   pg_restore --dbname="$RECOVERY_DSN" --data-only --single-transaction --exit-on-error
 ```
 
-Use the recovery project's database administrator connection for the restore,
-and verify the restored holdings, reversed uploads, reports, and access
-before switching the dashboard or daily reporter over. CI rehearses the round
+Use the recovery project's database administrator connection for the restore.
+Use the PostgreSQL major version of the backed-up database in the recovery
+project and for `pg_restore`. The workflow chooses the matching dump client.
+Verify the restored holdings, reversed uploads, reports, and access before
+switching the dashboard or daily reporter over. CI rehearses the round
 trip on synthetic data and compares all backed-up rows and identity sequences.
 
 ### Research and paper execution

@@ -26,9 +26,14 @@ jobs:
           set -o pipefail
           [[ "${AGE_RECIPIENT}" =~ ^age1[0-9a-z]+$ ]]
           test -n "${INVESTMENT_DUMP_DSN}"
+          version="$(docker run --rm -e INVESTMENT_DUMP_DSN -e PGSSLMODE postgres:17-alpine sh -eu -c '
+            psql --dbname="$INVESTMENT_DUMP_DSN" -AtXc "SHOW server_version_num"
+          ' 2>/dev/null)" || { echo "Could not read the backup database version."; exit 1; }
+          [[ "$version" =~ ^[0-9]{6}$ ]]
+          major="$((version / 10000))"
           docker run --rm -e INVESTMENT_DUMP_DSN -e PGSSLMODE \
             --mount "type=bind,source=$GITHUB_WORKSPACE/scripts/dump-investment-portfolio.sh,target=/dump-portfolio.sh,readonly" \
-            postgres:17-alpine sh /dump-portfolio.sh 2>/dev/null |
+            "postgres:${major}-alpine" sh /dump-portfolio.sh 2>/dev/null |
             age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/portfolio.dump.age"
       - uses: actions/upload-artifact@v4
         with:

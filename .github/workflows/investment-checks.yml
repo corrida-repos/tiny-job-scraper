@@ -45,10 +45,18 @@ jobs:
             -f tests/sql/corrida_alert_history.sql
       - name: Rehearse encrypted restore with synthetic portfolio data
         env:
-          PGHOST: localhost
+          PGHOST: 127.0.0.1
           PGUSER: postgres
           PGPASSWORD: fixture-only
           PGDATABASE: postgres
         run: |
-          command -v age >/dev/null || (sudo apt-get -qq update && sudo apt-get -qq install age)
-          bash tests/sql/investment_backup_restore.sh
+          age_dir="$(mktemp -d)"
+          curl -fsSL --retry 2 https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz \
+            -o "$age_dir/age.tar.gz"
+          printf '7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50  %s\n' "$age_dir/age.tar.gz" |
+            sha256sum --check
+          tar -xzf "$age_dir/age.tar.gz" -C "$age_dir"
+          docker run --rm --network host -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/source,readonly" -w /source \
+            --mount "type=bind,source=$age_dir/age,target=/age,readonly" \
+            postgres:16-alpine sh -eu -c 'PATH=/age:$PATH bash tests/sql/investment_backup_restore.sh'
