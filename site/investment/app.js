@@ -1,4 +1,4 @@
-import { isOpenPositionsSheet, parseCsv, parseXtbOpenPositions, recognisedHoldings } from './imports.js';
+import { isOpenPositionsSheet, parseCsv, parseXtbOpenPositions, recognisedHoldings, reportedHoldingMetrics } from './imports.js';
 
 const byId = id => document.getElementById(id);
 const status = byId('status');
@@ -112,28 +112,27 @@ async function refresh() {
     byId('preferences').elements.days.value = preferences[0]?.reconciliation_days || 7;
     const summary = daily[0]?.report;
     const portfolioSummary = daily.find(day => day.report.portfolio_reviewed !== false)?.report;
-    byId('actual-performance').textContent = 'Holdings uploads do not establish purchase costs or realised returns.';
+    const actualRows = accounts.flatMap(account => account.holdings);
+    const reported = reportedHoldingMetrics(actualRows);
+    const performance = byId('actual-performance');
+    performance.textContent = 'A combined dated result requires EUR values from the same date for all confirmed holdings.';
+    if (reported?.market_value_eur || reported?.open_profit_eur) {
+        table(performance, ['Holdings date', 'Confirmed holdings value EUR', 'Reported open P/L EUR'],
+              [[reported.as_of, reported.market_value_eur, reported.open_profit_eur]]);
+    }
     if (summary?.paper) table(byId('paper-performance'), ['Signal date', 'Symbol', 'Entry', 'Exit', 'P/L EUR'],
         summary.paper.positions.map(x => [x.signal_date, x.symbol, x.filled_at, x.closed_at, x.pnl_eur]));
     else byId('paper-performance').textContent = 'Paper execution data unavailable.';
     table(byId('recommendation-history'), ['Date', 'Symbol', 'Strategy', 'Planned exit'],
           daily.flatMap(d => (d.report.buys || []).map(x => [d.report_date, x.symbol, x.strategy, x.exit_on])));
-    const currentQuantity = new Map();
-    const holdingVersions = new Map();
-    const exitDates = new Map();
-    for (const account of accounts) {
-        for (const row of account.holdings) {
-            const [whole, fraction = ''] = row.quantity.split('.');
-            const scaled = BigInt(whole + fraction.padEnd(8, '0'));
-            currentQuantity.set(row.symbol, (currentQuantity.get(row.symbol) || 0n) + scaled);
-            const versions = holdingVersions.get(row.symbol) || new Set();
-            versions.add(row.upload_id);
-            holdingVersions.set(row.symbol, versions);
-            const dates = exitDates.get(row.symbol) || { current: new Set(), original: new Set() };
-            if (row.exit_on) dates.current.add(row.exit_on);
-            if (row.original_exit_on) dates.original.add(row.original_exit_on);
-            exitDates.set(row.symbol, dates);
-        }
+    const positions = new Map();
+    for (const row of actualRows) {
+        const [whole, fraction = ''] = row.quantity.split('.');
+        const position = positions.get(row.symbol) || { quantity: 0n, rows: [], versions: new Set() };
+        position.quantity += BigInt(whole + fraction.padEnd(8, '0'));
+        position.versions.add(row.upload_id);
+        position.rows.push(row);
+        positions.set(row.symbol, position);
     }
     const displayQuantity = scaled => {
         if (!scaled) return '—';
@@ -145,22 +144,31 @@ async function refresh() {
               const account = accounts.find(row => row.portfolio_member === key);
               return [name, account?.latest_as_of ?? 'Awaiting upload', account?.complete_as_of];
           }));
-    table(byId('positions'), ['Symbol', 'Confirmed total', 'Planned exit'],
-          [...currentQuantity].sort(([a], [b]) => a.localeCompare(b))
-              .map(([symbol, quantity]) => {
-                  const dates = exitDates.get(symbol);
-                  const current = [...dates.current];
-                  const original = [...dates.original].filter(day => !dates.current.has(day)).sort();
+    const hasReportedMetrics = actualRows.some(row => row.market_value_eur || row.open_profit_eur);
+    const positionHeaders = ['Symbol', 'Confirmed total', 'Planned exit'];
+    if (hasReportedMetrics) positionHeaders.push('Reported as of', 'Value EUR', 'Open P/L EUR');
+    table(byId('positions'), positionHeaders,
+          [...positions].sort(([a], [b]) => a.localeCompare(b))
+              .map(([symbol, { quantity, rows }]) => {
+                  const current = [...new Set(rows.map(row => row.exit_on).filter(Boolean))];
+                  const original = [...new Set(rows.map(row => row.original_exit_on).filter(Boolean))]
+                      .filter(day => !current.includes(day)).sort();
                   const planned = current.length > 1 ? 'Conflicting dates' : current[0];
-                  return [symbol, displayQuantity(quantity),
-                          planned && original.length ? `${planned} (original ${original.join(', ')})` : planned];
+                  const cells = [symbol, displayQuantity(quantity),
+                      planned && original.length ? `${planned} (original ${original.join(', ')})` : planned];
+                  if (hasReportedMetrics) {
+                      const figures = reportedHoldingMetrics(rows);
+                      cells.push(figures?.market_value_eur || figures?.open_profit_eur ? figures.as_of : null,
+                                 figures?.market_value_eur, figures?.open_profit_eur);
+                  }
+                  return cells;
               }));
     byId('strategy-health').textContent = summary?.strategy?.version
         ? `${summary.strategy.version} · Independent evidence ${summary.strategy.evidence}`
         : 'No strategy has been promoted. Historical validation requires a licensed point-in-time dataset.';
     byId('holding-refresh-warning')?.remove();
     const currentHolding = ({ lot }) => {
-        const versions = holdingVersions.get(lot.symbol);
+        const versions = positions.get(lot.symbol)?.versions;
         return versions && Array.isArray(lot.upload_ids) && lot.upload_ids.length === versions.size
             && lot.upload_ids.every(id => versions.has(id));
     };
@@ -280,7 +288,9 @@ bind(byId('imports'), async () => {
         byId('ocr-output').value = text;
         const suggestions = recognisedHoldings(text);
         if (suggestions.length) {
-            byId('import-csv').value = 'symbol,quantity\n' + suggestions.map(row => row.join(',')).join('\n');
+            const fields = ['symbol', 'quantity', 'market_value_eur', 'open_profit_eur'];
+            byId('import-csv').value = fields.join(',') + '\n' +
+                suggestions.map(row => fields.map(field => row[field] || '').join(',')).join('\n');
         }
         byId('ocr-label').hidden = false;
         show('Review the extracted data and complete the CSV fields before previewing.');
@@ -306,8 +316,14 @@ bind(byId('imports'), async () => {
         throw new Error('Use one row per XTB symbol for this source, up to 2,000 rows.');
     }
     preview = { rows, asOf, kind, member, scope, source: images.length ? 'screenshot' : 'spreadsheet', id: crypto.randomUUID() };
-    table(byId('preview'), ['Symbol', 'Quantity', 'Currency', 'Planned exit', 'Target', 'Stop'],
-          rows.map(row => [row.symbol, row.quantity, row.currency, row.exit_on, row.target, row.stop]));
+    const headers = ['Symbol', 'Quantity', 'Currency', 'Planned exit', 'Target', 'Stop'];
+    const hasMetrics = rows.some(row => row.market_value_eur || row.open_profit_eur);
+    if (hasMetrics) headers.push('Reported value EUR', 'Reported open P/L EUR');
+    table(byId('preview'), headers, rows.map(row => {
+        const cells = [row.symbol, row.quantity, row.currency, row.exit_on, row.target, row.stop];
+        if (hasMetrics) cells.push(row.market_value_eur, row.open_profit_eur);
+        return cells;
+    }));
     byId('confirm-import').hidden = false;
     show(kind === 'complete_snapshot'
          ? `Review ${members[member]}’s ${sourceName(scope)} as of ${asOf}. Omitted symbols will be cleared for this source.`

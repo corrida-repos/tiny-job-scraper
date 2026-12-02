@@ -233,7 +233,16 @@ def markdown(snapshot):
             account = coverage.get(member, {})
             lines.append(f"- {member.title()} latest upload {account.get('latest_as_of') or 'unavailable'} "
                          f"· complete upload {account.get('complete_as_of') or 'unavailable'}")
-        lines.extend(f'- {symbol} · {quantity} confirmed shares' for symbol, quantity in sorted(totals(portfolio).items()))
+        for symbol, quantity in sorted(totals(portfolio).items()):
+            lot, = portfolio.lots[symbol]
+            row = f'- {symbol} · {quantity} confirmed shares'
+            if lot.reported_on:
+                row += f' · XTB upload {lot.reported_on}'
+                if lot.reported_value_eur is not None:
+                    row += f' · reported value €{lot.reported_value_eur:,.2f}'
+                if lot.reported_open_profit_eur is not None:
+                    row += f' · reported open P/L €{lot.reported_open_profit_eur:+,.2f}'
+            lines.append(row)
         if value is not None:
             lines.append(f'- Market value of confirmed holdings €{value:,.2f}')
         lines.append('- Purchase costs and returns cannot be inferred from holdings uploads.')

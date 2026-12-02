@@ -536,6 +536,27 @@ class InvestmentTests(unittest.TestCase):
         report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
         self.assertIn('Original exit date reached 2026-12-01. Current planned exit 2026-12-05.', report)
 
+    def test_reported_eur_values_sum_only_for_the_same_holdings_date(self):
+        from pm_scraper.investment.holdings import review
+        from pm_scraper.investment.report import markdown
+
+        base = dict(symbol='MOCK.US', quantity='1.5', as_of='2026-11-30')
+        accounts = [
+            dict(portfolio_member='tiny', latest_as_of='2026-11-30', complete_as_of=None,
+                 holdings=[dict(base, upload_id='tiny', market_value_eur='100.15', open_profit_eur='1.25')]),
+            dict(portfolio_member='cucu', latest_as_of='2026-11-30', complete_as_of=None,
+                 holdings=[dict(base, upload_id='cucu', market_value_eur='120.25', open_profit_eur='-2.50')]),
+        ]
+        portfolio, coverage, sells, upcoming, notes = review(accounts, TODAY, {}, None, 7)
+        lot, = portfolio.lots['MOCK.US']
+        self.assertEqual(lot.reported_value_eur, Decimal('220.40'))
+        self.assertEqual(lot.reported_open_profit_eur, Decimal('-1.25'))
+        report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))
+        self.assertIn('XTB upload 2026-11-30 · reported value €220.40 · reported open P/L €-1.25', report)
+        accounts[1]['holdings'][0]['as_of'] = '2026-11-29'
+        portfolio, *_ = review(accounts, TODAY, {}, None, 7)
+        self.assertIsNone(portfolio.lots['MOCK.US'][0].reported_value_eur)
+
     def test_sell_section_is_suspended_until_any_upload_is_confirmed(self):
         from pm_scraper.investment.report import markdown
 

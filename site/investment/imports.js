@@ -33,7 +33,8 @@ export function parseCsv(text, kind = "transactions") {
     const required = kind === 'transactions'
         ? ['broker_id', 'kind', 'symbol', 'occurred_at', 'currency', 'fx_eur', 'fee_eur'] : ['symbol', 'quantity'];
     const optional = kind === 'transactions'
-        ? ['quantity', 'price', 'cash', 'thesis', 'exit_on', 'target', 'stop', 'recommendation'] : ['currency', 'exit_on', 'target', 'stop'];
+        ? ['quantity', 'price', 'cash', 'thesis', 'exit_on', 'target', 'stop', 'recommendation']
+        : ['currency', 'exit_on', 'target', 'stop', 'market_value_eur', 'open_profit_eur'];
     if (!required.every(key => header.includes(key)) || header.some(key => ![...required, ...optional].includes(key))
         || new Set(header).size !== header.length || (!rows.length && kind !== 'complete_snapshot') || rows.length > 2000) {
         throw new Error('Select a supported transaction CSV with the documented fields.');
@@ -44,12 +45,17 @@ export function parseCsv(text, kind = "transactions") {
         if (required.some(key => !row[key]) || (kind === 'transactions' && !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(row.occurred_at))) {
             throw new Error('Each transaction needs a broker ID, an explicit timestamp and actual currency information.');
         }
-        for (const field of ['quantity', 'price', 'cash', 'fx_eur', 'fee_eur', 'target', 'stop']) {
+        for (const field of ['quantity', 'price', 'cash', 'fx_eur', 'fee_eur', 'target', 'stop', 'market_value_eur', 'open_profit_eur']) {
             if (row[field] && separator === ';') row[field] = row[field].replace(',', '.');
         }
         if (kind !== 'transactions' && (!/^[A-Z0-9][A-Z0-9._&-]{0,29}\.[A-Z]{2,3}$/.test(row.symbol)
             || !/^\d+(?:\.\d{1,8})?$/.test(row.quantity))) {
             throw new Error('Each holding needs an exact XTB symbol and a nonnegative share quantity.');
+        }
+        if (row.open_profit_eur) row.open_profit_eur = row.open_profit_eur.replace(/^\+/, '');
+        if ((row.market_value_eur && !/^\d{1,12}(?:\.\d{1,2})?$/.test(row.market_value_eur))
+            || (row.open_profit_eur && !/^-?\d{1,12}(?:\.\d{1,2})?$/.test(row.open_profit_eur))) {
+            throw new Error('Reported market value and open profit need explicit EUR amounts with up to two decimals.');
         }
         return row;
     });
@@ -126,19 +132,50 @@ export function recognisedHoldings(text) {
     const label = /\b(?:quantity|quantidade|volume|qty)\s*[:=]?\s*(\d+(?:[.,]\d{1,8})?)(?![\d.,]|\s*%)/i;
     const symbolPattern = /\b([A-Z0-9][A-Z0-9._&-]*\.[A-Z]{2,3})\b/;
     const volumeHeader = /^volume\s+valor\s+de\s+mercado\b/i;
-    const volumeRow = /^(\d+(?:[.,]\d{1,8})?)\s+\d+(?:[.,]\d{1,2})?\s+[A-Z]{3}\b/;
-    const lines = text.split('\n').map(line => line.trim());
+    const volumeRow = /^(\d+(?:[.,]\d{1,8})?)\s+(\d+(?:[.,]\d{1,2})?)\s+([A-Z]{3})\b(?:\s+([+-]?\d+(?:[.,]\d{1,2})?)\s+(EUR)\b)?/;
+    const lines = text.split('\n').map(line => line.trim().replaceAll('−', '-'));
 
     for (const [index, line] of lines.entries()) {
         const symbol = symbolPattern.exec(line)?.[1];
         if (!symbol) continue;
         const inline = label.exec(line)?.[1];
-        const fromCard = volumeHeader.test(lines[index + 1] || '')
-            ? volumeRow.exec(lines[index + 2] || '')?.[1] : undefined;
-        const quantity = (inline || fromCard)?.replace(',', '.');
+        const header = lines[index + 1] || '';
+        const fromCard = volumeHeader.test(header) ? volumeRow.exec(lines[index + 2] || '') : null;
+        const quantity = (inline || fromCard?.[1])?.replace(',', '.');
         if (!quantity) continue;
-        if (suggestions.has(symbol) && suggestions.get(symbol) !== quantity) suggestions.set(symbol, null);
-        else if (!suggestions.has(symbol)) suggestions.set(symbol, quantity);
+        const row = { symbol, quantity };
+        if (fromCard?.[3] === 'EUR' && fromCard[1].replace(',', '.') === quantity) {
+            row.market_value_eur = fromCard[2].replace(',', '.');
+            if (fromCard[5] && /\blucro\s+(?:neto|liquido)\b/.test(workbookLabel(header))) {
+                row.open_profit_eur = fromCard[4].replace(',', '.').replace(/^\+/, '');
+            }
+        }
+        if (!suggestions.has(symbol)) {
+            suggestions.set(symbol, row);
+        } else {
+            const previous = suggestions.get(symbol);
+            if (previous?.quantity !== quantity) suggestions.set(symbol, null);
+            else for (const key of ['market_value_eur', 'open_profit_eur']) {
+                if (previous[key] !== row[key]) delete previous[key];
+            }
+        }
     }
-    return [...suggestions].filter(([, quantity]) => quantity !== null);
+    return [...suggestions.values()].filter(Boolean);
+}
+
+export function reportedHoldingMetrics(rows) {
+    if (!rows.length || !rows[0].as_of || rows.some(row => row.as_of !== rows[0].as_of)) return null;
+    const totals = {};
+    for (const key of ['market_value_eur', 'open_profit_eur']) {
+        const format = key === 'market_value_eur' ? /^\d{1,12}(?:\.\d{1,2})?$/ : /^-?\d{1,12}(?:\.\d{1,2})?$/;
+        if (!rows.every(row => typeof row[key] === 'string' && format.test(row[key]))) continue;
+        const cents = rows.reduce((amount, row) => {
+            const value = row[key];
+            const [whole, fraction = ''] = value.replace(/^-/, '').split('.');
+            return amount + BigInt(whole + fraction.padEnd(2, '0')) * (value.startsWith('-') ? -1n : 1n);
+        }, 0n);
+        const digits = (cents < 0n ? -cents : cents).toString().padStart(3, '0');
+        totals[key] = (cents < 0n ? '-' : '') + digits.slice(0, -2) + '.' + digits.slice(-2);
+    }
+    return { as_of: rows[0].as_of, ...totals };
 }

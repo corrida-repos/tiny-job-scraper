@@ -81,6 +81,13 @@ exits use one combined position per symbol.
   before confirmation. Open-position cards can contribute quantities from
   the Portuguese `Volume` column. Plan overview screens with only market
   values or percentages need the details screen or a statement with units.
+  When open-position cards clearly show EUR market value and net profit,
+  OCR can suggest these fields for review. The optional CSV fields are
+  `market_value_eur` and `open_profit_eur`. They record values from that
+  upload's date, with totals shown for holdings that share a date and
+  provide all necessary values. A later upload with quantities alone does
+  not carry forward the previous amounts. Dated snapshot values stay separate
+  from live quote valuations.
   Use partial coverage for suggestions. Mark a screenshot
   complete only after manually checking and entering all holdings for the source.
 - You can add `currency`, `exit_on`, `target` and `stop` to reviewed rows.

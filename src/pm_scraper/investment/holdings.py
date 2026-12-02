@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from collections import defaultdict
 from operator import itemgetter
+import re
 
 from .portfolio import Portfolio, exits, number
 
@@ -21,6 +22,18 @@ class Holding:
     target: Decimal | None
     stop: Decimal | None
     original_exit_dates: tuple[date, ...] = ()
+    reported_on: date | None = None
+    reported_value_eur: Decimal | None = None
+    reported_open_profit_eur: Decimal | None = None
+
+
+def total_reported_amount(holdings, field):
+    amounts = [row.get(field) for row in holdings]
+    sign = '' if field == 'market_value_eur' else '-?'
+    if not all(amount is not None and re.fullmatch(rf'{sign}\d{{1,12}}(?:\.\d{{1,2}})?', str(amount))
+               for amount in amounts):
+        return None
+    return sum((Decimal(str(amount)) for amount in amounts), Decimal(0))
 
 
 def review(accounts, today, marks, calendar, reminder_days):
@@ -73,11 +86,19 @@ def review(accounts, today, marks, calendar, reminder_days):
                 notes.append(f"{symbol} · {status} {original}. Current planned exit {plan['exit_on']}.")
         elif not plan['exit_on'] and today in revised_dates:
             notes.append(f'{symbol} · Original exit date reached {today}. Review the conflicting planned dates.')
+        upload_dates = {row['as_of'] for row in holdings}
+        reported_value = reported_profit = reported_on = None
+        if len(upload_dates) == 1:
+            reported_value = total_reported_amount(holdings, 'market_value_eur')
+            reported_profit = total_reported_amount(holdings, 'open_profit_eur')
+            if reported_value is not None or reported_profit is not None:
+                reported_on = next(iter(upload_dates))
         holding = Holding(
             symbol, sum(map(itemgetter('quantity'), holdings), Decimal(0)), plan['currency'],
             min(map(itemgetter('as_of'), holdings)),
             tuple(sorted({row['upload_id'] for row in holdings})),
             plan['exit_on'], plan['target'], plan['stop'], original_dates,
+            reported_on, reported_value, reported_profit,
         )
         portfolio.lots[symbol] = [holding]
     for member in MEMBERS:
