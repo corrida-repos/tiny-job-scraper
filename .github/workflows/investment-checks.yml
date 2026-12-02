@@ -38,4 +38,6 @@ jobs:
             -f supabase/migrations/202612010003_corrida_holdings.sql \
             -f tests/sql/corrida_holdings.sql \
             -f supabase/migrations/202612010004_holdings_sources.sql \
-            -f tests/sql/corrida_sources.sql
+            -f tests/sql/corrida_sources.sql \
+            -f supabase/migrations/202612010005_daily_reporter.sql \
+            -f tests/sql/corrida_reporter.sql

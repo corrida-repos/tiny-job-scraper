@@ -4,9 +4,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from urllib.parse import urlencode, urlsplit
@@ -23,7 +25,38 @@ from .research import promotion_valid, quote, recommendations, timestamp, tradin
 from .transport import read_url
 
 
+@lru_cache(maxsize=1)
+def reporter_session(origin, public_key, email, password):
+    headers = {'apikey': public_key, 'Content-Type': 'application/json'}
+    body = json.dumps({'email': email, 'password': password}).encode()
+    session = json.loads(read_url(origin + '/auth/v1/token?grant_type=password',
+                                  hosts={urlsplit(origin).hostname}, headers=headers, payload=body, limit=64_000))
+    token = session['access_token']
+    if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9._-]+', token):
+        raise ValueError('Invalid portfolio reporter session')
+    return {**headers, 'Authorization': 'Bearer ' + token}
+
+
+def reporter_rpc(name, params=None):
+    email = os.environ.get('INVESTMENT_REPORTER_EMAIL', '')
+    password = os.environ.get('INVESTMENT_REPORTER_PASSWORD', '')
+    if not (email or password):
+        return None
+    origin = os.environ.get('INVESTMENT_SUPABASE_URL', '').rstrip('/')
+    public_key = os.environ.get('INVESTMENT_SUPABASE_PUBLISHABLE_KEY', '')
+    if (not email or not password or not re.fullmatch(r'https://[a-z0-9]+\.supabase\.co', origin)
+            or not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]+', public_key)):
+        raise ValueError('Incomplete portfolio reporter configuration')
+    headers = reporter_session(origin, public_key, email, password)
+    return read_url(origin + '/rest/v1/rpc/' + name, hosts={urlsplit(origin).hostname}, headers=headers,
+                    payload=json.dumps(params or {}, default=str).encode(), limit=12_000_000)
+
+
 def private_portfolio():
+    response = reporter_rpc('read_corrida_daily_inputs')
+    if response is not None:
+        inputs = json.loads(response, parse_float=Decimal)
+        return inputs['accounts'], inputs['archived'], inputs['reminder'], None
     origin = os.environ.get('INVESTMENT_SUPABASE_URL', '').rstrip('/')
     key = os.environ.get('INVESTMENT_SUPABASE_SERVICE_KEY', '')
     owner = os.environ.get('INVESTMENT_OWNER_ID', '')
@@ -210,14 +243,6 @@ def markdown(snapshot):
 
 
 def save_daily(snapshot, started):
-    origin = os.environ.get('INVESTMENT_SUPABASE_URL', '').rstrip('/')
-    key = os.environ.get('INVESTMENT_SUPABASE_SERVICE_KEY', '')
-    owner = os.environ.get('INVESTMENT_OWNER_ID', '')
-    if not all((origin, key, owner)):
-        return
-    host = urlsplit(origin).hostname
-    if not host or not host.endswith('.supabase.co'):
-        raise ValueError('Expected a Supabase project HTTPS address')
     buys, sells, upcoming, portfolio, value, coverage, messages, paper = snapshot
     lots = [asdict(lot) for group in portfolio.lots.values() for lot in group] if portfolio else []
     report = {
@@ -229,6 +254,16 @@ def save_daily(snapshot, started):
         'status': ' '.join(messages),
     }
     day = timestamp(started).astimezone(ZoneInfo('Europe/Lisbon')).date()
+    if reporter_rpc('save_corrida_daily_report', {'p_report_date': day, 'p_report': report}) is not None:
+        return
+    origin = os.environ.get('INVESTMENT_SUPABASE_URL', '').rstrip('/')
+    key = os.environ.get('INVESTMENT_SUPABASE_SERVICE_KEY', '')
+    owner = os.environ.get('INVESTMENT_OWNER_ID', '')
+    if not all((origin, key, owner)):
+        return
+    host = urlsplit(origin).hostname
+    if not host or not host.endswith('.supabase.co'):
+        raise ValueError('Expected a Supabase project HTTPS address')
     body = json.dumps({'owner': owner, 'report_date': day, 'report': report}, default=str).encode()
     read_url(origin + '/rest/v1/investment_daily', hosts={host}, payload=body,
              headers={'apikey': key, 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json',

@@ -20,10 +20,17 @@ place orders.
    `INVESTMENT_SUPABASE_PUBLISHABLE_KEY` from the project. The latter must start
    with `sb_publishable_`. Configure the repository's Pages source as GitHub
    Actions and set `INVESTMENT_PAGES_ENABLED=true`. Run **Investment dashboard**.
-4. Add repository secrets `INVESTMENT_OWNER_ID` and
-   `INVESTMENT_SUPABASE_SERVICE_KEY`. The current PostgREST integration expects
-   the service role JWT. It has broad project access, so use a dedicated
-   investment project. Never add that key to the Pages settings.
+4. Create and confirm a separate Supabase Auth user for the daily reporter.
+   Register its UUID and the portfolio owner's UUID using
+   `insert into investment_private.daily_reporters (id, owner) values ('REPORTER_UUID', 'YOUR_AUTH_USER_UUID');`.
+   Add its email and password as repository secrets `INVESTMENT_REPORTER_EMAIL`
+   and `INVESTMENT_REPORTER_PASSWORD`. The reporter can read the owner's
+   confirmed holdings, archived buy recommendations and reminder setting.
+   It can insert a report once per day. Holding confirmations, reversals and
+   access to other owners remain restricted.
+   Existing installations using the older `INVESTMENT_SUPABASE_SERVICE_KEY`
+   and `INVESTMENT_OWNER_ID` can remove both after validating the reporter.
+   Recreate the Auth users and reporter mapping when restoring to a new project.
 5. For a licensed market feed, set `INVESTMENT_MARKET_DATA_URL` and optionally
    `INVESTMENT_MARKET_DATA_TOKEN` as repository secrets. Until then, the report
    can show confirmed positions and due dates with market prices unavailable.

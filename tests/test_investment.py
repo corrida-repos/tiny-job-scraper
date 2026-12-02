@@ -1,5 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
+import json
+import os
 import subprocess
 from pathlib import Path
 import unittest
@@ -28,6 +30,38 @@ Direitos fracionários relativos a ETF, ETN e ETC
 
 
 class InvestmentTests(unittest.TestCase):
+    def test_scoped_reporter_authenticates_once_and_reuses_the_session(self):
+        from pm_scraper.investment.report import private_portfolio, reporter_session, save_daily
+
+        self.addCleanup(reporter_session.cache_clear)
+        variables = {'INVESTMENT_SUPABASE_URL': 'https://fixture.supabase.co',
+                     'INVESTMENT_SUPABASE_PUBLISHABLE_KEY': 'sb_publishable_fixture',
+                     'INVESTMENT_REPORTER_EMAIL': 'fixture@example.com', 'INVESTMENT_REPORTER_PASSWORD': 'fixture'}
+        with patch.dict(os.environ, variables, clear=True), patch('pm_scraper.investment.report.read_url') as request:
+            request.side_effect = [b'{"access_token":"fixture.token"}',
+                                   b'{"accounts":[],"archived":[],"reminder":14}', b'']
+            self.assertEqual(private_portfolio(), ([], [], 14, None))
+            save_daily(([], [], [], None, None, {}, [], None), NOW.isoformat())
+        login, read, save = request.call_args_list
+        self.assertTrue(login.args[0].endswith('/auth/v1/token?grant_type=password'))
+        self.assertTrue(read.args[0].endswith('/rpc/read_corrida_daily_inputs'))
+        self.assertEqual(read.kwargs['headers']['Authorization'], 'Bearer fixture.token')
+        self.assertEqual(read.kwargs['payload'], b'{}')
+        self.assertTrue(save.args[0].endswith('/rpc/save_corrida_daily_report'))
+        self.assertEqual(save.kwargs['headers']['Authorization'], 'Bearer fixture.token')
+        self.assertEqual(json.loads(save.kwargs['payload'])['p_report_date'], TODAY.isoformat())
+
+    def test_incomplete_reporter_does_not_fall_back_to_service_role(self):
+        from pm_scraper.investment.report import private_portfolio
+
+        variables = {'INVESTMENT_SUPABASE_URL': 'https://fixture.supabase.co',
+                     'INVESTMENT_SUPABASE_SERVICE_KEY': 'fixture', 'INVESTMENT_OWNER_ID': 'fixture',
+                     'INVESTMENT_REPORTER_EMAIL': 'fixture@example.com'}
+        with patch.dict(os.environ, variables, clear=True), patch('pm_scraper.investment.report.read_url') as request:
+            with self.assertRaisesRegex(ValueError, 'Incomplete portfolio reporter'):
+                private_portfolio()
+        request.assert_not_called()
+
     def test_select_effective_document_and_isolate_share_tables(self):
         index = '''<a href="/past.pdf">Instrumentos de Mercado Organizado – OMI<span>24.11.2026</span></a>
                    <a href="/future.pdf">Instrumentos de Mercado Organizado – OMI<span>24.12.2026</span></a>'''
