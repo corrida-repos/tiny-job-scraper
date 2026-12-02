@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseCsv } from '../site/investment/imports.js';
+import { isOpenPositionsSheet, parseCsv, parseXtbOpenPositions } from '../site/investment/imports.js';
 
 assert.deepEqual(parseCsv('symbol,quantity\r\n"ABC.US","0.125"', 'partial_snapshot'),
                  [{ symbol: 'ABC.US', quantity: '0.125' }]);
@@ -30,3 +30,28 @@ assert.deepEqual(recognisedHoldings(openPositions), [['TEST.DE', '1.2345'], ['SA
 assert.deepEqual(recognisedHoldings('Example plan fund ETF\nTEST.DE, UCITS ACC EUR\nAtual: 24.0%\n721.99 EUR'), []);
 assert.deepEqual(recognisedHoldings('TEST.DE, UCITS ACC EUR\nVolume Valor de Mercado\n306.20 EUR'), []);
 assert.deepEqual(recognisedHoldings('TEST.DE Portfolio volume 24.0%'), []);
+
+assert.equal(isOpenPositionsSheet(' Posições abertas '), true);
+assert.equal(isOpenPositionsSheet('Posições fechadas'), false);
+const openPositionsWorkbook = [
+    ['Account', '0'],
+    ['Data as of report generated', '2026-11-30'],
+    ['Product', 'Instrument/Position', 'Ticker', 'Category', 'Type', 'Volume'],
+    ['Plan', 'Example fund', 'TEST.DE', 'ETF', '', '0.57'],
+    ['Plan', '1', 'TEST.DE', '', 'Buy', '0.075'],
+    ['Plan', '2', 'TEST.DE', '', 'Buy', '0,495'],
+    ['Plan', '2', 'TEST.DE', '', 'Buy', '0,495'],
+    ['Stock', '3', 'SAMP.US', 'Stock', 'Buy', '2'],
+];
+assert.deepEqual(parseXtbOpenPositions(openPositionsWorkbook),
+                 [{ symbol: 'TEST.DE', quantity: '0.57' }, { symbol: 'SAMP.US', quantity: '2' }]);
+assert.deepEqual(parseXtbOpenPositions(openPositionsWorkbook.slice(0, 3)), []);
+assert.throws(() => parseXtbOpenPositions(openPositionsWorkbook.slice(0, 4)), /missing detailed rows/);
+assert.throws(() => parseXtbOpenPositions([...openPositionsWorkbook, ['Plan', '2', 'TEST.DE', '', 'Buy', '9']]),
+              /conflicting rows/);
+assert.throws(() => parseXtbOpenPositions([...openPositionsWorkbook, ['Stock', '4', 'SAMP.US', 'CFD', 'Buy', '1']]),
+              /long shares and ETFs/);
+assert.throws(() => parseXtbOpenPositions([...openPositionsWorkbook, ['Stock', '4', 'SAMP.US', 'Stock', 'Sell', '1']]),
+              /long buy/);
+assert.deepEqual(parseXtbOpenPositions([['Posição', 'Símbolo', 'Categoria', 'Tipo', 'Volume'],
+    ['4', 'SAMP.US', 'Ação', 'Compra', '0,0001']]), [{ symbol: 'SAMP.US', quantity: '0.0001' }]);

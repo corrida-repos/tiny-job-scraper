@@ -53,10 +53,18 @@ exits use one combined position per symbol.
   the old uploads for that person before entering the new view. Reversed rows
   stay in the audit history.
 
-- Upload a CSV, a single-sheet XLSX or supported screenshots. Use
+- Upload a CSV, an XLSX workbook or supported screenshots. For a manually
+  prepared CSV or single-sheet workbook, use
   `symbol,quantity` as the spreadsheet header, with one row per exact XTB
-  symbol. Semicolon-separated CSVs can use commas for decimals. Native exports
-  with different columns need review and mapping into the holdings fields.
+  symbol. Semicolon-separated CSVs can use commas for decimals. The supported
+  native xStation XLSX layout contains an **Open Positions** or **Posições
+  abertas** worksheet with detailed position IDs, exact XTB symbols, product
+  categories, side and volumes. Select **Combined account holdings** for this
+  layout. Other worksheets are excluded from holdings. Review the report date,
+  the currency and the positions before confirmation. Use **Complete
+  holdings** only when the workbook covers the entire account. Layouts with
+  different fields can be mapped to the holdings CSV and reviewed manually.
+  [XTB’s guide to exporting reports](https://www.xtb.com/pt/centro-de-ajuda/nossas-plataformas-6/posicoes-abertas-e-ordens-pendentes-resumo-e-geracao-de-relatorio)
 - A complete upload replaces that source’s list, even if it is empty.
   A partial upload updates only the symbols shown. An explicit zero clears
   that symbol from the source. Out-of-order uploads do not overwrite newer holdings.

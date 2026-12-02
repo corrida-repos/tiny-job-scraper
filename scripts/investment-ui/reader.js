@@ -1,11 +1,14 @@
 import ExcelJS from 'exceljs';
 import { createWorker } from 'tesseract.js';
+import { isOpenPositionsSheet } from '../../site/investment/imports.js';
 
 export async function spreadsheet(bytes) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(bytes);
-    return workbook.worksheets.map(sheet => {
-        if (sheet.rowCount > 2001 || sheet.columnCount > 80) throw new Error('Statement exceeds the import limit.');
+    const positions = workbook.worksheets.filter(sheet => isOpenPositionsSheet(sheet.name));
+    const sheets = positions.length ? positions : workbook.worksheets;
+    return sheets.map(sheet => {
+        if (sheet.rowCount > 2050 || sheet.columnCount > 80) throw new Error('Statement exceeds the import limit.');
         const rows = [];
         sheet.eachRow(row => {
             const cells = [];
@@ -17,7 +20,7 @@ export async function spreadsheet(bytes) {
             }
             rows.push(cells);
         });
-        return rows;
+        return { name: sheet.name, rows };
     });
 }
 

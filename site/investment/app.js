@@ -1,4 +1,4 @@
-import { parseCsv, recognisedHoldings } from './imports.js';
+import { isOpenPositionsSheet, parseCsv, parseXtbOpenPositions, recognisedHoldings } from './imports.js';
 
 const byId = id => document.getElementById(id);
 const status = byId('status');
@@ -266,11 +266,17 @@ bind(byId('imports'), async () => {
         const reader = await import('./reader-assets/reader.js');
         const sheets = await reader.spreadsheet(await file.arrayBuffer());
         const toCsv = rows => rows.map(row => row.map(cell => '"' + cell.replaceAll('"', '""') + '"').join(',')).join('\n');
-        if (sheets.length !== 1) throw new Error('Use a workbook containing a single transaction sheet.');
-        return parseCsv(toCsv(sheets[0]), kind);
+        if (sheets.length !== 1) throw new Error('Use a workbook with one Open Positions worksheet or a single holdings sheet.');
+        const [sheet] = sheets;
+        if (isOpenPositionsSheet(sheet.name)) {
+            if (scope !== 'account') throw new Error('An XTB Open Positions workbook needs Combined account holdings as its source.');
+            return parseXtbOpenPositions(sheet.rows);
+        }
+        return parseCsv(toCsv(sheet.rows), kind);
     }));
     if (session !== currentSession || importRevision !== revision) return;
     const rows = groups.flat();
+    if (!rows.length && kind !== 'complete_snapshot') throw new Error('A partial upload needs at least one holding.');
     if (rows.length > 2000 || new Set(rows.map(row => row.symbol)).size !== rows.length) {
         throw new Error('Use one row per XTB symbol for this source, up to 2,000 rows.');
     }

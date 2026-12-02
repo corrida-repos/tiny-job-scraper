@@ -55,6 +55,70 @@ export function parseCsv(text, kind = "transactions") {
     });
 }
 
+const workbookLabel = value => String(value ?? '').normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
+export const isOpenPositionsSheet = name => ['open positions', 'posicoes abertas'].includes(workbookLabel(name));
+
+export function parseXtbOpenPositions(rows) {
+    const aliases = {
+        position: ['instrument/position', 'instrumento/posicao', 'position id', 'id da posicao', 'position', 'posicao'],
+        symbol: ['ticker', 'symbol', 'simbolo'],
+        category: ['category', 'categoria'],
+        side: ['type', 'tipo'],
+        quantity: ['volume', 'quantity', 'quantidade'],
+    };
+    const required = Object.keys(aliases);
+    const headers = rows.map(row => {
+        const cells = row.map(workbookLabel);
+        return Object.fromEntries(required.map(key => [key, cells.findIndex(cell => aliases[key].includes(cell))]));
+    });
+    const matches = headers.flatMap((header, index) => required.every(key => header[key] >= 0) ? [index] : []);
+    if (matches.length !== 1) throw new Error('The open-positions worksheet header was not recognised.');
+    const [headerIndex] = matches;
+    const columns = headers[headerIndex];
+    const lots = new Map(), categories = new Map(), summaries = new Set();
+    const symbolPattern = /^[A-Z0-9][A-Z0-9._&-]{0,29}\.[A-Z]{2,3}$/;
+    const shareCategories = new Set(['stock', 'stocks', 'share', 'shares', 'acao', 'acoes', 'etf']);
+    for (const cells of rows.slice(headerIndex + 1)) {
+        if (!cells.some(cell => String(cell ?? '').trim())) continue;
+        const get = key => String(cells[columns[key]] ?? '').trim();
+        const symbol = get('symbol'), category = workbookLabel(get('category')), side = workbookLabel(get('side'));
+        const position = get('position'), quantity = get('quantity').replace(',', '.');
+        if (!symbolPattern.test(symbol) || !/^\d{1,9}(?:\.\d{1,8})?$/.test(quantity)) {
+            throw new Error('An open-positions row is missing an exact XTB symbol or quantity.');
+        }
+        if (category) {
+            if (!shareCategories.has(category)) throw new Error('Review any position outside long shares and ETFs separately.');
+            categories.set(symbol, category);
+        }
+        if (!side) {
+            summaries.add(symbol);
+            continue;
+        }
+        if (!['buy', 'compra'].includes(side) || !/^\d+$/.test(position)) {
+            throw new Error('Each detailed position needs a long buy and a position ID.');
+        }
+        const [units, fraction = ''] = quantity.split('.');
+        const scaled = BigInt(units + fraction.padEnd(8, '0'));
+        const previous = lots.get(position);
+        if (previous && (previous.symbol !== symbol || previous.scaled !== scaled)) {
+            throw new Error('The workbook contains conflicting rows for one position ID.');
+        }
+        lots.set(position, { symbol, scaled });
+    }
+    const totals = new Map();
+    for (const { symbol, scaled } of lots.values()) {
+        if (!categories.has(symbol) || scaled === 0n) throw new Error('Verify the product category and quantity for each open position.');
+        totals.set(symbol, (totals.get(symbol) ?? 0n) + scaled);
+    }
+    if ([...summaries].some(symbol => !totals.has(symbol))) throw new Error('Some open-position summaries are missing detailed rows.');
+    return [...totals].map(([symbol, scaled]) => {
+        const digits = scaled.toString().padStart(9, '0');
+        const units = digits.slice(0, -8), fraction = digits.slice(-8).replace(/0+$/, '');
+        return { symbol, quantity: fraction ? units + '.' + fraction : units };
+    });
+}
+
 // Propose holdings only when the symbol and quantity are visible together
 // or the XTB open-position card has a readable volume column.
 export function recognisedHoldings(text) {
