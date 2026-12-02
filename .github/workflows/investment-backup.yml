@@ -14,22 +14,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - run: sudo apt-get -qq update && sudo apt-get -qq install age
       - name: Encrypt the private portfolio export
         env:
           INVESTMENT_DUMP_DSN: ${{ secrets.INVESTMENT_BACKUP_DSN }}
           AGE_RECIPIENT: ${{ vars.INVESTMENT_BACKUP_AGE_RECIPIENT }}
+          PGSSLMODE: require
         shell: bash
         run: |
           set -o pipefail
           [[ "${AGE_RECIPIENT}" =~ ^age1[0-9a-z]+$ ]]
           test -n "${INVESTMENT_DUMP_DSN}"
-          docker run --rm -e INVESTMENT_DUMP_DSN postgres:17-alpine sh -eu -c '
-            pg_dump --dbname="$INVESTMENT_DUMP_DSN" --format=custom --data-only \
-              --table=public.investment_batches --table=public.investment_transactions \
-              --table=public.investment_daily --table=public.investment_preferences \
-              --table=public.investment_plan_revisions --table=investment_private.broker_matches
-          ' 2>/dev/null | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/portfolio.dump.age"
+          docker run --rm -e INVESTMENT_DUMP_DSN -e PGSSLMODE \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/scripts/dump-investment-portfolio.sh,target=/dump-portfolio.sh,readonly" \
+            postgres:17-alpine sh /dump-portfolio.sh 2>/dev/null |
+            age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/portfolio.dump.age"
       - uses: actions/upload-artifact@v4
         with:
           name: encrypted-investment-backup-${{ github.run_id }}

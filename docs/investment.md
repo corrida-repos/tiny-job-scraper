@@ -208,19 +208,38 @@ and broker-specific calendar validation remain pending.
 
 ## Encrypted backups and recovery
 
-Set `INVESTMENT_BACKUPS_ENABLED=true`, set the public age recipient in
-`INVESTMENT_BACKUP_AGE_RECIPIENT` and add a read-only PostgreSQL connection
-string in `INVESTMENT_BACKUP_DSN`. Require TLS and grant that role access only
-to the portfolio tables and their ID sequences for the dump.
-The backup job pipes a custom-format dump directly into age and uploads only
-the ciphertext. Keep the corresponding age identity offline.
+1. Apply `supabase/investment-backup-role.sql` once after the database migrations.
+   Create a dedicated PostgreSQL login and grant it
+   `corrida_investment_backup` with membership inheritance. The group has
+   read access to the portfolio tables and their ID sequences through
+   dedicated row-level policies. It has no write access or Auth grants.
+2. Set `INVESTMENT_BACKUPS_ENABLED=true`, add the public age recipient as
+   `INVESTMENT_BACKUP_AGE_RECIPIENT` and store the login's PostgreSQL connection
+   string in `INVESTMENT_BACKUP_DSN`. Use a direct connection or session
+   pooler with TLS required. Keep the age identity offline.
+3. Run **Encrypted investment backup** once and check that the encrypted
+   artifact is present. The job streams the portfolio dump into age and
+   uploads only ciphertext. Actions retains the artifact for 30 days.
 
-To rehearse a restore, create a separate private project, apply the schema,
-recreate the same auth UUID and owner entry, and decrypt the archive there.
-Use `pg_restore --data-only --single-transaction --exit-on-error`
-against the empty recovery database. Verify row counts and the ledger,
-including reversed transactions, before using that project. Existing data in
-a live project requires a reviewed recovery plan.
+Restore into a separate private project with the migrations applied and empty
+investment tables. Preserve the portfolio owner's Auth UUID using the
+separate Supabase Auth backup and restore procedure. Recreate the portfolio
+owner entry and daily reporter mapping before testing access. The portfolio
+archive contains holdings, reversals, transaction history, preferences and
+daily reports. Auth users, passwords and reporter credentials require separate
+recovery. [Supabase Auth migration](https://supabase.com/kb/troubleshooting/migrating-auth-users-between-projects)
+
+```bash
+set -o pipefail
+age -d -i "$AGE_IDENTITY_FILE" portfolio.dump.age >/dev/null &&
+  age -d -i "$AGE_IDENTITY_FILE" portfolio.dump.age |
+  pg_restore --dbname="$RECOVERY_DSN" --data-only --single-transaction --exit-on-error
+```
+
+Use the recovery project's database administrator connection for the restore,
+and verify the restored holdings, reversed uploads, reports, and access
+before switching the dashboard or daily reporter over. CI rehearses the round
+trip on synthetic data and compares all backed-up rows and identity sequences.
 
 ### Research and paper execution
 

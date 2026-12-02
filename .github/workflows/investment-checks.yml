@@ -1,10 +1,10 @@
 name: Investment checks
 on:
   pull_request:
-    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml']
+    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'scripts/dump-investment-portfolio.sh', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml', '.github/workflows/investment-backup.yml']
   push:
     branches: [main]
-    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml']
+    paths: ['src/pm_scraper/investment/**', 'site/**', 'scripts/investment-ui/**', 'scripts/dump-investment-portfolio.sh', 'supabase/**', 'tests/sql/**', 'tests/investment_imports.mjs', '.github/workflows/investment-checks.yml', '.github/workflows/investment-backup.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,3 +43,12 @@ jobs:
             -f tests/sql/corrida_reporter.sql \
             -f supabase/migrations/202612010006_sell_alert_history.sql \
             -f tests/sql/corrida_alert_history.sql
+      - name: Rehearse encrypted restore with synthetic portfolio data
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture-only
+          PGDATABASE: postgres
+        run: |
+          command -v age >/dev/null || (sudo apt-get -qq update && sudo apt-get -qq install age)
+          bash tests/sql/investment_backup_restore.sh
