@@ -356,6 +356,17 @@ class InvestmentTests(unittest.TestCase):
         self.assertLess(body.index('Jobs'), body.index('Daily Investment Report'))
         self.assertLess(body.index('Daily Investment Report'), body.index('Run notes'))
 
+    def test_portfolio_access_notice_does_not_log_provider_output(self):
+        draft = {'body_markdown': 'Jobs\n# Run notes\n'}
+        report = '# Daily Investment Report\n\nNo portfolio upload on file.\n'
+        result = subprocess.CompletedProcess([], 0, report, 'provider details\nportfolio-read-ok\n')
+        with (patch('pm_scraper.investment.report.subprocess.run', return_value=result),
+              patch('builtins.print') as log):
+            attach(draft, ROOT, NOW.isoformat())
+        log.assert_called_once_with(
+            '::notice title=Investment portfolio access::The configured reporter could read the portfolio.')
+        self.assertIn(report, draft['body_markdown'])
+
     def test_calendar_skips_us_market_holiday(self):
         from pm_scraper.investment.calendar import next_session
 

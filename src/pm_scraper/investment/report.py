@@ -24,6 +24,12 @@ from .portfolio import number, ZERO
 from .research import broker_status, promotion_valid, quote, recommendations, timestamp, trading_cost
 from .transport import read_url
 
+PORTFOLIO_ACCESS = {
+    'portfolio-read-ok': 'The configured reporter could read the portfolio.',
+    'portfolio-read-unconfigured': 'The portfolio connection is not configured.',
+    'portfolio-read-failed': 'The portfolio read failed. Check the Supabase credentials and reporter mapping.',
+}
+
 
 @lru_cache(maxsize=1)
 def reporter_session(origin, public_key, email, password):
@@ -108,6 +114,9 @@ def collect(source, started):
                 messages.append(name + ' unavailable.')
                 results.append(None)
     catalog, private, market, verified_fees = results
+    status = ('portfolio-read-failed' if private is None else
+              'portfolio-read-unconfigured' if private[-1] else 'portfolio-read-ok')
+    print(status, file=sys.stderr)
     rows = market['rows'] if market else []
     if catalog and catalog['excluded']:
         messages.append(f"XTB catalogue quarantined {len(catalog['excluded'])} ambiguous entries.")
@@ -341,6 +350,9 @@ def attach(draft, source, started, *, save=False):
         content = result.stdout
         if not content.startswith('# Daily Investment Report\n'):
             raise ValueError('Investment section is missing')
+        for line in result.stderr.splitlines():
+            if line in PORTFOLIO_ACCESS:
+                print('::notice title=Investment portfolio access::' + PORTFOLIO_ACCESS[line])
     except Exception:
         # Keep the draft deliverable and avoid serializing sensitive provider errors.
         content = '# Daily Investment Report\n\nInvestment analysis was unavailable for this run.\n'
