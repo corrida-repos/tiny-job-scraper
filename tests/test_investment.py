@@ -257,14 +257,17 @@ class InvestmentTests(unittest.TestCase):
         base = dict(symbol='AAPL.US', currency='USD', as_of='2026-11-30')
         accounts = [
             dict(snapshot, portfolio_member='tiny', holdings=[dict(base, quantity='0.5', target='110', upload_id='tiny-upload')]),
-            dict(snapshot, portfolio_member='cucu', holdings=[dict(base, quantity='1.25', upload_id='cucu-upload')]),
+            dict(snapshot, portfolio_member='cucu', holdings=[
+                dict(base, quantity='0.25', upload_id='cucu-upload', scope='open_positions'),
+                dict(base, quantity='1', upload_id='plan-upload', scope='plan:retirement'),
+            ]),
         ]
         portfolio, coverage, sells, upcoming, notes = review(
             accounts, TODAY, {'AAPL.US': {'currency': 'USD', 'price': '120'}}, None, 7)
         self.assertEqual(totals(portfolio), {'AAPL.US': Decimal('1.75')})
         self.assertEqual(len(sells), 1)
         self.assertEqual(sells[0]['lot'].quantity, Decimal('1.75'))
-        self.assertEqual(sells[0]['lot'].upload_ids, ('cucu-upload', 'tiny-upload'))
+        self.assertEqual(sells[0]['lot'].upload_ids, ('cucu-upload', 'plan-upload', 'tiny-upload'))
         for row in sells:
             row.update(as_of=TODAY, urgency='Review', proceeds_eur=None)
         report = markdown(([], sells, upcoming, portfolio, None, coverage, notes, None))

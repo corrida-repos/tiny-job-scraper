@@ -39,24 +39,33 @@ screenshot content is processed locally in the browser.
 
 ## Upload Tiny and Cucu’s holdings
 
-Upload each XTB account separately. Select **Tiny** or **Cucu**, the holdings
-date, and whether the file shows the complete account. Corrida’s portfolio adds
-the two accounts by exact XTB symbol. Sell recommendations and planned exits
-use one combined position per symbol. The holdings table shows combined quantities.
+Select **Tiny** or **Cucu**, the holdings date, and the XTB source in the
+upload form. Corrida’s portfolio adds separate positions by exact XTB symbol
+across both people and their XTB sources. Sell recommendations and planned
+exits use one combined position per symbol.
+
+- If the export already combines the person’s holdings, choose **Combined
+  account holdings**. If the person’s screenshots show separate positions,
+  choose **Open positions outside plans** or **Investment plan**. Keep the
+  same plan name for later uploads. Upload each distinct source separately.
+- For a given person, use either a combined account view or separate source
+  views to avoid counting the same shares twice. To switch, review and reverse
+  the old uploads for that person before entering the new view. Reversed rows
+  stay in the audit history.
 
 - Upload a CSV, a single-sheet XLSX or supported screenshots. Use
   `symbol,quantity` as the spreadsheet header, with one row per exact XTB
   symbol. Semicolon-separated CSVs can use commas for decimals. Native exports
   with different columns need review and mapping into the holdings fields.
-- A complete upload replaces that member’s entire list, even if it is empty.
+- A complete upload replaces that source’s list, even if it is empty.
   A partial upload updates only the symbols shown. An explicit zero clears
-  that symbol. Out-of-order uploads do not overwrite newer holdings.
+  that symbol from the source. Out-of-order uploads do not overwrite newer holdings.
 - Screenshot OCR runs locally in the browser. Review the suggested quantities
   before confirmation. Open-position cards can contribute quantities from
   the Portuguese `Volume` column. Plan overview screens with only market
   values or percentages need the details screen or a statement with units.
   Use partial coverage for suggestions. Mark a screenshot
-  complete only after manually checking and entering the full account.
+  complete only after manually checking and entering all holdings for the source.
 - You can add `currency`, `exit_on`, `target` and `stop` to reviewed rows.
   These fields let the report evaluate a planned exit or a verified price
   trigger for the combined holding. A value supplied by either upload applies

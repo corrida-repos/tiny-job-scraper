@@ -36,4 +36,6 @@ jobs:
             -f supabase/migrations/202612010002_investment_preferences.sql \
             -f tests/sql/investment_lifecycle.sql \
             -f supabase/migrations/202612010003_corrida_holdings.sql \
-            -f tests/sql/corrida_holdings.sql
+            -f tests/sql/corrida_holdings.sql \
+            -f supabase/migrations/202612010004_holdings_sources.sql \
+            -f tests/sql/corrida_sources.sql

@@ -23,9 +23,11 @@
 <section id="signals"><h2>Today’s recommendations</h2><div id="signals-list"></div></section>
 <section id="portfolio"><h2>Corrida’s portfolio</h2><div id="account-coverage"></div><div id="positions"></div></section>
 <section><h2>Upload XTB holdings</h2>
-<p>Choose whose holdings the upload shows. A complete upload replaces that account’s list. A partial upload updates only the symbols shown.</p>
+<p>Upload each XTB source separately. Corrida’s portfolio adds holdings of the same symbol across separate sources.</p>
 <form id="imports">
 <label>Account <select id="portfolio-member" required><option value="">Select an account</option><option value="tiny">Tiny</option><option value="cucu">Cucu</option></select></label>
+<label>XTB source <select id="portfolio-source" required><option value="">Select an upload source</option><option value="account">Combined account holdings</option><option value="open_positions">Open positions outside plans</option><option value="plan">Investment plan</option></select></label>
+<label id="plan-label" hidden>Plan name <input id="plan-name" maxlength="60" placeholder="Use the same name for later uploads"></label>
 <label>Coverage <select id="import-kind"><option value="partial_snapshot">Partial holdings</option><option value="complete_snapshot">Complete holdings</option></select></label>
 <label>Spreadsheet or screenshots <input id="files" type="file" accept=".csv,.xlsx,image/png,image/jpeg,image/webp" multiple></label>
 <label>Holdings date <input id="as-of" type="date" required></label>

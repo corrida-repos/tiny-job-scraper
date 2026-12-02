@@ -4,6 +4,8 @@ const byId = id => document.getElementById(id);
 const status = byId('status');
 let settings, session, preview;
 const members = { tiny: 'Tiny', cucu: 'Cucu' };
+const sourceNames = { account: 'Combined account holdings', open_positions: 'Open positions outside plans' };
+const sourceName = scope => sourceNames[scope] ?? scope.slice('plan:'.length);
 const show = text => { status.textContent = text; };
 
 async function request(path, { method = 'GET', body, authenticated = true } = {}) {
@@ -26,6 +28,7 @@ function signOut() {
     byId('signin').hidden = false;
     for (const id of ['positions', 'account-coverage', 'batches', 'signals-list', 'preview', 'paper-performance', 'actual-performance', 'recommendation-history']) byId(id).replaceChildren();
     byId('imports').reset();
+    showPlanName();
     byId('preferences').reset();
     byId('ocr-output').value = '';
     byId('ocr-label').hidden = true;
@@ -80,8 +83,8 @@ async function refresh() {
         request('/rest/v1/investment_preferences?limit=1'),
     ]);
     if (session !== currentSession) return;
-    table(byId('batches'), ['Account', 'Confirmed', 'Coverage', 'Holdings date', 'Status'], batches.map(batch => {
-        const fields = [members[batch.portfolio_member], batch.confirmed_at.slice(0, 10),
+    table(byId('batches'), ['Account', 'Source', 'Confirmed', 'Coverage', 'Holdings date', 'Status'], batches.map(batch => {
+        const fields = [members[batch.portfolio_member], sourceName(batch.portfolio_scope ?? 'account'), batch.confirmed_at.slice(0, 10),
                         batch.kind === 'complete_snapshot' ? 'Complete' : 'Partial', batch.as_of];
         if (batch.reversed_at) return [...fields, 'Reversed'];
         const reverse = document.createElement('button');
@@ -210,6 +213,14 @@ function clearPreview() {
 }
 
 let importRevision = 0;
+const sourceInput = byId('portfolio-source');
+const planInput = byId('plan-name');
+function showPlanName() {
+    const showPlan = sourceInput.value === 'plan';
+    byId('plan-label').hidden = !showPlan;
+    planInput.required = showPlan;
+}
+sourceInput.addEventListener('change', showPlanName);
 byId('imports').addEventListener('input', () => {
     importRevision++;
     clearPreview();
@@ -220,6 +231,11 @@ bind(byId('imports'), async () => {
     const revision = ++importRevision;
     const currentSession = session;
     const member = byId('portfolio-member').value;
+    const plan = planInput.value.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (sourceInput.value === 'plan' && !/^[a-z0-9][a-z0-9 -]{0,59}$/.test(plan)) {
+        throw new Error('Use up to 60 letters without accents, digits, spaces or hyphens for the plan name.');
+    }
+    const scope = sourceInput.value === 'plan' ? 'plan:' + plan : sourceInput.value;
     const asOf = byId('as-of').value;
     const kind = byId('import-kind').value;
     const normalized = byId('import-csv').value.trim();
@@ -230,7 +246,7 @@ bind(byId('imports'), async () => {
     if (images.length && images.length !== files.length) throw new Error('Review screenshots and spreadsheets as separate uploads.');
     if (!images.length && files.some(file => !/\.(?:csv|xlsx)$/i.test(file.name))) throw new Error('Select CSV, XLSX or supported screenshots.');
     if (!normalized && images.length) {
-        if (kind === 'complete_snapshot') throw new Error('Use partial coverage for OCR. For a complete account, review all rows and enter the complete CSV first.');
+        if (kind === 'complete_snapshot') throw new Error('Use partial coverage for OCR. For complete coverage, review the entire source and enter the complete CSV first.');
         const reader = await import('./reader-assets/reader.js');
         show('Reading screenshots locally…');
         const assets = new URL('./reader-assets', location.href).href;
@@ -256,15 +272,15 @@ bind(byId('imports'), async () => {
     if (session !== currentSession || importRevision !== revision) return;
     const rows = groups.flat();
     if (rows.length > 2000 || new Set(rows.map(row => row.symbol)).size !== rows.length) {
-        throw new Error('Use one row per XTB symbol for this account, up to 2,000 rows.');
+        throw new Error('Use one row per XTB symbol for this source, up to 2,000 rows.');
     }
-    preview = { rows, asOf, kind, member, source: images.length ? 'screenshot' : 'spreadsheet', id: crypto.randomUUID() };
+    preview = { rows, asOf, kind, member, scope, source: images.length ? 'screenshot' : 'spreadsheet', id: crypto.randomUUID() };
     table(byId('preview'), ['Symbol', 'Quantity', 'Currency', 'Planned exit', 'Target', 'Stop'],
           rows.map(row => [row.symbol, row.quantity, row.currency, row.exit_on, row.target, row.stop]));
     byId('confirm-import').hidden = false;
     show(kind === 'complete_snapshot'
-         ? `Review ${members[member]}’s complete holdings as of ${asOf}. Omitted symbols will be cleared for this account.`
-         : `Review ${members[member]}’s partial holdings as of ${asOf}. Other symbols will be preserved.`);
+         ? `Review ${members[member]}’s ${sourceName(scope)} as of ${asOf}. Omitted symbols will be cleared for this source.`
+         : `Review ${members[member]}’s ${sourceName(scope)} as of ${asOf}. Other symbols will be preserved.`);
 });
 byId('confirm-import').addEventListener('click', async event => {
     if (!preview) return;
@@ -274,7 +290,7 @@ byId('confirm-import').addEventListener('click', async event => {
         const currentSession = session;
         const result = await request('/rest/v1/rpc/confirm_corrida_holdings', {
             method: 'POST', body: { p_batch: upload.id, p_member: upload.member, p_kind: upload.kind,
-                                    p_rows: upload.rows, p_as_of: upload.asOf, p_source: upload.source },
+                                    p_rows: upload.rows, p_as_of: upload.asOf, p_source: upload.source, p_scope: upload.scope },
         });
         if (session !== currentSession) return;
         if (preview === upload) clearPreview();

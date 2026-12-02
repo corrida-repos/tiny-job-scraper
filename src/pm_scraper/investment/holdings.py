@@ -39,7 +39,7 @@ def review(accounts, today, marks, calendar, reminder_days):
             raise ValueError('Future portfolio upload')
         coverage[member] = {'latest_as_of': str(latest), 'complete_as_of': complete}
         if not complete:
-            notes.append(f'{member.title()} has partial holdings only. The account total is incomplete.')
+            notes.append(f'{member.title()} has no complete account upload. Holdings coverage may be incomplete.')
         if (today - latest).days >= reminder_days:
             notes.append(f'{member.title()} portfolio upload is due.')
         for row in account['holdings']:
