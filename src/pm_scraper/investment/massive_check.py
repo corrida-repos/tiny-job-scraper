@@ -18,13 +18,17 @@ HISTORY_SESSION = date(2024, 12, 13)
 NEW_YORK = ZoneInfo('America/New_York')
 
 
-def request_json(api_key: str, path: str, params: dict, *, limit=32_768) -> dict:
-    payload = read_url(
+def request_payload(api_key: str, path: str, params: dict, *, limit=32_768) -> bytes:
+    return read_url(
         f'https://{HOST}{path}?{urlencode(params)}',
         hosts={HOST},
         headers={'Authorization': f'Bearer {api_key}', 'Accept': 'application/json'},
         limit=limit,
     )
+
+
+def request_json(api_key: str, path: str, params: dict, *, limit=32_768) -> dict:
+    payload = request_payload(api_key, path, params, limit=limit)
     response = json.loads(payload, parse_float=Decimal)
     if not isinstance(response, dict) or response.get('status') != 'OK':
         raise ValueError('Unsuccessful Massive response')
