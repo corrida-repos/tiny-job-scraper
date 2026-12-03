@@ -142,6 +142,76 @@ triggers, executable quotes and historical strategy testing have separate
 data requirements. This source currently covers part of the German-market
 universe and the exchange retains the files for a short window.
 
+### Historical route to the first broker-independent picks
+
+The report is capped at three fully paid common shares. A historical candidate
+needs a frozen strategy, independent review and at least 20 non-overlapping
+held-out trades with positive excess returns in EUR after modeled costs.
+Production buys remain suspended while the evidence is incomplete.
+
+**Brazil was ruled out for automated retrieval on 3 December 2026.** B3
+describes unadjusted history going back to 1986, but the historical quotes
+page expressly prohibits automated collection. The general availability of
+historical data to distributors does not establish permission to automate
+this particular download. [B3 historical quotes and usage notice](https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/)
+
+**Taiwan Stock Exchange is the next historical candidate.** On the 4 January
+2021 source sample, the exchange supplied 1,122 regular-market quotation rows
+and 1,106 intraday odd-lot security rows, including 971 with trades. The open-data
+catalogue identifies delisting, dividend and total-return datasets covered by
+its Open Government Data License. The dated trading pages are separate
+endpoints. Confirm the applicable terms for unattended historical retrieval
+before adding a bulk collector.
+[TWSE daily quotes](https://www.twse.com.tw/en/trading/historical/mi-index.html)
+[TWSE intraday odd lots](https://wwwc.twse.com.tw/en/trading/historical/twtc7u.html)
+[Delistings](https://data.gov.tw/en/datasets/11543)
+[Dividends](https://data.gov.tw/en/datasets/31612)
+[TAIEX total-return index](https://data.gov.tw/en/datasets/11871)
+
+The intraday odd-lot parser reads the first and last **observed** trade prices
+in TWD. It rejects a report for the wrong session and preserves rows without
+trades. Odd-lot prices and aggregate volume alone cannot establish that an
+order would fill. Use published exchange-session times, conservative
+participation and a price-limit/no-fill rule. The current €250 modeling budget
+requires actual odd-lot evidence for shares whose 1,000-share board lot would
+cost more. One broker documents cash accounts and intraday odd lots for
+eligible clients, with an 80 TWD per-order minimum commission at the lowest
+volume tier as checked on 3 December 2026. Historical executions still need
+dated transaction taxes, minimums, FX charges and spreads. At 06:00 Lisbon
+the Taipei regular session is already underway or over. Model an entry only
+after the report and the time needed to place an order.
+[TWSE trading rules](https://www.twse.com.tw/en/products/system/trading.html)
+[IBKR venue and eligibility example](https://www.interactivebrokers.com/support/faq/content/taiwan-stock-exchange-twse-equities-1163258335)
+[IBKR published commissions](https://www.interactivebrokers.com/en/pricing/commissions-stocks.php)
+
+Before any held-out scoring, verify a dated common-share identity history,
+split and dividend terms, terminal proceeds on mergers and delistings, and
+the coverage interval of each source. A disappearing quote or a delisting
+date leaves a position's final value unresolved. For example, the issuer's
+filing for China Life's 2021 delisting records a mix of common shares,
+preferred shares and cash. The historical ledger must account for each
+component, including amounts paid in lieu of fractional shares. Convert both the
+strategy and TAIEX total-return benchmark to EUR with same-window FX. An
+end-of-day benchmark requires a matching valuation window. Taiwan's central
+bank publishes daily cross-currency inputs going back before the odd-lot
+series. The exchange describes intraday odd-lot coverage beginning
+26 October 2020. No candidate has been scored on the historical holdout.
+[China Life financial statements, note 1](https://www.kgilife.com.tw/en/-/media/files/kgil/about-us/financials/financial-repoerts-en/2023-2q.pdf#page=13)
+[TWSE ex-right price archive](https://www.twse.com.tw/en/announcement/ex-right/twt49u.html)
+[Central bank daily FX series](https://www.cbc.gov.tw/tw/np-520-1.html)
+[TAIEX methodology](https://twse-regulation.twse.com.tw/m/en/LawContent.aspx?FID=FL047579)
+
+Published Taiwan research finds mixed results for simple momentum and
+stronger evidence when price trends persist. Treat a long-only persistent
+momentum rule as a research candidate. Choose the exact rule, training reuse,
+benchmark, holding period and untouched trade dates before running any
+evaluation, with a holdout independent of the cited study's sample. The
+study's long-short evidence does not establish positive results for Corrida's
+cash-only portfolio at this order size. Keep congressional disclosures as an
+independently evaluated reference.
+[Chen, Hsieh and Lee, 2023](https://doi.org/10.1016/j.pacfin.2023.101943)
+[Lin and colleagues, 2016](https://doi.org/10.1016/j.pacfin.2016.03.009)
+
 ### Prospective exchange research
 
 The daily workflow also joins

@@ -1,6 +1,6 @@
 {
   "promotion": null,
-  "max_buys": 10,
+  "max_buys": 3,
   "reconciliation_days": 7,
   "order_size_eur": "250"
 }
