@@ -1,0 +1,75 @@
+name: Massive private research audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      price_run:
+        description: Price archive workflow run ID
+        type: string
+        required: true
+      listing_run:
+        description: Listing archive workflow run ID
+        type: string
+        required: true
+      start:
+        description: First required price session (YYYY-MM-DD)
+        type: string
+        required: true
+      end:
+        description: Last required session (YYYY-MM-DD)
+        type: string
+        required: true
+      listing_start:
+        description: Earliest week requiring a listing snapshot (YYYY-MM-DD)
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  coverage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate archive run IDs
+        env:
+          PRICE_RUN: ${{ inputs.price_run }}
+          LISTING_RUN: ${{ inputs.listing_run }}
+        run: |
+          [[ "$PRICE_RUN" =~ ^[0-9]{1,20}$ && "$LISTING_RUN" =~ ^[0-9]{1,20}$ ]]
+      - uses: actions/download-artifact@v5
+        with:
+          name: encrypted-massive-research-${{ inputs.price_run }}
+          run-id: ${{ inputs.price_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/massive-prices
+      - uses: actions/download-artifact@v5
+        with:
+          name: encrypted-massive-research-${{ inputs.listing_run }}
+          run-id: ${{ inputs.listing_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/massive-listings
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-actions.txt
+      - name: Verify the encrypted archives and calendar
+        env:
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          LISTING_START: ${{ inputs.listing_start }}
+          PYTHONPATH: src
+        run: |
+          options=()
+          if [[ -n "$LISTING_START" ]]; then
+            options+=(--listing-start="$LISTING_START")
+          fi
+          python -m pm_scraper.investment.massive_audit "${options[@]}" \
+            --prices="$RUNNER_TEMP/massive-prices" --listings="$RUNNER_TEMP/massive-listings" \
+            --start="$START" --end="$END"
