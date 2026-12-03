@@ -7,27 +7,16 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
+from .envelope import decrypt_payload, download_headers, encrypt_payload, envelope_limit, write_private
 from .transport import read_url
 from .xetra_live import MAX_REVIEW_BYTES
 
 AAD = b'tiny-job-scraper-xetra-review-v1'
-NONCE_SIZE = 12
-TAG_SIZE = 16
-MAX_ENCRYPTED = len(AAD) + NONCE_SIZE + MAX_REVIEW_BYTES + TAG_SIZE
-
-
-def review_cipher(key):
-    return AESGCM(hmac.digest(key, AAD, 'sha256'))
+MAX_ENCRYPTED = envelope_limit(AAD, MAX_REVIEW_BYTES)
 
 
 def encrypt_review(payload, key):
-    if not payload or len(payload) > MAX_REVIEW_BYTES:
-        raise ValueError('Xetra review is empty or exceeds its size limit')
-    nonce = os.urandom(NONCE_SIZE)
-    return AAD + nonce + review_cipher(key).encrypt(nonce, payload, AAD)
+    return encrypt_payload(payload, key, AAD, MAX_REVIEW_BYTES)
 
 
 def fetch_review(expected_sha256, key):
@@ -39,19 +28,12 @@ def fetch_review(expected_sha256, key):
     token = os.environ.get('INVESTMENT_XETRA_REVIEW_TOKEN')
     try:
         encrypted = read_url(url, hosts={urlsplit(url).hostname}, limit=MAX_ENCRYPTED,
-                             headers={'Authorization': 'Bearer ' + token} if token else None)
+                             headers=download_headers(token))
     except (ValueError, OSError):
         raise ValueError('Private Xetra review download failed') from None
     if not hmac.compare_digest(sha256(encrypted).hexdigest(), expected_sha256):
         raise ValueError('Encrypted Xetra review digest does not match')
-    if not encrypted.startswith(AAD) or not len(AAD) + NONCE_SIZE + TAG_SIZE < len(encrypted) <= MAX_ENCRYPTED:
-        raise ValueError('Invalid encrypted Xetra review envelope')
-    nonce_end = len(AAD) + NONCE_SIZE
-    try:
-        return review_cipher(key).decrypt(encrypted[len(AAD):nonce_end], encrypted[nonce_end:], AAD)
-    except InvalidTag:
-        raise ValueError('Encrypted Xetra review authentication failed') from None
-
+    return decrypt_payload(encrypted, key, AAD, MAX_REVIEW_BYTES)
 
 def main():
     from pm_scraper.actions_runner import key_bytes
@@ -62,9 +44,7 @@ def main():
     args = parser.parse_args()
     with args.review.open('rb') as stream:
         encrypted = encrypt_review(stream.read(MAX_REVIEW_BYTES + 1), key_bytes(os.environ['STATE_ENCRYPTION_KEY']))
-    descriptor = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(descriptor, 'wb') as stream:
-        stream.write(encrypted)
+    write_private(args.output, encrypted)
     print(sha256(encrypted).hexdigest())
 
 

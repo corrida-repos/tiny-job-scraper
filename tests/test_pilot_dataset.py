@@ -1,7 +1,13 @@
+import base64
+from contextlib import redirect_stdout
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
+from io import StringIO
 import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -9,8 +15,9 @@ from test_benchmark_workbook import XML
 
 from pm_scraper.investment.backtest import evaluate_frozen
 from pm_scraper.investment.execution_evidence import NEWS_HOST
+from pm_scraper.investment.holdout_transport import evaluate_configured_holdout
 from pm_scraper.investment.observations import BENCHMARK_ISIN
-from pm_scraper.investment.pilot_dataset import compile_dataset, required_sessions
+from pm_scraper.investment.pilot_dataset import compile_dataset, main, required_sessions
 
 SOURCE = 'https://example.test/fixture'
 SYMBOL = 'DE0007164600'
@@ -312,3 +319,43 @@ class XetraPilotDatasetTests(unittest.TestCase):
         entry['ask_quantity'] = '2'
         self.opening_book(EXIT)['bid_quantity'] = '3'
         self.assertIn('The sampled opening bid could not cover the planned exit', self.evaluate()['issues'])
+
+    def test_compiles_an_encrypted_dataset_and_evaluates_only_the_pinned_plaintext(self):
+        self.record_decisions()
+        secret = base64.b64encode(bytes(range(32))).decode()
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            snapshots = root / 'snapshots.jsonl'
+            snapshots.write_text(''.join(json.dumps(row) + '\n' for row in self.snapshots))
+            reviews = root / 'reviews.json'
+            reviews.write_text('{}')
+            evidence = root / 'evidence.json'
+            evidence.write_text(json.dumps(self.evidence))
+            output = root / 'holdout.enc'
+            opts = ['pilot_dataset', str(snapshots), '--reviews', str(reviews), '--execution-evidence',
+                    str(evidence), '--output', str(output), '--encrypt']
+            with (patch('sys.argv', opts),
+                  patch('pm_scraper.investment.pilot_dataset.build_signals', return_value=self.signals),
+                  patch.dict(os.environ, {'INVESTMENT_HOLDOUT_ENCRYPTION_KEY': secret}),
+                  redirect_stdout(StringIO()) as log):
+                main()
+            self.assertNotIn(SYMBOL.encode(), output.read_bytes())
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            digest = log.getvalue().split()[2]
+            env = {'DATASET_SHA256': digest, 'GITHUB_SHA': 'a' * 40, 'HOLDOUT_START': str(START),
+                   'HOLDOUT_END': str(END), 'INVESTMENT_HOLDOUT_ENCRYPTION_KEY': secret,
+                   'DATASET': 'https://example.test/holdout.enc', 'TOKEN': 'fixture-only'}
+            with (patch.dict(os.environ, env),
+                  patch('pm_scraper.investment.holdout_transport.read_url', return_value=output.read_bytes()) as load):
+                result = evaluate_configured_holdout()
+                self.assertEqual(result['dataset_sha256'], digest)
+                self.assertEqual(result['evaluator_commit'], 'a' * 40)
+                self.assertEqual(result['metrics']['observations'], 1)
+                self.assertFalse(result['eligible_for_promotion'])
+                self.assertEqual(load.call_args.kwargs['headers'], {'Authorization': 'Bearer fixture-only'})
+                with patch.dict(os.environ, {'DATASET_SHA256': '0' * 64}):
+                    with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+                        evaluate_configured_holdout()
+                load.return_value = b'{"signals":[]}'
+                with self.assertRaisesRegex(ValueError, 'Invalid encrypted research envelope'):
+                    evaluate_configured_holdout()

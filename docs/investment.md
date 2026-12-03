@@ -614,14 +614,28 @@ Earnings surprises, analyst revisions, event catalysts and ML predictions
 remain candidates for evaluation when a point-in-time provider is available.
 Use the CLI’s default research mode to compare challengers before opening the
 holdout. The monthly frozen workflow evaluates a single challenger recorded
-in the licensed dataset and encrypts the output. The dataset must contain a
+in the encrypted dataset and encrypts the output. The dataset must contain a
 `holdout_plan` object with `version`, `horizon_days`, `minimum_score`,
-`budget_eur`, `test_start` and `test_end`. Record the plan and pin the dataset
-SHA-256 before evaluating the unseen window. Configure
-`INVESTMENT_HOLDOUT_URL`, optional `INVESTMENT_HOLDOUT_TOKEN`, and the repository
-variables `INVESTMENT_HOLDOUT_SHA256`, `INVESTMENT_HOLDOUT_START`,
+`budget_eur`, `test_start` and `test_end`. Record the plan before evaluating
+the unseen window. Use a separate base64-encoded 32-byte holdout key available
+as `INVESTMENT_HOLDOUT_ENCRYPTION_KEY` in the operator's private environment
+and in GitHub Actions Secrets. The Xetra compiler can write only encrypted
+output:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.pilot_dataset /private/xetra.jsonl \
+  --reviews /private/returns.json --execution-evidence /private/executions.json \
+  --encrypt --output /private/holdout.enc
+```
+
+Upload the encrypted file to a private HTTPS source. Configure
+`INVESTMENT_HOLDOUT_URL` and optional `INVESTMENT_HOLDOUT_TOKEN` as secrets.
+Set repository variables `INVESTMENT_HOLDOUT_SHA256` to the **plaintext dataset
+digest** printed by the compiler, `INVESTMENT_HOLDOUT_START`,
 `INVESTMENT_HOLDOUT_END`, and `INVESTMENT_BACKUP_AGE_RECIPIENT` using the backup
-recipient above. Enable with `INVESTMENT_BACKTESTS_ENABLED`.
+recipient above. Enable with `INVESTMENT_BACKTESTS_ENABLED` only after a real
+holdout is ready. The runner authenticates the envelope and verifies the
+digest of the dataset in memory. It uploads only the age-encrypted result.
 To reproduce this one run locally, pass `--frozen-sha256 HASH` to the CLI.
 Keep the encrypted workflow result and review the dataset’s independence,
 point-in-time coverage, survivorship and execution assumptions. If promoting

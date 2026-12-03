@@ -11,6 +11,7 @@ from .benchmark_workbook import (BENCHMARK_ISIN, BENCHMARK_SOURCE, MAX_WORKBOOK,
                         read_benchmark_workbook)
 from .calendar import session_bounds, sessions_between
 from .corporate_actions import collect_leads
+from .envelope import write_private
 from .execution_evidence import opening_quote
 from .momentum_inputs import build_signals, decision_date
 from .portfolio import number
@@ -236,6 +237,7 @@ def main():
     parser.add_argument('--reviews', type=Path, required=True)
     parser.add_argument('--execution-evidence', type=Path, required=True)
     parser.add_argument('--benchmark-workbook', type=Path, help='Private iShares fund SpreadsheetML export')
+    parser.add_argument('--encrypt', action='store_true', help='Write only an encrypted holdout envelope')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     workbook = None
@@ -246,10 +248,13 @@ def main():
         dataset = compile_dataset((json.loads(line) for line in stream), json.loads(args.reviews.read_text()),
                                   json.loads(args.execution_evidence.read_text()), benchmark_workbook=workbook)
     payload = (json.dumps(dataset, indent=2, sort_keys=True, allow_nan=False) + '\n').encode()
-    descriptor = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(descriptor, 'wb') as stream:
-        stream.write(payload)
-    print(f'Dataset SHA-256 {sha256(payload).hexdigest()} · {len(dataset["evidence_issues"])} dated gaps')
+    digest = sha256(payload).hexdigest()
+    if args.encrypt:
+        from pm_scraper.actions_runner import key_bytes
+        from .holdout_transport import seal_holdout
+        payload = seal_holdout(payload, key_bytes(os.environ['INVESTMENT_HOLDOUT_ENCRYPTION_KEY']))
+    write_private(args.output, payload)
+    print(f'Dataset SHA-256 {digest} · {len(dataset["evidence_issues"])} dated gaps')
 
 
 if __name__ == '__main__':
