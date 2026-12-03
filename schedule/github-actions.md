@@ -8,6 +8,9 @@ The workflow starts at 04:33 Lisbon to target email delivery at 06:00.
 Two UTC triggers start the same workflow. Its first step uses Europe/Lisbon
 to select the trigger that corresponds to 04:33 local time.
 If the run starts after 06:00, it delivers when preparation finishes.
+The same workflow runs an archive-only Xetra capture at 00:47 UTC Tuesday
+through Saturday. This stage uses the shared state lock and skips delayed
+triggers at or after 03:00 UTC. Delivery continues to use the Lisbon schedule.
 
 The email combines jobs, weather and driving windows. See
 [Daily Report setup](../docs/daily-report.md) for the optional `TOMTOM_API_KEY`

@@ -329,6 +329,14 @@ documents before recording holdings adjustments, distributions or proceeds.
 The file contains private research evidence and belongs with the encrypted
 dataset and review material.
 
+The same daily workflow runs an archive-only stage at 00:47 UTC Tuesday
+through Saturday for the previous Xetra session. It skips triggers delayed
+past 03:00 UTC, leaving the morning report free to capture the session.
+The archive stage uses the existing concurrency guard. No email or Gmail
+credentials are involved. A stale source file is reported as a gap when the
+latest expected session is missing. Exchange holidays reuse the existing
+snapshot for the latest regular session.
+
 Use the daily workflow's **capture_market_only** manual input to recover a
 recent session or seed the production archive. It writes the encrypted
 checkpoint through the existing concurrency guard. Email and saved delivery

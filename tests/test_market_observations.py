@@ -40,6 +40,17 @@ class ObservationTests(unittest.TestCase):
         _, listings = read_listings(payload, NOW)
         self.assertEqual(listings[ISIN]['cum_ex_indicator'], 'C')
 
+    def test_archive_refuses_an_older_file_when_the_latest_session_is_missing(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'state.sqlite3'
+            with (patch('pm_scraper.investment.observations.fetch_listings',
+                        return_value=('https://example.test/listings.csv', LISTINGS)),
+                  patch('pm_scraper.investment.observations.session_file',
+                        return_value=(date(2026, 11, 30), 'https://example.test/stale.gz', b'fixture'))):
+                with self.assertRaisesRegex(ValueError, 'latest regular Xetra session'):
+                    archive_session(path, NOW)
+            self.assertFalse(path.exists())
+
     def test_archive_preserves_first_observation_for_a_session(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'state.sqlite3'

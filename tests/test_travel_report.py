@@ -210,7 +210,24 @@ class TravelReportTests(unittest.TestCase):
                               patch('datetime.datetime', wraps=datetime) as clock):
                             clock.now.return_value = when
                             exec(gate, {})
-                        self.assertEqual(path.read_text(), 'run=true\n' if expected == triggered else '')
+                        self.assertEqual(path.read_text(), 'run=true\nmode=delivery\n' if expected == triggered else '')
+
+    def test_pre_report_capture_uses_archive_mode_and_skips_late_or_weekend_triggers(self):
+        workflow = (Path(__file__).parents[1] / '.github/workflows/daily-jobs.yml').read_text()
+        self.assertIn("cron: '47 0 * * 2-6'", workflow)
+        self.assertIn("SEND_EMAIL: ${{ steps.gate.outputs.mode == 'delivery' || inputs.send_email }}", workflow)
+        gate = dedent(workflow.split("python - <<'PYGATE'\n", 1)[1].split('          PYGATE', 1)[0])
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'gate'
+            for day, hour, expected in ((4, 0, 'capture'), (4, 3, ''), (6, 0, '')):
+                with self.subTest(day=day, hour=hour):
+                    path.write_text('')
+                    with (patch.dict(os.environ, {'EVENT_NAME': 'schedule', 'EVENT_SCHEDULE': '47 0 * * 2-6',
+                                                  'GITHUB_OUTPUT': str(path)}),
+                          patch('datetime.datetime', wraps=datetime) as clock):
+                        clock.now.return_value = datetime(2026, 12, day, hour, 47, tzinfo=timezone.utc)
+                        exec(gate, {})
+                    self.assertEqual(path.read_text(), f'run=true\nmode={expected}\n' if expected else '')
 
 
 if __name__ == '__main__':

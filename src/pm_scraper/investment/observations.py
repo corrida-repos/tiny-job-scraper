@@ -101,8 +101,8 @@ def archive_session(path, cutoff):
     """Write one immutable, dated sample into the encrypted report's SQLite state."""
     # A completed session's evidence is immutable. Weekends and retries can
     # reuse it without downloading the delayed exchange files again.
+    expected = last_sessions('XETR', cutoff.date() - timedelta(days=1), 1)[-1]
     if Path(path).exists():
-        expected = last_sessions('XETR', cutoff.date() - timedelta(days=1), 1)[-1]
         with closing(sqlite3.connect(path)) as db:
             if db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'research_market_observations'").fetchone():
                 stored = db.execute(
@@ -120,6 +120,8 @@ def archive_session(path, cutoff):
     if not listings:
         raise ValueError('No valid Xetra listings')
     day, price_source, payload = session_file(cutoff)
+    if day != expected:
+        raise ValueError('The latest regular Xetra session file is unavailable')
     eligible = set(listings)
     if benchmark and benchmark['active']:
         eligible.add(BENCHMARK_ISIN)
