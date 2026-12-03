@@ -333,6 +333,16 @@ assumes a EUR cash balance after closing.
 [SEC fee advisory index](https://www.sec.gov/rules-regulations/fee-rate-advisories)
 [IBKR cash-account conversion example](https://www.interactivebrokers.com/support/faq/content/autofx-642225504)
 
+The ECB reference adapter verified 264 dated USD-per-EUR observations from
+20 October 2025 through 30 October 2026. A dated rate becomes eligible
+from 17:00 Frankfurt time under the model, with the previous published
+observation used before that cutoff. This avoids applying the day's
+reference rate at the US open. Apply the same rule to the strategy and
+benchmark. The ECB's rates are reference values, so the simulated conversion
+still requires a separate broker cost and sensitivity assumption.
+[ECB daily USD/EUR series](https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A)
+[ECB publication timing](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+
 ### Prospective exchange research
 
 The daily workflow also joins
