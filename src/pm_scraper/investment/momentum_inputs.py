@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from .calendar import last_sessions
+from .firds import verified_classification
 from .observations import MOMENTUM_LOOKBACK
 from .portfolio import number
 from .research import timestamp
@@ -56,12 +57,15 @@ def build_signals(snapshots, reviews):
             if not listing['active'] or listing['instrument_type'] != 'CS':
                 continue
             try:
+                bundle = current['execution_evidence']['classifications']
+                identity = verified_classification(bundle, isin, listing['segment'], cutoff)
                 history = reviews[isin]
                 classification = history[day.isoformat()]
                 sector = classification.get('sector')
                 if (classification.get('common_stock') is not True or classification.get('issuer_country') != 'DE'
                         or classification.get('fully_paid_cash_equity') is not True
                         or classification.get('additional_liability') is not False
+                        or classification.get('issuer_lei') != identity['issuer_lei']
                         or not isinstance(sector, str) or not sector.strip()):
                     continue
                 levels = []
@@ -77,6 +81,8 @@ def build_signals(snapshots, reviews):
             rows.append({'market_symbol': f"XETR:{listing['ticker']}", 'provider_symbol': isin, 'isin': isin,
                          'tradable_at_cutoff': True, 'available_at': cutoff.isoformat(),
                          'execution_type': 'fully_paid_cash_equity', 'additional_liability': False,
+                         'firds_cfi': identity['cfi'], 'issuer_lei': identity['issuer_lei'],
+                         'firds_observed_at': bundle['observed_at'],
                          'sector': sector, 'region': 'Germany', 'currency': 'EUR',
                          'quantity_step': '1', 'minimum': str(minimum),
                          **({'order_terms': terms} if terms else {}),

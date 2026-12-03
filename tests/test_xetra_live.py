@@ -5,6 +5,8 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+
+from test_firds import LEI, classification_fixture
 from unittest.mock import patch
 import zlib
 
@@ -44,7 +46,8 @@ class LocalXetraScreenTests(unittest.TestCase):
                             'listing_observed_at': close, 'recorded_at': observed,
                             'regular_session': ['', close], 'listing_source': SOURCE, 'price_source': SOURCE,
                             'listings': {ISIN: {'ticker': 'SAP', 'name': 'Fixture', 'active': True,
-                                                'instrument_type': 'CS'}},
+                                                'instrument_type': 'CS', 'segment': 'XETA'}},
+                            'execution_evidence': {'classifications': classification_fixture(ISIN, observed, str(day))},
                             'prices': {ISIN: {'price_eur': price, 'quoted_at': close}}}
                 db.execute('INSERT INTO research_market_observations VALUES (?, ?, ?)',
                            ('XETR', str(day), zlib.compress(json.dumps(snapshot).encode())))
@@ -57,7 +60,7 @@ class LocalXetraScreenTests(unittest.TestCase):
     def review_row(price, observed):
         return {'source': SOURCE, 'available_at': observed, 'close_eur': price, 'total_return_level': price,
                 'common_stock': True, 'issuer_country': 'DE', 'fully_paid_cash_equity': True,
-                'additional_liability': False, 'sector': 'Technology', 'minimum_notional_eur': '1'}
+                'additional_liability': False, 'issuer_lei': LEI, 'sector': 'Technology', 'minimum_notional_eur': '1'}
 
     def store(self, receipt=OBSERVED, *, checked=False):
         with patch('pm_scraper.investment.xetra_live.datetime', wraps=datetime) as clock:

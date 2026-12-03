@@ -215,13 +215,26 @@ PYTHONPATH=src python -m pm_scraper.investment.momentum_inputs /private/xetra.js
 Every reviewed daily row contains `source` (HTTPS), `available_at` (UTC or offset
 timestamp), `close_eur` and `total_return_level`. The current row also carries
 `common_stock`, `issuer_country` (DE for this pilot), `fully_paid_cash_equity`,
-`additional_liability`, `sector` and `minimum_notional_eur`. Build the return
+`additional_liability`, `issuer_lei`, `sector` and `minimum_notional_eur`. Build the return
 levels from verified splits and distributions. The builder requires every
 session in the window, matches each close against the archive and uses only
 evidence available by the recorded signal cutoff. Its output supplies
 `signals` and `universe: "market"` for the existing backtest. The test dataset
 also needs independently reconciled execution bars, costs, settlements and a
 total-return benchmark. The signal export itself is research input.
+
+The workflow captures the [ESMA FIRDS equity release](https://www.esma.europa.eu/document/firds-instructions-access-and-download-full-and-delta-reference-data-files)
+and retains the Xetra on-book segment classifications, source digests and
+observation time inside the encrypted archive. It reuses a complete release
+within its seven-day validity window. ESMA's [register terms](https://registers.esma.europa.eu/publication/legalNoticePage)
+govern use of the reference data. Instrument rows also have to match the
+daily Xetra listing by ISIN and segment. The ISO 10962 CFI must identify an
+unrestricted, fully paid common share, the issuer LEI must match the review,
+and reported admission and termination timestamps must support the signal.
+Partly paid or conflicting records fail the check. Weekly classifications
+provide dated reference evidence. The daily Xetra listing and issuer review
+still cover more recent changes. [ISO classification examples](https://committee.iso.org/sites/tc68/home/news/content-left-area/news-and-updates/add-a-post-5.html)
+
 
 ### Compile reviewed execution evidence
 
@@ -288,7 +301,7 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 5 is required for promotion. Promotion still requires independent
+version 6 is required for promotion. Promotion still requires independent
 review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its

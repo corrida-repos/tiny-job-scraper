@@ -2,6 +2,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 import unittest
 
+from test_firds import LEI, classification_fixture
+
 from pm_scraper.investment.calendar import last_sessions
 from pm_scraper.investment.momentum_inputs import build_signals
 from pm_scraper.investment.observations import MOMENTUM_LOOKBACK
@@ -21,13 +23,14 @@ class MomentumInputsTests(unittest.TestCase):
                 'schema_version': 2, 'exchange': 'XETR', 'price_session': day_key,
                 'regular_session': [(close - timedelta(hours=8)).isoformat(), close.isoformat()],
                 'recorded_at': recorded.isoformat(), 'listing_observed_at': recorded.isoformat(),
-                'listings': {isin: {'active': True, 'instrument_type': 'CS', 'ticker': 'SAP'}},
+                'listings': {isin: {'active': True, 'instrument_type': 'CS', 'ticker': 'SAP', 'segment': 'XETA'}},
+                'execution_evidence': {'classifications': classification_fixture(isin, recorded.isoformat(), day_key)},
                 'prices': {isin: {'price_eur': '100', 'quoted_at': close.isoformat()}},
             })
             reviews[isin][day_key] = {
                 'source': 'https://example.test/review', 'available_at': recorded.isoformat(), 'close_eur': '100',
                 'common_stock': True, 'issuer_country': 'DE', 'fully_paid_cash_equity': True,
-                'additional_liability': False, 'sector': 'Technology', 'minimum_notional_eur': '1',
+                'additional_liability': False, 'issuer_lei': LEI, 'sector': 'Technology', 'minimum_notional_eur': '1',
                 'total_return_level': str(100 + index),
             }
         [event] = build_signals(snapshots, reviews)

@@ -62,6 +62,8 @@ def build_market_rows(snapshots, evidence, cutoff, order_size):
     required = last_sessions('XETR', day - timedelta(days=1), MOMENTUM_LOOKBACK + 1)
     if [snapshot['price_session'] for snapshot in snapshots] != [str(session) for session in required]:
         raise ValueError('Xetra review is missing consecutive exchange observations')
+    if not snapshots[-1].get('execution_evidence', {}).get('classifications'):
+        raise ValueError('The latest Xetra session is missing FIRDS classification evidence')
     events = [event for event in build_signals(snapshots, evidence['returns'])
               if decision_date(timestamp(event['cutoff'])) == day]
     if not review_decision_days(events, {str(day): review}, [day]):
@@ -85,6 +87,7 @@ def build_market_rows(snapshots, evidence, cutoff, order_size):
             trading_cost(order_size, terms['monthly_turnover_eur'], 'EUR', fee, terms[side])
         sources = list(dict.fromkeys(cited_source(source) for source in (
             current['listing_source'], current['price_source'], review['source'], fee['source'], terms['source'],
+            *(source['source'] for source in current['execution_evidence']['classifications']['files']),
         )))
         result.append({
             **row, 'ticker': listing['ticker'], 'name': listing['name'], 'exchange': 'XETR',

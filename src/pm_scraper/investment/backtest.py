@@ -120,6 +120,8 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
     if xetra_pilot:
         if version != 'momentum-v1':
             raise ValueError('The Xetra pilot supplies momentum inputs only')
+        if data.get('equity_reference') != 'esma-firds':
+            raise ValueError('The Xetra pilot requires dated ESMA classification evidence')
         if not date.fromisoformat(data['coverage_start']) < start <= end <= date.fromisoformat(data['coverage_end']):
             raise ValueError('Evaluation is outside the reviewed Xetra evidence window')
         issues.extend(f"{gap['date']} · {gap['message']}" for gap in data['evidence_issues']

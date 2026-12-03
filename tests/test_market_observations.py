@@ -21,6 +21,9 @@ LISTINGS = ('Market:;XETR\nDate Last Update:;02.12.2026\n' + HEADER + ROW).encod
 
 
 class ObservationTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch('pm_scraper.investment.observations.fetch_classifications', return_value=None))
+
     def test_listing_date_status_and_ambiguity(self):
         _, listings = read_listings(LISTINGS, NOW)
         self.assertTrue(listings[ISIN]['active'])

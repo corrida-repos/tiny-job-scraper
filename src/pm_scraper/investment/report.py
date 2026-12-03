@@ -62,6 +62,8 @@ INPUT_STATUS = {
     'research-market-ok': 'The Xetra research observation is archived in the encrypted checkpoint.',
     'research-execution-ok': 'The research snapshot includes order-book, commission and newsboard observations.',
     'research-execution-partial': 'Some execution evidence is missing from the research snapshot.',
+    'research-classification-ok': 'The research snapshot includes dated ESMA share-class evidence.',
+    'research-classification-missing': 'The research snapshot lacks dated ESMA share-class evidence.',
     'research-market-unavailable': 'The Xetra research observation could not be collected.',
     'xetra-no-match': 'The Xetra file had no usable trades for the applicable holdings.',
 }
@@ -181,7 +183,12 @@ def collect(source, started, *, market_archive=None):
             else:
                 print('research-market-ok', file=sys.stderr)
                 messages.append(f'Xetra research archive has {sessions} dated sessions.')
-                if evidence == {'order_book', 'commission', 'notices'}:
+                classification_status = ('research-classification-ok' if 'classifications' in evidence
+                                         else 'research-classification-missing')
+                print(classification_status, file=sys.stderr)
+                if 'classifications' not in evidence:
+                    messages.append(INPUT_STATUS[classification_status])
+                if {'order_book', 'commission', 'notices'} <= evidence:
                     print('research-execution-ok', file=sys.stderr)
                 else:
                     print('research-execution-partial', file=sys.stderr)

@@ -18,6 +18,7 @@ from pm_scraper.htmlutil import document
 from .benchmark_workbook import BENCHMARK_ISIN, BENCHMARK_SOURCE
 from .calendar import last_sessions, session_bounds
 from .execution_evidence import fetch_books, fetch_notices, fetch_routing_fees
+from .firds import MAX_AGE, fetch_classifications
 from .transport import read_url
 from .xetra import parse_trades, session_file
 
@@ -79,6 +80,22 @@ def fetch_listings():
     return source, read_url(source, hosts=REFERENCE_HOSTS, limit=12_000_000)
 
 
+def archived_classifications(path, before):
+    if Path(path).exists():
+        with closing(sqlite3.connect(path)) as db:
+            if db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'research_market_observations'").fetchone():
+                rows = db.execute(
+                    "SELECT payload FROM research_market_observations "
+                    "WHERE exchange = 'XETR' ORDER BY session_date DESC LIMIT 1").fetchone()
+                if rows:
+                    bundle = json.loads(zlib.decompress(rows[0])).get('execution_evidence', {}).get('classifications')
+                    if bundle:
+                        age = before.date() - date.fromisoformat(bundle['published_date'])
+                        if timedelta(0) <= age < MAX_AGE:
+                            return bundle
+    return fetch_classifications()
+
+
 def archive_session(path, cutoff):
     """Write one immutable, dated sample into the encrypted report's SQLite state."""
     listing_source, listing_payload = fetch_listings()
@@ -108,10 +125,11 @@ def archive_session(path, cutoff):
                 'benchmark': {'isin': BENCHMARK_ISIN, 'source': BENCHMARK_SOURCE, 'listing': benchmark,
                               'observed_price_bar': benchmark_price}}
     segments = {isin: listings[isin]['segment'] for isin in prices}
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         tasks = {'order_book': pool.submit(fetch_books, day, cutoff, segments),
                  'commission': pool.submit(fetch_routing_fees),
-                 'notices': pool.submit(fetch_notices)}
+                 'notices': pool.submit(fetch_notices),
+                 'classifications': pool.submit(archived_classifications, path, cutoff)}
         evidence = {}
         for label, task in tasks.items():
             try:

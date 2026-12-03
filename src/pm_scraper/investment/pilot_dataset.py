@@ -210,7 +210,7 @@ def compile_dataset(snapshots, reviews, evidence, *, benchmark_workbook=None):
             checked_from = day + timedelta(days=1)
     dataset = {'universe': 'market', 'dataset_scope': XETRA_PILOT_SCOPE, 'research_through': str(through),
                'coverage_start': str(start), 'coverage_end': str(end), 'evidence_issues': issues,
-               'corporate_action_leads': leads,
+               'corporate_action_leads': leads, 'equity_reference': 'esma-firds',
                'benchmark': {'name': 'iShares Core DAX EUR accumulating fund proxy',
                              'total_return_eur': True, 'levels': levels, 'sources': benchmark_sources},
                'signals': signals, 'decision_days': decisions, 'bars': bars, 'fees': evidence['fees']}
