@@ -253,6 +253,12 @@ and reuses the repository's `STATE_ENCRYPTION_KEY` with a separate encryption
 domain. A failed validation prevents publication of a partial batch. These
 packets provide the price layer. The weekly test also requires dated security
 identities and corporate actions, execution evidence, FX and benchmark inputs.
+Enable **listings** on the same workflow to capture up to four dated
+snapshots of active US common shares. It follows the provider's listing
+cursor until the snapshot is complete and rejects duplicate tickers across
+pages. Listing packets use a separate encryption domain. Their classification
+is one input to purchase eligibility. Stock suspensions, venue and share
+identity still need to be checked as part of the strategy.
 
 **J-Quants Free was ruled out as a standalone source.** Its two years of
 delayed data include a dated security master. A 12-week delay makes the
@@ -308,6 +314,18 @@ running that period. Keep incomplete November 2025 boundary weeks out.
   simulated venue and order type. Track delisting settlement, including
   share exchange and cash in lieu. An unavailable settlement, trade price
   or cost record requires resolution before the holdout can support promotion.
+
+The SEC lists a zero Section 31 assessment through 3 April 2026 and a
+USD 20.60 per million assessment starting 4 April 2026. Its fee advisory
+index still listed that as the latest Section 31 advisory on 3 December 2026.
+Use assessments on covered sales in the historical model. Separate this
+from the broker's customer billing minimums and auction fees. A representative
+cash broker's published automatic conversion applies to buys. Model the
+cost for converting sale proceeds to EUR separately when the simulation
+assumes a EUR cash balance after closing.
+[SEC Section 31 advisory](https://www.sec.gov/rules-regulations/fee-rate-advisories/2026-2)
+[SEC fee advisory index](https://www.sec.gov/rules-regulations/fee-rate-advisories)
+[IBKR cash-account conversion example](https://www.interactivebrokers.com/support/faq/content/autofx-642225504)
 
 ### Prospective exchange research
 
