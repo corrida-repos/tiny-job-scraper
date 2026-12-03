@@ -9,6 +9,7 @@ from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 import json
+import os
 import re
 import sqlite3
 from urllib.parse import urljoin
@@ -190,17 +191,22 @@ def research_progress(path, before):
 
 
 
+def read_market_archive(path):
+    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as database:
+        rows = database.execute('SELECT payload FROM research_market_observations ORDER BY exchange, session_date')
+        for payload, in rows:
+            yield zlib.decompress(payload)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('database', type=Path, help='Private, decrypted runtime-state SQLite file')
     parser.add_argument('--output', type=Path, required=True, help='Private JSONL export')
     args = parser.parse_args()
-    with closing(sqlite3.connect(args.database.resolve().as_uri() + '?mode=ro', uri=True)) as database:
-        rows = database.execute('SELECT payload FROM research_market_observations ORDER BY exchange, session_date')
-        with args.output.open('xb') as stream:
-            args.output.chmod(0o600)
-            for payload, in rows:
-                stream.write(zlib.decompress(payload) + b'\n')
+    descriptor = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(descriptor, 'wb') as stream:
+        for payload in read_market_archive(args.database):
+            stream.write(payload + b'\n')
 
 
 if __name__ == '__main__':

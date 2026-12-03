@@ -6,6 +6,8 @@ from hashlib import sha256
 from io import StringIO
 import json
 import os
+import sqlite3
+import zlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -13,9 +15,14 @@ from unittest.mock import patch
 
 from test_benchmark_workbook import XML
 
+from pm_scraper.actions_runner import seal
+from pm_scraper.state import State
+
 from pm_scraper.investment.backtest import evaluate_frozen
 from pm_scraper.investment.execution_evidence import NEWS_HOST
-from pm_scraper.investment.holdout_transport import evaluate_configured_holdout
+from pm_scraper.investment.holdout_transport import DOMAIN, MAX_DATASET_BYTES, evaluate_configured_holdout
+from pm_scraper.investment.envelope import decrypt_payload
+from pm_scraper.investment.research_build import build_dataset, pack_inputs
 from pm_scraper.investment.observations import BENCHMARK_ISIN
 from pm_scraper.investment.pilot_dataset import compile_dataset, main, required_sessions
 
@@ -359,3 +366,37 @@ class XetraPilotDatasetTests(unittest.TestCase):
                 load.return_value = b'{"signals":[]}'
                 with self.assertRaisesRegex(ValueError, 'Invalid encrypted research envelope'):
                     evaluate_configured_holdout()
+
+    def test_build_uses_encrypted_checkpoint_and_pinned_research_inputs(self):
+        self.record_decisions()
+        state_key = bytes(range(32))
+        holdout_key = bytes(reversed(range(32)))
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            database = root / 'state.sqlite3'
+            State(database).close()
+            (root / 'meta.json').write_text('{}')
+            with sqlite3.connect(database) as db:
+                db.execute('CREATE TABLE research_market_observations (exchange, session_date, payload)')
+                for row in self.snapshots:
+                    db.execute('INSERT INTO research_market_observations VALUES (?, ?, ?)',
+                               ('XETR', row['price_session'], zlib.compress(json.dumps(row).encode())))
+            checkpoint = seal(root, state_key)
+        packet = pack_inputs({}, self.evidence, None, holdout_key)
+        digest = sha256(packet).hexdigest()
+        opts = {'expected': digest, 'archive_commit': 'b' * 40, 'compiler_commit': 'a' * 40,
+                'state_key': state_key, 'holdout_key': holdout_key}
+        with patch('pm_scraper.investment.pilot_dataset.build_signals', return_value=self.signals):
+            encrypted, result_sha = build_dataset(checkpoint, packet, **opts)
+        raw = decrypt_payload(encrypted, holdout_key, DOMAIN, MAX_DATASET_BYTES)
+        self.assertEqual(sha256(raw).hexdigest(), result_sha)
+        self.assertEqual(json.loads(raw)['provenance']['archive_commit'], 'b' * 40)
+        self.assertEqual(json.loads(raw)['provenance']['encrypted_review_sha256'], digest)
+        result = evaluate_frozen(raw, expected_sha256=result_sha, start=START, end=END)
+        self.assertEqual(result['metrics']['observations'], 1)
+        self.assertFalse(result['eligible_for_promotion'])
+        with self.assertRaisesRegex(ValueError, 'match their pins'):
+            build_dataset(checkpoint, packet, **{**opts, 'expected': '0' * 64})
+        tampered = packet[:-1] + bytes([packet[-1] ^ 1])
+        with self.assertRaisesRegex(ValueError, 'authentication failed'):
+            build_dataset(checkpoint, tampered, **{**opts, 'expected': sha256(tampered).hexdigest()})

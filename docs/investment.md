@@ -334,6 +334,38 @@ recent session or seed the production archive. It writes the encrypted
 checkpoint through the existing concurrency guard. Email and saved delivery
 metadata are untouched. Leave the input false for an ordinary dry run.
 
+### Build from the encrypted checkpoint in GitHub Actions
+
+The manually dispatched investment evaluation workflow can compile a dataset
+directly from the current encrypted checkpoint on `runtime-state`. Package
+the same reviewed returns and executions used by the local compiler:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.research_build pack \
+  --reviews /private/returns.json --execution-evidence /private/executions.json \
+  --output /private/research-input.enc
+```
+
+Add `--benchmark-workbook /private/dax.xls` if privately using the issuer
+workbook. The operator and Actions use
+`INVESTMENT_HOLDOUT_ENCRYPTION_KEY` for the packet and final dataset.
+Upload only the encrypted packet to private HTTPS and set Actions secret
+`INVESTMENT_RESEARCH_INPUT_URL`, with optional
+`INVESTMENT_RESEARCH_INPUT_TOKEN` for bearer authentication. Then dispatch
+on `main` using the encrypted packet's digest printed by the pack command:
+
+```sh
+gh workflow run investment-backtest.yml --ref main \
+  -f research_input_sha256=ENCRYPTED_PACKET_SHA256
+```
+
+This dispatch uses read-only GitHub permissions, reads the encrypted state
+with the existing key, and uploads only `holdout.enc`. The output contains
+the checkpoint commit, compiler commit and packet digest. The SHA-256 printed
+by the build is the plaintext dataset digest used to pin evaluation. Review
+the encrypted output for evidence gaps before evaluating it. The build does
+not mutate production state, send mail or promote a strategy.
+
 ### Import a benchmark workbook for private research
 
 The German iShares fund page for ISIN `DE0005933931` offers a spreadsheet

@@ -231,6 +231,10 @@ def compile_dataset(snapshots, reviews, evidence, *, benchmark_workbook=None):
     return dataset
 
 
+def serialise_dataset(dataset):
+    return (json.dumps(dataset, indent=2, sort_keys=True, allow_nan=False) + '\n').encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('observations', type=Path)
@@ -247,7 +251,7 @@ def main():
     with args.observations.open() as stream:
         dataset = compile_dataset((json.loads(line) for line in stream), json.loads(args.reviews.read_text()),
                                   json.loads(args.execution_evidence.read_text()), benchmark_workbook=workbook)
-    payload = (json.dumps(dataset, indent=2, sort_keys=True, allow_nan=False) + '\n').encode()
+    payload = serialise_dataset(dataset)
     digest = sha256(payload).hexdigest()
     if args.encrypt:
         from pm_scraper.actions_runner import key_bytes
