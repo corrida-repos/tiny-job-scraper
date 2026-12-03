@@ -1,0 +1,28 @@
+name: Massive data check
+
+on:
+  workflow_dispatch:
+    inputs:
+      session:
+        description: Completed US trading date (YYYY-MM-DD)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  daily-bar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the free stock API
+        env:
+          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
+          MASSIVE_SESSION: ${{ inputs.session }}
+          PYTHONPATH: src
+        run: python3 -m pm_scraper.investment.massive_check -- "$MASSIVE_SESSION"
