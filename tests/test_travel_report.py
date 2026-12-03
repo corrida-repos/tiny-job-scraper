@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import tempfile
+from textwrap import dedent
 import io
 import unittest
 import urllib.error
@@ -189,12 +191,26 @@ class TravelReportTests(unittest.TestCase):
         self.assertIn('Job evidence', result['body_markdown'])
         self.assertNotIn('secret', result['body_markdown'])
 
-    def test_workflow_uses_one_lisbon_schedule(self):
+    def test_workflow_selects_one_lisbon_run_in_each_season(self):
         workflow = (Path(__file__).parents[1] / '.github/workflows/daily-jobs.yml').read_text()
         schedule = workflow.split('  schedule:', 1)[1].split('permissions:', 1)[0]
-        self.assertEqual(schedule.count('cron:'), 1)
+        self.assertIn("cron: '33 3 * * *'", schedule)
         self.assertIn("cron: '33 4 * * *'", schedule)
-        self.assertIn('timezone: Europe/Lisbon', schedule)
+        gate = dedent(workflow.split("python - <<'PYGATE'\n", 1)[1].split('          PYGATE', 1)[0])
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'gate'
+            for month, expected in ((7, 3), (12, 4)):
+                for triggered in (3, 4):
+                    with self.subTest(month=month, triggered=triggered):
+                        path.write_text('')
+                        when = datetime(2026, month, 20, 7, tzinfo=travel.LISBON)
+                        with (patch.dict(os.environ, {'EVENT_NAME': 'schedule',
+                                                      'EVENT_SCHEDULE': f'33 {triggered} * * *',
+                                                      'GITHUB_OUTPUT': str(path)}),
+                              patch('datetime.datetime', wraps=datetime) as clock):
+                            clock.now.return_value = when
+                            exec(gate, {})
+                        self.assertEqual(path.read_text(), 'run=true\n' if expected == triggered else '')
 
 
 if __name__ == '__main__':

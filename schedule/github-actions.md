@@ -5,7 +5,8 @@ after the recipient confirmed the test email and paused the original ChatGPT
 task. No repository variable is required. To pause it, open Actions → Tiny’s Daily
 Report → Disable workflow; re-enable it there when ready.
 The workflow starts at 04:33 Lisbon to target email delivery at 06:00.
-GitHub uses one timezone-aware trigger and applies Lisbon daylight-saving time.
+Two UTC triggers start the same workflow. Its first step uses Europe/Lisbon
+to select the trigger that corresponds to 04:33 local time.
 If the run starts after 06:00, it delivers when preparation finishes.
 
 The email combines jobs, weather and driving windows. See
