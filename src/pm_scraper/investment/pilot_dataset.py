@@ -7,10 +7,11 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .benchmark_workbook import (BENCHMARK_ISIN, BENCHMARK_SOURCE, MAX_WORKBOOK, adjusted_open,
+                        read_benchmark_workbook)
 from .calendar import next_session, session_bounds
 from .corporate_actions import collect_leads
 from .momentum_inputs import build_signals
-from .observations import BENCHMARK_ISIN
 from .portfolio import number
 from .research import XETRA_PILOT_SCOPE, timestamp, trading_cost
 
@@ -99,7 +100,20 @@ def required_sessions(start, end):
     return sessions
 
 
-def compile_dataset(snapshots, reviews, evidence):
+def issuer_benchmark_level(snapshot, day, observations):
+    raw = snapshot['benchmark']
+    bar = raw['observed_price_bar']
+    opened = timestamp(bar['opened_at'])
+    regular_open, regular_close = session_bounds('XETR', day)
+    if raw['isin'] != BENCHMARK_ISIN or not regular_open <= opened <= min(
+            regular_close, regular_open + timedelta(minutes=5)):
+        raise ValueError('Issuer-adjusted benchmark requires a matching regular opening print')
+    nav, total_return = observations[str(day)]
+    raw_open = number(bar['open_price_eur'], above_zero=True)
+    return str(adjusted_open(raw_open, nav, total_return))
+
+
+def compile_dataset(snapshots, reviews, evidence, *, benchmark_workbook=None):
     """Emit evaluator inputs and explicit gaps, without assuming returns or fills."""
     start = date.fromisoformat(evidence['coverage_start'])
     end = date.fromisoformat(evidence['coverage_end'])
@@ -118,14 +132,19 @@ def compile_dataset(snapshots, reviews, evidence):
     issues = []
     levels = {}
     benchmark_sources = {}
+    issuer_levels = read_benchmark_workbook(benchmark_workbook) if benchmark_workbook is not None else None
     for day in sessions:
         if day not in indexed:
             issues.append({'date': str(day), 'message': 'Missing regular Xetra session observation'})
             continue
         try:
-            review = evidence['benchmark'][str(day)]
-            levels[str(day)] = benchmark_level(review, indexed[day])
-            benchmark_sources[str(day)] = review['source']
+            if issuer_levels is None:
+                review = evidence['benchmark'][str(day)]
+                levels[str(day)] = benchmark_level(review, indexed[day])
+                benchmark_sources[str(day)] = review['source']
+            else:
+                levels[str(day)] = issuer_benchmark_level(indexed[day], day, issuer_levels)
+                benchmark_sources[str(day)] = BENCHMARK_SOURCE
         except (KeyError, TypeError, ValueError, ArithmeticError):
             issues.append({'date': str(day), 'message': 'Missing or unmatched EUR total-return benchmark level'})
     signals = [event for event in build_signals(indexed.values(), reviews)
@@ -163,6 +182,10 @@ def compile_dataset(snapshots, reviews, evidence):
                'benchmark': {'name': 'iShares Core DAX EUR accumulating fund proxy',
                              'total_return_eur': True, 'levels': levels, 'sources': benchmark_sources},
                'signals': signals, 'bars': bars, 'fees': evidence['fees']}
+    if issuer_levels is not None:
+        dataset['benchmark'].update(name='iShares Core DAX EUR fund, issuer-adjusted Xetra open',
+                                    method='issuer-fund-total-return-to-nav-ratio',
+                                    workbook_sha256=sha256(benchmark_workbook).hexdigest())
     for field in ('holdout_plan', 'walk_forward'):
         if field in evidence:
             dataset[field] = evidence[field]
@@ -174,11 +197,16 @@ def main():
     parser.add_argument('observations', type=Path)
     parser.add_argument('--reviews', type=Path, required=True)
     parser.add_argument('--execution-evidence', type=Path, required=True)
+    parser.add_argument('--benchmark-workbook', type=Path, help='Private iShares fund SpreadsheetML export')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    workbook = None
+    if args.benchmark_workbook is not None:
+        with args.benchmark_workbook.open('rb') as stream:
+            workbook = stream.read(MAX_WORKBOOK + 1)
     with args.observations.open() as stream:
         dataset = compile_dataset((json.loads(line) for line in stream), json.loads(args.reviews.read_text()),
-                                  json.loads(args.execution_evidence.read_text()))
+                                  json.loads(args.execution_evidence.read_text()), benchmark_workbook=workbook)
     payload = (json.dumps(dataset, indent=2, sort_keys=True, allow_nan=False) + '\n').encode()
     descriptor = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(descriptor, 'wb') as stream:

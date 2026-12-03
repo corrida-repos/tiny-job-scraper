@@ -15,6 +15,7 @@ from urllib.parse import urljoin
 import zlib
 
 from pm_scraper.htmlutil import document
+from .benchmark_workbook import BENCHMARK_ISIN, BENCHMARK_SOURCE
 from .calendar import last_sessions, session_bounds
 from .execution_evidence import fetch_books, fetch_notices, fetch_routing_fees
 from .transport import read_url
@@ -22,8 +23,6 @@ from .xetra import parse_trades, session_file
 
 INSTRUMENTS = 'https://www.cashmarket.deutsche-boerse.com/cash-en/trading/Tradable-Instruments-Xetra/'
 REFERENCE_HOSTS = {'www.cashmarket.deutsche-boerse.com', 'cashmarket.deutsche-boerse.com'}
-BENCHMARK_ISIN = 'DE0005933931'
-BENCHMARK_SOURCE = 'https://www.ishares.com/de/privatanleger/de/produkte/251464/ishares-dax-ucits-etf-de-fund'
 MOMENTUM_LOOKBACK = 126
 
 

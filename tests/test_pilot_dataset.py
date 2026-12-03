@@ -4,6 +4,8 @@ import json
 import unittest
 from unittest.mock import patch
 
+from test_benchmark_workbook import XML
+
 from pm_scraper.investment.backtest import evaluate_frozen
 from pm_scraper.investment.execution_evidence import NEWS_HOST
 from pm_scraper.investment.observations import BENCHMARK_ISIN
@@ -160,3 +162,13 @@ class XetraPilotDatasetTests(unittest.TestCase):
         review['outcome_source'] = SOURCE
         review['through'] = ENTRY
         self.assertIn(EXIT + ' · Incomplete corporate-action review for ' + SYMBOL, self.evaluate()['issues'])
+
+    def test_workbook_benchmark_gaps_do_not_fall_back_to_manual_prices(self):
+        snapshot = self.snapshots[0]
+        snapshot['benchmark']['observed_price_bar']['opened_at'] = str(FIRST) + 'T08:01:00Z'
+        workbook = XML.replace(b'31.Juli2026', b'06.Nov.2026').replace(b'Fr., 31 Juli 2026', b'Fr., 06 Nov. 2026')
+        with patch('pm_scraper.investment.pilot_dataset.build_signals', return_value=self.signals):
+            dataset = compile_dataset(self.snapshots, {}, self.evidence, benchmark_workbook=workbook)
+        self.assertEqual(float(dataset['benchmark']['levels'][str(FIRST)]), 40000)
+        self.assertNotIn(EXIT, dataset['benchmark']['levels'])
+        self.assertEqual(dataset['benchmark']['workbook_sha256'], sha256(workbook).hexdigest())

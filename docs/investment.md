@@ -288,6 +288,33 @@ recent session or seed the production archive. It writes the encrypted
 checkpoint through the existing concurrency guard. Email and saved delivery
 metadata are untouched. Leave the input false for an ordinary dry run.
 
+### Import a benchmark workbook for private research
+
+The German iShares fund page for ISIN `DE0005933931` offers a spreadsheet
+under **Herunterladen**. Save the original SpreadsheetML export in the
+private research directory and pass `--benchmark-workbook /private/dax.xls`
+to the compiler. This option replaces the manual `benchmark` rows for the
+entire dataset. Carry the original file with the private research evidence
+so a reviewer can check the SHA-256 recorded in the compiled dataset.
+
+The compiler verifies that the fund is EUR-denominated and accumulating.
+For each Xetra session, it multiplies the observed regular-session opening
+print by the same-date issuer **fund** total-return level divided by fund NAV.
+The result is an adjusted opening benchmark proxy. The index column, closing
+NAV alone and later opening prints are excluded. This adjustment uses data
+published after the open and is confined to outcome measurement. Review
+comparability around fund splits and changes in the issuer's calculation
+before freezing a strategy.
+
+An issuer publication lag or any missing input leaves a dated evidence gap.
+The workbook tested on December 2, 2026 contained 6,556 dates with both
+inputs, ending November 26. The issuer download is for private research and
+the workflow does not download or redistribute the workbook. Keep it out of
+commits, Pages and Actions artifacts.
+
+- [Issuer fund page](https://www.ishares.com/de/privatanleger/de/produkte/251464/ishares-dax-ucits-etf-de-fund)
+- [Issuer website terms](https://www.ishares.com/de/privatanleger/de/nutzungsbedingungen)
+
 ### Fit and freeze a momentum price forecast
 
 After walk-forward research selects an eligible horizon and threshold, fit
