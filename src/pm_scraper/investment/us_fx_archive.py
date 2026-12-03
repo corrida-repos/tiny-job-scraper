@@ -6,10 +6,13 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 from pm_scraper.actions_runner import key_bytes
 from .calendar import session_bounds, sessions_between
-from .ecb_fx import MAX_AGE, SERIES, fetch_reference_csv, parse_references
+from .ecb_fx import (
+    MAX_AGE, SERIES, fetch_published_history, fetch_reference_csv, parse_published_history, parse_references,
+)
 from .envelope import decrypt_payload, encrypt_payload, envelope_limit, write_private
 from .us_weekly_plan import load_plan
 
@@ -31,11 +34,19 @@ def verify_sessions(references, first, last) -> int:
 
 def collect_fx(plan, key: bytes, path: Path) -> int:
     start = plan.warmup - MAX_AGE
-    raw = fetch_reference_csv(start, plan.end)
-    references = parse_references(raw, start, plan.end)
+    try:
+        raw = fetch_reference_csv(start, plan.end)
+        source = 'ecb-data-api'
+        references = parse_references(raw, start, plan.end)
+    except (TimeoutError, URLError) as error:
+        detail = f'HTTP {error.code}' if isinstance(error, HTTPError) else 'transport error'
+        print(f'ECB Data API returned {detail}; trying the published ECB history.')
+        raw = fetch_published_history()
+        source = 'ecb-published-history'
+        references = parse_published_history(raw, start, plan.end)
     covered = verify_sessions(references, plan.warmup, plan.end)
     packet = {
-        'series': f'EXR.{SERIES}', 'start': str(start), 'through': str(plan.end),
+        'series': f'EXR.{SERIES}', 'source': source, 'start': str(start), 'through': str(plan.end),
         'plan_sha256': plan.digest, 'fetched_at': datetime.now(timezone.utc).isoformat(),
         'sha256': sha256(raw).hexdigest(), 'csv': raw.decode('utf-8'),
     }
@@ -55,7 +66,8 @@ def load_fx(plan, key: bytes, path: Path):
             or packet['sha256'] != sha256(raw).hexdigest()
             or captured.utcoffset() is None or captured.date() <= plan.end):
         raise ValueError('ECB FX evidence does not match the declared US holdout')
-    references = parse_references(raw, start, plan.end)
+    parsers = {'ecb-data-api': parse_references, 'ecb-published-history': parse_published_history}
+    references = parsers[packet['source']](raw, start, plan.end)
     verify_sessions(references, plan.warmup, plan.end)
     return references
 
@@ -70,8 +82,12 @@ def main() -> int:
         plan = load_plan(args.plan)
         count = collect_fx(plan, key, args.output)
         load_fx(plan, key, args.output)
-    except (ArithmeticError, KeyError, OSError, TypeError, ValueError):
+    except HTTPError as error:
+        print(f'ECB reference download returned HTTP {error.code}.')
+        return 1
+    except (ArithmeticError, KeyError, OSError, TypeError, ValueError) as error:
         print('Could not validate or seal the US holdout FX references.')
+        print(f'Error category: {type(error).__name__}.')
         return 1
     print(f'Verified and sealed ECB FX references for {count} US sessions.')
     return 0

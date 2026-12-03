@@ -15,6 +15,8 @@ from .transport import read_url
 
 HOST = 'data-api.ecb.europa.eu'
 SERIES = 'D.USD.EUR.SP00.A'
+HISTORY_HOST = 'www.ecb.europa.eu'
+HISTORY_PATH = '/stats/eurofxref/eurofxref-hist.csv'
 CENTRAL_EUROPE = ZoneInfo('Europe/Berlin')
 # Publication is typically around 16:00 local time. This is a conservative
 # eligibility cutoff for a dated reference; it is not an observed timestamp.
@@ -64,3 +66,24 @@ def fetch_reference_csv(start: date, end: date) -> bytes:
 
 def fetch_references(start: date, end: date) -> UsdEurReferences:
     return parse_references(fetch_reference_csv(start, end), start, end)
+
+
+def fetch_published_history() -> bytes:
+    return read_url(f'https://{HISTORY_HOST}{HISTORY_PATH}', hosts={HISTORY_HOST}, limit=850_000)
+
+
+def parse_published_history(payload: bytes, start: date, end: date) -> UsdEurReferences:
+    rows = csv.DictReader(StringIO(payload.decode('utf-8-sig')))
+    if not {'Date', 'USD'} <= set(rows.fieldnames or []):
+        raise ValueError('Unexpected ECB historical download columns')
+    rates = {}
+    for row in rows:
+        day = date.fromisoformat(row['Date'])
+        if start <= day <= end and row['USD'] not in {'', 'N/A'}:
+            if day in rates:
+                raise ValueError('Duplicate ECB historical USD/EUR observation')
+            rates[day] = number(row['USD'], above_zero=True)
+    if not rates:
+        raise ValueError('ECB historical download has no USD/EUR observations in range')
+    dates = tuple(sorted(rates))
+    return UsdEurReferences(dates, tuple(rates[day] for day in dates))
