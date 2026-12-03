@@ -159,8 +159,12 @@ Each new session can also retain three timestamped research inputs:
   [Xetra's delayed pre-trade file](https://mfs.deutsche-boerse.com/DETR-pretrade)
   in the first five regular-session minutes and near the close. The file
   segment must match the listing reference. Each sample records its digest
-  and byte count. File prefixes cover a subset of the listings. An opening
-  sample supports cost and liquidity checks for that historical outcome,
+  and byte count. The opening reader downloads up to 96 MB and decompresses in chunks,
+  with caps on expansion and processing time. The closing sample remains
+  capped at 2 MB. Expect roughly 2 GB of opening-book downloads per month at
+  the observed file size and 22 sessions. Weekends and retries reuse existing
+  snapshots. Even a complete file can lack usable quotes for some listings.
+  An opening sample supports cost and liquidity checks for that historical outcome,
   without establishing an actual fill or an executable auction quote.
 - The observed
   [IBKR Ireland fixed direct-routing stock commission for Germany](https://www.interactivebrokers.ie/en/pricing/commissions-stocks.php),

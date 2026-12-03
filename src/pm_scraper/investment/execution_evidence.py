@@ -1,10 +1,13 @@
 """Public execution evidence for Xetra research."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from gzip import GzipFile
 from hashlib import sha256
 from io import BytesIO
 import json
 import re
+from time import monotonic
 from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
 import zlib
@@ -73,41 +76,68 @@ def book_file(index, day, end, *, window=15):
     return max(choices)
 
 
+BOOK_ID = re.compile(rb'"instrumentIdentificationCode"\s*:\s*"([A-Z0-9]{12})"')
+BOOK_LINE_LIMIT = 16_384
+
+
+def book_lines(payload, limit):
+    """Stream complete records from a possibly truncated delayed gzip file."""
+    pending = b''
+    deadline = monotonic() + 16
+    with GzipFile(fileobj=BytesIO(payload)) as stream:
+        while limit and monotonic() < deadline:
+            try:
+                chunk = stream.read1(min(limit, 262_144))
+            except EOFError:
+                return
+            if not chunk:
+                if pending:
+                    yield pending
+                return
+            limit -= len(chunk)
+            *lines, pending = (pending + chunk).split(b'\n')
+            if len(pending) > BOOK_LINE_LIMIT:
+                raise ValueError('Xetra order-book row exceeds extraction limits')
+            yield from lines
+
+
 def parse_books(payload, minute, cutoff, segments, *, uncompressed_limit=32_000_000):
     """Select the first usable book per listing from a bounded gzip prefix."""
-    decoder = zlib.decompressobj(31)
-    sample = decoder.decompress(payload, uncompressed_limit)
-    if not decoder.eof:
-        sample = sample[:sample.rfind(b'\n') + 1]
     books = {}
-    with BytesIO(sample) as stream:
-        while raw := stream.readline(16_385):
-            if len(raw) > 16_384:
-                raise ValueError('Xetra order-book row exceeds extraction limits')
-            row = json.loads(raw, parse_float=Decimal)
-            isin = row.get('instrumentIdentificationCode')
-            venue = row.get('venue')
-            if (isin in books or venue not in ON_BOOK or segments.get(isin) != venue
-                    or row.get('priceCurrency') != 'EUR' or row.get('priceNotation') != 'MONE'
-                    or row.get('tradingSystem') != 'CLOB' or row.get('tradingSystemPhase') != 'COTR'):
+    remaining = {isin.encode() for isin in segments}
+    for raw in book_lines(payload, uncompressed_limit):
+        if len(raw) > BOOK_LINE_LIMIT:
+            raise ValueError('Xetra order-book row exceeds extraction limits')
+        match = BOOK_ID.search(raw)
+        if not match or match[1] not in remaining:
+            continue
+        row = json.loads(raw, parse_float=Decimal)
+        isin = row.get('instrumentIdentificationCode')
+        venue = row.get('venue')
+        if (isin in books or venue not in ON_BOOK or segments.get(isin) != venue
+                or row.get('priceCurrency') != 'EUR' or row.get('priceNotation') != 'MONE'
+                or row.get('tradingSystem') != 'CLOB' or row.get('tradingSystemPhase') != 'COTR'):
+            continue
+        try:
+            published = timestamp(row['publicationDateAndTime'])
+            if not (minute <= published < minute + timedelta(minutes=1)
+                    and published <= cutoff - timedelta(minutes=15)):
                 continue
-            try:
-                published = timestamp(row['publicationDateAndTime'])
-                if not (minute <= published < minute + timedelta(minutes=1)
-                        and published <= cutoff - timedelta(minutes=15)):
-                    continue
-                bids, asks = row['side']['BUYI'], row['side']['SELL']
-                bid, bid_qty = max((number(r['price'], above_zero=True), number(r['quantity'], above_zero=True))
-                                   for r in bids)
-                ask, ask_qty = min((number(r['price'], above_zero=True), number(r['quantity'], above_zero=True))
-                                   for r in asks)
-                if bid >= ask:
-                    continue
-            except (KeyError, ValueError, TypeError, ArithmeticError):
+            bids, asks = row['side']['BUYI'], row['side']['SELL']
+            bid, bid_qty = max((number(r['price'], above_zero=True), number(r['quantity'], above_zero=True))
+                               for r in bids)
+            ask, ask_qty = min((number(r['price'], above_zero=True), number(r['quantity'], above_zero=True))
+                               for r in asks)
+            if bid >= ask:
                 continue
-            books[isin] = {'venue': venue, 'quoted_at': row['publicationDateAndTime'],
-                           'bid_eur': bid, 'ask_eur': ask, 'bid_quantity': bid_qty, 'ask_quantity': ask_qty,
-                           'half_spread': (ask - bid) / (ask + bid)}
+        except (KeyError, ValueError, TypeError, ArithmeticError):
+            continue
+        books[isin] = {'venue': venue, 'quoted_at': row['publicationDateAndTime'],
+                       'bid_eur': bid, 'ask_eur': ask, 'bid_quantity': bid_qty, 'ask_quantity': ask_qty,
+                       'half_spread': (ask - bid) / (ask + bid)}
+        remaining.discard(isin.encode())
+        if not remaining:
+            break
     return books
 
 
@@ -127,12 +157,14 @@ def fetch_books(day, cutoff, segments):
                 'compressed_prefix_bytes': len(payload), 'minute': minute.isoformat(), 'books': books}
 
     samples = {}
-    for label, end, window, limit in (('opening', opened + timedelta(minutes=5), 5, 4_000_000),
-                                      ('closing', closed, 15, 2_000_000)):
-        try:
-            samples[label] = capture(end, window, limit)
-        except (OSError, ValueError, zlib.error):
-            continue
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tasks = {'opening': pool.submit(capture, opened + timedelta(minutes=5), 5, 96_000_000),
+                 'closing': pool.submit(capture, closed, 15, 2_000_000)}
+        for label, task in tasks.items():
+            try:
+                samples[label] = task.result()
+            except (OSError, ValueError, zlib.error):
+                continue
     if not samples:
         raise ValueError('No usable Xetra book samples')
     return samples

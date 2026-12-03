@@ -3,8 +3,10 @@ from decimal import Decimal
 import gzip
 import json
 import unittest
+from unittest.mock import patch
 
 from pm_scraper.investment.execution_evidence import book_file, direct_routing_fees, parse_books
+from pm_scraper.investment.transport import read_url
 
 MINUTE = datetime(2026, 12, 1, 16, 29, tzinfo=timezone.utc)
 ISIN = 'DE0007164600'
@@ -40,9 +42,29 @@ class ExecutionEvidenceTests(unittest.TestCase):
         self.assertFalse(read(dict(BOOK, venue='XETB')))
         self.assertFalse(read(dict(BOOK, publicationDateAndTime=(MINUTE + timedelta(minutes=2)).isoformat())))
 
+    def test_streams_gzip_members_and_ignores_unfinished_records(self):
+        other = 'DE0005557508'
+        encoded = json.dumps(BOOK).encode() + b'\n'
+        first = gzip.compress(encoded)
+        later = gzip.compress(json.dumps(dict(BOOK, instrumentIdentificationCode=other)).encode() + b'\n')
+        cutoff = MINUTE + timedelta(minutes=16)
+        segments = {ISIN: 'XETA', other: 'XETA'}
+        self.assertEqual(set(parse_books(first + later, MINUTE, cutoff, segments)), {ISIN, other})
+        self.assertEqual(set(parse_books(first + later[:20], MINUTE, cutoff, segments)), {ISIN})
+        covered = parse_books(first + later, MINUTE, cutoff, segments, uncompressed_limit=len(encoded))
+        self.assertEqual(set(covered), {ISIN})
+
     def test_commission_uses_direct_routing_column_and_does_not_assume_additional_fees(self):
         terms = direct_routing_fees(FEE)
         self.assertEqual(Decimal(terms['commission']), Decimal('.001'))
         self.assertEqual(terms['minimum_eur'], '4.00')
         with self.assertRaisesRegex(ValueError, 'Unsupported'):
             direct_routing_fees(FEE.replace(b'Third Party Fees2</td><td>None', b'Third Party Fees2</td><td>Other'))
+
+    def test_https_prefix_retains_downloaded_bytes_when_the_next_read_times_out(self):
+        with patch('pm_scraper.investment.transport.build_opener') as build:
+            stream = build.return_value.open.return_value.__enter__.return_value
+            stream.read1.side_effect = [b'data', TimeoutError()]
+            prefix = read_url('https://example.test/books', hosts={'example.test'}, prefix=True, limit=8)
+        self.assertEqual(prefix, b'data')
+        self.assertEqual([call.args for call in stream.read1.call_args_list], [(8,), (4,)])

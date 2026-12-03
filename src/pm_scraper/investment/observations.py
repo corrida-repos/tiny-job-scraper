@@ -98,6 +98,20 @@ def archived_classifications(path, before):
 
 def archive_session(path, cutoff):
     """Write one immutable, dated sample into the encrypted report's SQLite state."""
+    # A completed session's evidence is immutable. Weekends and retries can
+    # reuse it without downloading the delayed exchange files again.
+    if Path(path).exists():
+        expected = last_sessions('XETR', cutoff.date() - timedelta(days=1), 1)[-1]
+        with closing(sqlite3.connect(path)) as db:
+            if db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'research_market_observations'").fetchone():
+                stored = db.execute(
+                    "SELECT payload FROM research_market_observations WHERE exchange = 'XETR' AND session_date = ?",
+                    (str(expected),)).fetchone()
+                if stored:
+                    sessions, = db.execute(
+                        "SELECT COUNT(*) FROM research_market_observations WHERE exchange = 'XETR'").fetchone()
+                    evidence = json.loads(zlib.decompress(stored[0])).get('execution_evidence', {})
+                    return sessions, {label for label, item in evidence.items() if item is not None}
     listing_source, listing_payload = fetch_listings()
     listing_observed = datetime.now(timezone.utc)
     effective, listings = read_listings(listing_payload, listing_observed)

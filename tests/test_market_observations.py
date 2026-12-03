@@ -48,7 +48,7 @@ class ObservationTests(unittest.TestCase):
                  patch('pm_scraper.investment.observations.fetch_notices', return_value={'notices': []}), \
                  patch('pm_scraper.investment.observations.datetime', wraps=datetime) as clock, \
                  patch('pm_scraper.investment.observations.fetch_listings',
-                       return_value=('https://example.test/listings.csv', LISTINGS)), \
+                       return_value=('https://example.test/listings.csv', LISTINGS)) as fetch, \
                  patch('pm_scraper.investment.observations.session_file',
                        return_value=(date(2026, 12, 1), 'https://example.test/prices.gz', b'fixture')), \
                  patch('pm_scraper.investment.observations.parse_trades',
@@ -56,6 +56,7 @@ class ObservationTests(unittest.TestCase):
                 clock.now.return_value = NOW
                 self.assertEqual(archive_session(path, NOW), (1, {'order_book', 'notices'}))
                 self.assertEqual(archive_session(path, NOW), (1, {'order_book', 'notices'}))
+                fetch.assert_called_once()
             with closing(sqlite3.connect(path)) as database:
                 payload, = database.execute('SELECT payload FROM research_market_observations').fetchone()
             observed = json.loads(zlib.decompress(payload))
