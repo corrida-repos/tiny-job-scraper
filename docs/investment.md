@@ -220,11 +220,15 @@ The documented two-year window includes unadjusted daily bars, dated
 active/inactive security reference, splits and cash dividends. The free daily
 bar data arrives after the US close, before the next Lisbon report. The API
 requires an account key. An authenticated GitHub Actions run verified an
-unadjusted bar for the 30 November 2026 session. Historical coverage
-remains to be verified across endpoints and dates. Save the free-plan key as
-the GitHub Actions secret `MASSIVE_API_KEY` and run **Massive data check** on `main` with a
-completed US trading date. It checks access to one unadjusted daily bar
-and logs a status only. The individual's terms permit personal
+unadjusted bar for the 30 November 2026 session. A second run verified an
+unadjusted 13 December 2024 market-wide session, one dated common-share
+listing before and after delisting, one issuer-reported cash dividend, and
+one issuer-reported split. These samples establish API access and schema
+compatibility. Completeness across the test dates remains to be verified.
+Save the free-plan key as the GitHub Actions secret `MASSIVE_API_KEY` and
+run **Massive data check** on `main` with a completed US trading date. The
+optional history mode checks the fixed reference samples and logs only status.
+The individual's terms permit personal
 computational research and restrict distribution. Keep provider inputs and
 derived results private to the eligible subscriber. Validate the applicable
 subscription terms before giving the dashboard or email wider access.
@@ -235,11 +239,66 @@ and test dates.
 [API pricing](https://massive.com/pricing?product=stocks)
 [Security master coverage](https://massive.com/knowledge-base/article/does-massive-have-a-downloadable-security-master)
 [Market data terms](https://massive.com/legal/market-data-terms-of-service)
+[Authenticated historical checks](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47224953472)
+[Discover 8-K](https://www.sec.gov/Archives/edgar/data/1393612/000119312525122107/d928199d8k.htm)
+[NYSE Form 25 notice](https://www.sec.gov/Archives/edgar/data/876661/000087666125000350/ruleprovisionnotice.htm)
+[Apple dividend history](https://investor.apple.com/dividend-history/default.aspx)
+[Netflix split announcement](https://ir.netflix.net/investor-news-and-events/financial-releases/press-release-details/2025/Netflix-Announces-Ten-For-One-Stock-Split/default.aspx)
 
 **J-Quants Free was ruled out as a standalone source.** Its two years of
 delayed data include a dated security master. A 12-week delay makes the
 free prices stale for daily screening, and cash-dividend history is a
 premium feature. [J-Quants data coverage by subscription](https://jpx-jquants.com/en/spec/data-spec)
+
+#### US weekly reversal candidate
+
+The first US candidate is a cash-only adaptation of published weekly
+short-term reversal research. The study finds that restricting the universe
+to large, liquid US stocks reduces costs in a long-short reversal strategy.
+Corrida's single-position long-only implementation will need its own evidence
+at the €250 cash budget. The paper's historical performance is insufficient for
+promotion. [De Groot, Huij and Zhou, 2012](https://doi.org/10.1016/j.jbankfin.2011.07.015)
+
+The initial test design was recorded on 3 December 2026, before calculating
+any candidate rankings, simulated trades or returns. Use January through
+October 2025 for data and execution diagnostics. Keep 1 December 2025 through
+30 October 2026 reserved as a single held-out period. Data endpoint checks
+may establish availability and schema. Freeze the execution cost assumptions,
+independent reproduction procedure and complete strategy manifest before
+running that period. Keep incomplete November 2025 boundary weeks out.
+
+- Use the point-in-time US exchange-listed USD common-share universe at the
+  prior week's close. Match dated codes to share-class identities. Rank
+  the 100 highest by median daily USD turnover across the 20 most recent
+  completed sessions, with a price and positive volume required on each
+  session. The turnover filter is a liquidity proxy for the study's
+  large-cap restriction. Resolve ties by share-class identifier.
+- Rank that universe by the lowest corporate-action-adjusted return from
+  the close one trading week earlier to the prior week's close.
+  Select at most one with a negative return, enough cash for one whole
+  share at the entry limit after costs, and verified identity and tradability.
+  Apply these eligibility checks at the decision cutoff. Keep proceeds and
+  residual cash in the portfolio ledger. A failed order leaves cash in place
+  for that week.
+- Use only information available by the first session's 06:00 Lisbon
+  report. Model a buy at the first US regular-session open if the opening
+  print plus modeled spread and slippage fits the prior close plus 1%
+  limit and there is evidence of executable liquidity. Otherwise record
+  a non-fill. Exit at the final regular-session close of that US trading
+  week, using the published session calendar including shortened weeks.
+  Skip single-session weeks. Preserve suspensions and unresolved exits
+  in the ledger. Suppress further entries while an exit remains open.
+- Compare against SPY with dividends included, converted to EUR using
+  the same timestamp-aligned USD/EUR series. Report both the same-entry-to-exit
+  comparisons and the continuous benchmark over the holdout including
+  weeks when the strategy holds cash. Count only completed non-overlapping
+  trades. Record cost and drawdown sensitivity, failed orders and unresolved
+  corporate actions. The SPY series is a research benchmark.
+- Freeze the dated commission, charge, tax, conversion and slippage model.
+  Confirm that the opening and closing trade definitions match the
+  simulated venue and order type. Track delisting settlement, including
+  share exchange and cash in lieu. An unavailable settlement, trade price
+  or cost record requires resolution before the holdout can support promotion.
 
 ### Prospective exchange research
 
