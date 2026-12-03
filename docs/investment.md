@@ -569,6 +569,57 @@ The separate Xetra momentum pilot uses the archived market observations and
 reviewed inputs described above. Trades, portfolio values and research results are absent from
 public Pages output.
 
+## U.S. congressional leadership disclosures
+
+Use these filings as a separate research reference. The scope covers the
+House Speaker and the majority and minority floor leaders and whips of both
+chambers, with documented dates of service. The reference builder matches
+role tenure to the reported transaction date and tracks who owned the trade
+when the filing gives that information.
+
+- [House Clerk public financial disclosures](https://disclosures-clerk.house.gov/FinancialDisclosure)
+- [House leadership history](https://history.house.gov/People/)
+- [Senate public filings](https://efdsearch.senate.gov/search/home/)
+- [Senate floor leaders](https://www.senate.gov/senators/majority-minority-leaders.htm)
+- [Senate whips](https://www.senate.gov/about/parties-leadership/party-whips.htm)
+
+Use privately reviewed rows from the official filings. The House generally
+requires reporting within 30 days of awareness and no later than 45 days
+after a reportable transaction. Senate filing and public availability can
+also differ. The public disclosure use restrictions apply to this research.
+Keep private source material and derived events out of commits, Pages and
+unencrypted Actions artifacts. The module reads a local review file and does
+not fetch from either filing portal. [House filing guidance](https://ethics.house.gov/financial-disclosure/)
+[Senate filings and permitted uses](https://www.ethics.senate.gov/ethicsrules/financialdisclosure/)
+
+The private JSON input contains `leadership` and `trades` arrays. A leadership
+row has `chamber`, `bioguide_id`, `role`, `start`, `end_exclusive` and
+`source`. A trade row has the same chamber and BioGuide ID, stable
+`trade_id`, `trade_date`, independently documented `public_at`, actual
+`observed_at`, and `filing_url`. It also records `owner` (`self`, `spouse`,
+`dependent`, `joint`, or `undisclosed`), `action`, `asset_type`, `isin`,
+`ticker`, `exchange`, `currency`, `security_source`,
+`fully_paid_cash_equity`, and `additional_liability`. Preserve the same
+trade ID across reviewed revisions. Omit a row from historical testing when
+its public or observed availability cannot be supported.
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.congress_reference /private/filings.json \
+  --cutoff 2026-12-03T06:00:00+00:00 --output /private/disclosure-events.json
+```
+
+Replay by decision cutoff for a historical study. The builder applies only
+amendments known at that cutoff, excludes options and other non-common
+instruments, and models entry on the next U.S. session after observation in
+New York time. The baseline challenger should use the same U.S. universe,
+currency conversion, costs and execution window without this input.
+Compare the incremental out-of-sample result in EUR before considering
+any production use. Published studies of congressional trades and
+post-disclosure copying give little reason to assume an advantage.
+The Xetra pilot and daily report currently have no dependency on this reference.
+[NBER working paper](https://www.nber.org/papers/w35041)
+[Pre-specified House post-disclosure study](https://zenodo.org/records/24185824)
+
 ## Software evaluation
 
 | Project | Decision |
