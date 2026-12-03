@@ -19,7 +19,7 @@ from .massive_archive import (
 )
 
 
-def verified_sessions(path: Path, key: bytes, *, listings: bool) -> set[date]:
+def verified_sessions(path: Path, key: bytes, *, listings: bool, consume=None) -> set[date]:
     domain = LISTINGS_DOMAIN if listings else DOMAIN
     with path.open('rb') as stream:
         packet = stream.read(envelope_limit(domain, MAX_PACKET_BYTES) + 1)
@@ -58,8 +58,13 @@ def verified_sessions(path: Path, key: bytes, *, listings: bool) -> set[date]:
                     raise ValueError('Unexpected price packet date or endpoint')
                 validate_session(payload, session)
                 pages[session] = []
+                if consume is not None:
+                    consume(session, payload)
         if listings:
             verify_listing_chains(pages)
+            if consume is not None:
+                for session, chain in pages.items():
+                    consume(session, [row for _, page in chain for row in page['results']])
     return set(pages)
 
 
@@ -90,10 +95,10 @@ def verify_listing_chains(pages: dict) -> None:
                 cursors.add(cursor)
 
 
-def verify_coverage(paths: list[Path], key: bytes, expected: set[date], *, listings: bool) -> None:
+def verify_coverage(paths: list[Path], key: bytes, expected: set[date], *, listings: bool, consume=None) -> None:
     recorded = set()
     for path in paths:
-        observed = verified_sessions(path, key, listings=listings)
+        observed = verified_sessions(path, key, listings=listings, consume=consume)
         if recorded & observed:
             raise ValueError('Research packets overlap')
         recorded.update(observed)
@@ -108,15 +113,22 @@ def main() -> int:
     parser.add_argument('--start', type=date.fromisoformat, required=True)
     parser.add_argument('--end', type=date.fromisoformat, required=True)
     parser.add_argument('--listing-start', type=date.fromisoformat)
+    parser.add_argument('--normalize', action='store_true', help='Also verify that ranking inputs can be built')
     args = parser.parse_args()
     try:
         key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
         dates = list(sessions_between('XNYS', args.start, args.end))
         first_listing = args.listing_start or args.start
         weeks = {day.isocalendar()[:2]: day for day in dates if day >= first_listing}
-        verify_coverage(sorted(args.prices.rglob('*.enc')), key, set(dates), listings=False)
-        verify_coverage(sorted(args.listings.rglob('*.enc')), key, set(weeks.values()), listings=True)
-    except (AttributeError, BadZipFile, KeyError, OSError, TypeError, ValueError, OverflowError):
+        price_paths = sorted(args.prices.rglob('*.enc'))
+        listing_paths = sorted(args.listings.rglob('*.enc'))
+        if args.normalize:
+            from .us_research_inputs import load_inputs
+            load_inputs(price_paths, listing_paths, key, set(dates), set(weeks.values()))
+        else:
+            verify_coverage(price_paths, key, set(dates), listings=False)
+            verify_coverage(listing_paths, key, set(weeks.values()), listings=True)
+    except (ArithmeticError, AttributeError, BadZipFile, KeyError, OSError, TypeError, ValueError):
         print('Encrypted US research packets did not pass the session coverage and integrity checks.')
         return 1
     print(f'Verified {len(dates)} price sessions and {len(weeks)} weekly listing snapshots.')

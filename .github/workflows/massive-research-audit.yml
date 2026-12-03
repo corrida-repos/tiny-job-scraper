@@ -22,6 +22,10 @@ on:
       listing_start:
         description: Earliest week requiring a listing snapshot (YYYY-MM-DD)
         type: string
+      normalize:
+        description: Build verified in-memory ranking inputs
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -64,11 +68,15 @@ jobs:
           START: ${{ inputs.start }}
           END: ${{ inputs.end }}
           LISTING_START: ${{ inputs.listing_start }}
+          NORMALIZE: ${{ inputs.normalize }}
           PYTHONPATH: src
         run: |
           options=()
           if [[ -n "$LISTING_START" ]]; then
             options+=(--listing-start="$LISTING_START")
+          fi
+          if [[ "$NORMALIZE" == "true" ]]; then
+            options+=(--normalize)
           fi
           python -m pm_scraper.investment.massive_audit "${options[@]}" \
             --prices="$RUNNER_TEMP/massive-prices" --listings="$RUNNER_TEMP/massive-listings" \
