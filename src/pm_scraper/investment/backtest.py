@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from statistics import mean, median, pstdev
 
-from .calendar import next_session, session_bounds
+from .calendar import last_sessions, next_session, session_bounds
 from .portfolio import number
 from .research import (
     CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, XETRA_PILOT_SCOPE,
@@ -56,6 +56,14 @@ def statistics(positions, benchmark, elapsed, benchmark_wealth):
     }
 
 
+def xetra_benchmark_window(levels, start, end):
+    first = next_session('XETR', start)
+    last = last_sessions('XETR', end, 1)[-1]
+    if first is None or first >= last:
+        raise ValueError('Xetra evaluation needs two regular opening sessions')
+    return float(number(levels[str(last)], above_zero=True) / number(levels[str(first)], above_zero=True))
+
+
 def benchmark_window(levels, start, end):
     observations = {date.fromisoformat(day): level for day, level in levels.items()}
     start_day = max((day for day in observations if start - timedelta(days=7) <= day < start), default=None)
@@ -97,7 +105,8 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                       if start - timedelta(days=7) <= date.fromisoformat(gap['date']) <= end)
     levels = data['benchmark']['levels']
     try:
-        benchmark_wealth = benchmark_window(levels, start, end)
+        compare_window = xetra_benchmark_window if xetra_pilot else benchmark_window
+        benchmark_wealth = compare_window(levels, start, end)
     except (ValueError, KeyError, TypeError, ArithmeticError):
         issues.append('Missing benchmark levels at test window boundaries')
         benchmark_wealth = None
@@ -113,9 +122,25 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         ranked = scores(candidates, CHALLENGERS[version])
         if not ranked or ranked[0][0] < threshold:
             continue
+        scheduled_entry = scheduled_exit = None
+        if xetra_pilot:
+            scheduled_entry = next_session('XETR', day)
+            if scheduled_entry and session_bounds('XETR', scheduled_entry)[0] <= cutoff:
+                scheduled_entry = next_session('XETR', scheduled_entry + timedelta(days=1))
+            if scheduled_entry is not None:
+                scheduled_exit = next_session('XETR', scheduled_entry + timedelta(days=horizon))
+            if scheduled_exit is None:
+                issues.append('Missing the scheduled Xetra entry or exit session')
+                break
+            if scheduled_exit > end:
+                continue
         _, row = ranked[0]
         series = bars.get(row['provider_symbol'], [])
         future = [(time, point) for time, point in series if cutoff < time]
+        if xetra_pilot and (not future or future[0][0].date() != scheduled_entry
+                            or future[0][1].get('delisting_settlement') is True):
+            issues.append('Missing the scheduled Xetra entry session')
+            break
         if not future:
             if day + timedelta(days=7) <= end:
                 issues.append('Missing next session or delisting execution data')
@@ -125,20 +150,25 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             continue
         entry_time, entry = future[0]
         opened = entry_time.date()
-        if xetra_pilot:
-            intended = next_session('XETR', day)
-            if intended and session_bounds('XETR', intended)[0] <= cutoff:
-                intended = next_session('XETR', intended + timedelta(days=1))
-            if opened != intended:
-                issues.append('Missing the scheduled Xetra entry session')
-                continue
         if opened > day + timedelta(days=7):
             issues.append('Opening price unreasonably delayed')
             continue
         deadline = opened + timedelta(days=horizon)
+        if forecast is not None:
+            try:
+                reference = number(row['reference_price_eur'], above_zero=True)
+                price = number(entry['open'], above_zero=True)
+            except (ValueError, KeyError, TypeError, ArithmeticError):
+                issues.append('Missing verified Xetra entry range evidence')
+                break
+            if not reference * Decimal('0.99') <= price <= reference * Decimal('1.01'):
+                continue
         exit_event = next(((time, point) for time, point in future[1:]
                            if time.date() >= deadline or point.get('delisting_settlement') is True), None)
         if not exit_event:
+            if xetra_pilot:
+                issues.append('Missing the scheduled Xetra exit session')
+                break
             if deadline + timedelta(days=7) <= end:
                 issues.append('Missing exit, suspension or corporate action data')
             continue
@@ -150,19 +180,12 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             if (not entry['liquidity_ok'] or (not settlement and
                     (closed > deadline + timedelta(days=7) or not exit_bar['liquidity_ok']))):
                 raise ValueError('Execution dates or liquidity are unsupported')
-            if xetra_pilot:
-                scheduled_exit = next_session('XETR', deadline)
-                if (scheduled_exit is None or
-                        (closed > scheduled_exit if settlement else closed != scheduled_exit)):
-                    raise ValueError('Missing the scheduled Xetra exit session')
+            if xetra_pilot and (closed > scheduled_exit if settlement else closed != scheduled_exit):
+                issues.append('Missing the scheduled Xetra exit session')
+                break
             price = number(entry['open'], above_zero=True)
             planned_quantity = None
             if forecast is not None:
-                reference = number(row['reference_price_eur'], above_zero=True)
-                price_ceiling = reference * Decimal('1.01')
-                price_floor = reference * Decimal('0.99')
-                if not price_floor <= price <= price_ceiling:
-                    continue
                 terms = row['order_terms']
                 fee = costs[terms['fee_schedule']]
                 if (timestamp(terms['available_at']) > cutoff
@@ -209,6 +232,8 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             market_end = number(levels[str(closed)], above_zero=True)
         except (ValueError, KeyError, TypeError, ArithmeticError):
             issues.append('Execution price, corporate action, costs or benchmark missing')
+            if xetra_pilot:
+                break
             continue
         # Include cash left idle when the budget cannot buy another increment.
         output.append({'entry': opened, 'exit': closed, 'return': float(pnl / size),

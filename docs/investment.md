@@ -235,8 +235,8 @@ PYTHONPATH=src python -m pm_scraper.investment.pilot_dataset /private/xetra.json
 ```
 
 The execution file declares `coverage_start`, `coverage_end` and
-`research_through`. Include the benchmark session immediately preceding the
-evaluation window. Supply:
+`research_through`. Start coverage before the evaluation and include
+every regular Xetra session in the evidence window. Supply:
 
 - A `benchmark` object keyed by date. Each row has `isin`, `raw_open_eur`,
   `total_return_level_eur` and an HTTPS `source`.
@@ -271,9 +271,17 @@ evaluation window. Supply:
   `verified_through`. Include the predeclared `walk_forward` or
   `holdout_plan` object when preparing the corresponding evaluation.
 
-The compiler records dated gaps. The evaluator flags missed intended
-execution sessions and retains the gaps in the frozen result for independent
-review. It does not activate the strategy.
+The compiler records dated gaps. The Xetra evaluator uses the exact first and
+last regular opening sessions inside the declared window for full-window
+benchmark excess return. A missing boundary makes excess return unavailable.
+
+A signal is eligible for the holdout only if its scheduled exit falls inside
+the declared window. The evaluator makes that decision before inspecting
+future executions or settlements. When an eligible order lacks entry or exit
+evidence, the result records the gap and stops scoring subsequent cohorts
+whose eligibility depends on the cash released by that trade. Evaluation
+version 4 is required for promotion. Promotion still requires independent
+review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its
 headlines and observed listing changes identify events to investigate. A missing

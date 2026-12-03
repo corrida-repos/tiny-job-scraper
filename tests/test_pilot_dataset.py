@@ -172,3 +172,56 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertEqual(float(dataset['benchmark']['levels'][str(FIRST)]), 40000)
         self.assertNotIn(EXIT, dataset['benchmark']['levels'])
         self.assertEqual(dataset['benchmark']['workbook_sha256'], sha256(workbook).hexdigest())
+
+    def test_missing_exit_near_holdout_end_blocks_evaluation(self):
+        for day in list(self.evidence['executions'][SYMBOL]):
+            if day >= EXIT:
+                del self.evidence['executions'][SYMBOL][day]
+        result = self.evaluate()
+        self.assertEqual(result['metrics']['observations'], 0)
+        self.assertIn('Missing the scheduled Xetra exit session', result['issues'])
+
+    def test_late_signal_is_excluded_before_checking_execution_or_settlement(self):
+        late_entry = '2026-11-17'
+        self.signals[0]['cutoff'] = late_entry + 'T04:30:00Z'
+        self.evidence['executions'][SYMBOL][late_entry] = {
+            'isin': SYMBOL, 'source': SOURCE, 'share_factor': '2', 'cumulative_net_cash_eur': '0',
+            'settled_at': late_entry + 'T12:00:00Z', 'delisting_settlement': True,
+            'settlement_documented': True, 'net_settlement_eur_per_share': '0',
+            'corporate_action_review': self.evidence['executions'][SYMBOL][late_entry]['corporate_action_review'],
+        }
+        for day in list(self.evidence['executions'][SYMBOL]):
+            if day > late_entry:
+                del self.evidence['executions'][SYMBOL][day]
+        result = self.evaluate()
+        self.assertEqual(result['metrics']['observations'], 0)
+        self.assertEqual(result['issues'], [])
+
+    def test_full_window_benchmark_uses_exact_first_and_last_opening_sessions(self):
+        self.evidence['benchmark'][str(FIRST)]['total_return_level_eur'] = '100'
+        self.evidence['benchmark'][str(END)]['total_return_level_eur'] = '220'
+        result = self.evaluate()
+        self.assertAlmostEqual(result['metrics']['benchmark_annualised_return'], (1.1 ** (365 / 11)) - 1)
+        del self.evidence['benchmark'][str(END)]
+        result = self.evaluate()
+        self.assertIsNone(result['metrics']['excess_return'])
+        self.assertIn('Missing benchmark levels at test window boundaries', result['issues'])
+
+    def test_unresolved_position_cannot_free_cash_for_a_later_signal(self):
+        other = 'DE0005557508'
+        self.evidence['executions'][other] = {
+            day: {**row, 'isin': other}
+            for day, row in self.evidence['executions'][SYMBOL].items()
+        }
+        for snapshot in self.snapshots:
+            snapshot['prices'][other] = snapshot['prices'][SYMBOL]
+        rows = [dict(row, provider_symbol=other) if row['provider_symbol'] == SYMBOL else row
+                for row in self.signals[0]['rows']]
+        later = {'cutoff': '2026-11-11T04:30:00Z', 'rows': rows}
+        del self.evidence['executions'][SYMBOL][EXIT]
+        self.signals.append(later)
+        blocked = self.evaluate()
+        self.assertIn('Missing the scheduled Xetra exit session', blocked['issues'])
+        self.assertEqual(blocked['metrics']['observations'], 0)
+        self.signals = [later]
+        self.assertEqual(self.evaluate()['metrics']['observations'], 1)

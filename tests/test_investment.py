@@ -484,7 +484,7 @@ class InvestmentTests(unittest.TestCase):
 
     def test_promoted_fixture_can_produce_a_cost_adjusted_recommendation(self):
         from dataclasses import replace
-        from pm_scraper.investment.research import VERSION
+        from pm_scraper.investment.research import EVALUATION_VERSION, VERSION
 
         template = parse_catalog(CATALOG)['AAPL.US']
         instruments = {}
@@ -514,7 +514,8 @@ class InvestmentTests(unittest.TestCase):
                              'independently_reviewed': True,
                              'evaluation': {
                                  'dataset_sha256': 'a' * 64, 'evaluator_commit': 'b' * 40,
-                                 'mode': 'frozen_holdout', 'evaluation_version': 3, 'version': VERSION, 'horizon_days': 30,
+                                 'mode': 'frozen_holdout', 'evaluation_version': EVALUATION_VERSION,
+                                 'version': VERSION, 'horizon_days': 30,
                                  'budget_eur': '250', 'minimum_score': '.5',
                                  'test_start': '2024-01-01', 'test_end': '2026-11-01',
                                  'issues': [], 'metrics': {'observations': 20, 'excess_return': '.1'},
