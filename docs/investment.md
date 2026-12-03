@@ -245,6 +245,15 @@ and test dates.
 [Apple dividend history](https://investor.apple.com/dividend-history/default.aspx)
 [Netflix split announcement](https://ir.netflix.net/investor-news-and-events/financial-releases/press-release-details/2025/Netflix-Announces-Ten-For-One-Stock-Split/default.aspx)
 
+Run **Massive private research archive** on `main` to capture a batch of up to
+50 completed NYSE calendar sessions. The archive stores the original grouped
+unadjusted responses, observation times, and a per-session SHA-256 manifest.
+It publishes one authenticated encrypted artifact with 30-day retention
+and reuses the repository's `STATE_ENCRYPTION_KEY` with a separate encryption
+domain. A failed validation prevents publication of a partial batch. These
+packets provide the price layer. The weekly test also requires dated security
+identities and corporate actions, execution evidence, FX and benchmark inputs.
+
 **J-Quants Free was ruled out as a standalone source.** Its two years of
 delayed data include a dated security master. A 12-week delay makes the
 free prices stale for daily screening, and cash-dividend history is a
