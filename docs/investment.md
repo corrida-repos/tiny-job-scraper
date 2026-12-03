@@ -277,6 +277,11 @@ the authenticated archive domains, manifest digests, exact price calendar
 and complete weekly listing page chains in runner memory. Its output is
 a coverage count. It rejects missing and overlapping sessions and does
 not calculate returns or write decrypted files.
+Enable **normalize** to rehearse building ranking inputs in memory. It
+matches USD common shares by their share-class FIGI and excludes
+ambiguous or missing identities. Daily turnover is the provider's
+unadjusted VWAP times reported volume. This rehearsal checks the data
+join without calculating a signal or looking at a strategy outcome.
 
 **J-Quants Free was ruled out as a standalone source.** Its two years of
 delayed data include a dated security master. A 12-week delay makes the
