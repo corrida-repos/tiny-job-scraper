@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from urllib.error import HTTPError, URLError
+from zipfile import BadZipFile
 
 from pm_scraper.actions_runner import key_bytes
 from .calendar import session_bounds, sessions_between
@@ -18,7 +19,7 @@ from .us_weekly_plan import load_plan
 
 
 DOMAIN = b'corrida-us-holdout-ecb-fx-v1'
-MAX_PACKET_BYTES = 1_000_000
+MAX_PACKET_BYTES = 4_000_000
 
 
 def verify_sessions(references, first, last) -> int:
@@ -85,7 +86,7 @@ def main() -> int:
     except HTTPError as error:
         print(f'ECB reference download returned HTTP {error.code}.')
         return 1
-    except (ArithmeticError, KeyError, OSError, TypeError, ValueError) as error:
+    except (ArithmeticError, BadZipFile, KeyError, OSError, TypeError, ValueError) as error:
         print('Could not validate or seal the US holdout FX references.')
         print(f'Error category: {type(error).__name__}.')
         return 1

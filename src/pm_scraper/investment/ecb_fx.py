@@ -5,9 +5,10 @@ import csv
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from io import StringIO
+from io import BytesIO, StringIO
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
+from zipfile import ZipFile
 
 from .portfolio import number
 from .transport import read_url
@@ -16,7 +17,7 @@ from .transport import read_url
 HOST = 'data-api.ecb.europa.eu'
 SERIES = 'D.USD.EUR.SP00.A'
 HISTORY_HOST = 'www.ecb.europa.eu'
-HISTORY_PATH = '/stats/eurofxref/eurofxref-hist.csv'
+HISTORY_PATH = '/stats/eurofxref/eurofxref-hist.zip'
 CENTRAL_EUROPE = ZoneInfo('Europe/Berlin')
 # Publication is typically around 16:00 local time. This is a conservative
 # eligibility cutoff for a dated reference; it is not an observed timestamp.
@@ -69,7 +70,13 @@ def fetch_references(start: date, end: date) -> UsdEurReferences:
 
 
 def fetch_published_history() -> bytes:
-    return read_url(f'https://{HISTORY_HOST}{HISTORY_PATH}', hosts={HISTORY_HOST}, limit=850_000)
+    packet = read_url(f'https://{HISTORY_HOST}{HISTORY_PATH}', hosts={HISTORY_HOST}, limit=1_000_000)
+    with ZipFile(BytesIO(packet)) as archive:
+        targets = archive.infolist()
+        if (len(targets) != 1 or targets[0].filename != 'eurofxref-hist.csv'
+                or targets[0].file_size > 3_000_000):
+            raise ValueError('Unexpected ECB historical archive contents')
+        return archive.read(targets[0])
 
 
 def parse_published_history(payload: bytes, start: date, end: date) -> UsdEurReferences:
