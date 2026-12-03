@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import zlib
 
 from pm_scraper.htmlutil import document
+from .calendar import session_bounds
 from .portfolio import number
 from .research import timestamp
 from .transport import read_url
@@ -55,7 +56,7 @@ def fetch_routing_fees():
             'observed_at': datetime.now(timezone.utc).isoformat()}
 
 
-def book_file(index, day, close):
+def book_file(index, day, end, *, window=15):
     if index['SourcePrefix'] != 'DETR-pretrade' or not isinstance(index['CurrentFiles'], list):
         raise ValueError('Unexpected Xetra order-book index')
     choices = []
@@ -65,17 +66,17 @@ def book_file(index, day, close):
             continue
         minute = datetime.combine(day, datetime.min.time(), timezone.utc).replace(
             hour=int(match[2]), minute=int(match[3]))
-        if close - timedelta(minutes=15) <= minute < close:
+        if end - timedelta(minutes=window) <= minute < end:
             choices.append((minute, name))
     if not choices:
-        raise ValueError('No late-session Xetra order-book sample')
+        raise ValueError('No Xetra order-book file in the requested session window')
     return max(choices)
 
 
-def parse_books(payload, minute, cutoff, segments):
+def parse_books(payload, minute, cutoff, segments, *, uncompressed_limit=32_000_000):
     """Select the first usable book per listing from a bounded gzip prefix."""
     decoder = zlib.decompressobj(31)
-    sample = decoder.decompress(payload, 32_000_000)
+    sample = decoder.decompress(payload, uncompressed_limit)
     if not decoder.eof:
         sample = sample[:sample.rfind(b'\n') + 1]
     books = {}
@@ -111,19 +112,30 @@ def parse_books(payload, minute, cutoff, segments):
 
 
 def fetch_books(day, cutoff, segments):
-    import exchange_calendars
-
-    close = exchange_calendars.get_calendar('XETR').session_close(day.isoformat()).to_pydatetime()
+    opened, closed = session_bounds('XETR', day)
     index = json.loads(read_url(ORIGIN + '/api/DETR-pretrade', hosts=HOSTS, limit=1_000_000, timeout=6))
-    minute, name = book_file(index, day, close)
-    source = ORIGIN + '/api/download/' + name
-    # A minute file can expand to gigabytes. Collect the first bounded sample.
-    payload = read_url(source, hosts=DOWNLOAD_HOSTS, limit=2_000_000, timeout=8, prefix=True)
-    books = parse_books(payload, minute, cutoff, segments)
-    if not books:
-        raise ValueError('No usable Xetra order-book observations')
-    return {'source': source, 'compressed_prefix_sha256': sha256(payload).hexdigest(),
-            'compressed_prefix_bytes': len(payload), 'minute': minute.isoformat(), 'books': books}
+
+    def capture(end, window, limit):
+        minute, name = book_file(index, day, end, window=window)
+        source = ORIGIN + '/api/download/' + name
+        # A minute file can expand to gigabytes. Collect the first bounded sample.
+        payload = read_url(source, hosts=DOWNLOAD_HOSTS, limit=limit, timeout=8, prefix=True)
+        books = parse_books(payload, minute, cutoff, segments, uncompressed_limit=16 * limit)
+        if not books:
+            raise ValueError('No usable Xetra order-book observations')
+        return {'source': source, 'compressed_prefix_sha256': sha256(payload).hexdigest(),
+                'compressed_prefix_bytes': len(payload), 'minute': minute.isoformat(), 'books': books}
+
+    samples = {}
+    for label, end, window, limit in (('opening', opened + timedelta(minutes=5), 5, 4_000_000),
+                                      ('closing', closed, 15, 2_000_000)):
+        try:
+            samples[label] = capture(end, window, limit)
+        except (OSError, ValueError, zlib.error):
+            continue
+    if not samples:
+        raise ValueError('No usable Xetra book samples')
+    return samples
 
 
 def fetch_notices():

@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 import json
 import unittest
@@ -34,13 +35,25 @@ class XetraPilotDatasetTests(unittest.TestCase):
                                  'conversion': '0', 'commission_basis': 'full_order'}},
         }
         costs = dict.fromkeys(('half_spread', 'slippage', 'transaction_tax', 'exchange_fee_eur'), '0')
+        costs['half_spread'] = '.00002'
         for date_value in required_sessions(FIRST, END):
             day = date_value.isoformat()
             raw_price = '100' if day < EXIT else '55'
             factor = '1' if day < EXIT else '2'
             self.snapshots.append({'schema_version': 2, 'exchange': 'XETR', 'price_session': day,
                                    'benchmark': {'isin': BENCHMARK_ISIN, 'observed_price_bar': {'open_price_eur': '200'}},
-                                   'prices': {SYMBOL: {'open_price_eur': raw_price, 'opened_at': day + 'T08:01:00Z'}}})
+                                   'prices': {SYMBOL: {'open_price_eur': raw_price, 'opened_at': day + 'T08:01:00Z'}},
+                                   'price_cutoff': day + 'T18:00:00Z',
+                                   'listings': {SYMBOL: {'segment': 'XETA'}},
+                                   'execution_evidence': {'order_book': {'opening': {
+                                       'source': SOURCE, 'minute': day + 'T08:04:00Z',
+                                       'books': {SYMBOL: {
+                                           'venue': 'XETA', 'quoted_at': day + 'T08:04:15Z',
+                                           'bid_eur': str(Decimal(raw_price) - Decimal('.001')),
+                                           'ask_eur': str(Decimal(raw_price) + Decimal('.001')),
+                                           'ask_quantity': '10', 'bid_quantity': '10',
+                                       }},
+                                   }}}})
             self.evidence['benchmark'][day] = {'source': SOURCE, 'isin': BENCHMARK_ISIN, 'raw_open_eur': '200',
                                                'total_return_level_eur': '200'}
             self.evidence['executions'][SYMBOL][day] = {
@@ -80,7 +93,7 @@ class XetraPilotDatasetTests(unittest.TestCase):
         result = self.evaluate()
         self.assertEqual(result['issues'], [])
         self.assertEqual(result['metrics']['observations'], 1)
-        self.assertAlmostEqual(result['metrics']['annualised_return'], (1.08 ** (365 / 11)) - 1)
+        self.assertAlmostEqual(result['metrics']['annualised_return'], ((1.08 - .0084 / 250) ** (365 / 11)) - 1)
         self.assertFalse(result['eligible_for_promotion'])
 
     def test_missing_intended_open_and_wrong_benchmark_do_not_pass(self):
@@ -127,7 +140,7 @@ class XetraPilotDatasetTests(unittest.TestCase):
         result = self.evaluate()
         self.assertEqual(result['issues'], [])
         self.assertEqual(result['metrics']['observations'], 1)
-        self.assertAlmostEqual(result['metrics']['annualised_return'], (.2 ** (365 / 11)) - 1)
+        self.assertAlmostEqual(result['metrics']['annualised_return'], ((.2 - .004 / 250) ** (365 / 11)) - 1)
 
     def test_scoped_notice_requires_resolution_and_keeps_market_wide_lead(self):
         news = f'https://{NEWS_HOST}/cash-en/Stay-Informed/newsroom/Xetra-Frankfurt-Newsboard'
@@ -142,8 +155,8 @@ class XetraPilotDatasetTests(unittest.TestCase):
              'source': news + '/future', 'published_at': '2026-11-20T12:00:00Z'},
         ]
         for snapshot in self.snapshots[-2:]:
-            snapshot['execution_evidence'] = {'notices': {'observed_at': '2026-11-19T13:00:00Z',
-                                                           'notices': rows}}
+            snapshot['execution_evidence']['notices'] = {'observed_at': '2026-11-19T13:00:00Z',
+                                                         'notices': rows}
         dataset = self.compile()
         self.assertEqual(len(dataset['corporate_action_leads']), 2)
         scoped, = (lead for lead in dataset['corporate_action_leads'] if lead['isin'] == SYMBOL)
@@ -225,6 +238,9 @@ class XetraPilotDatasetTests(unittest.TestCase):
         }
         for snapshot in self.snapshots:
             snapshot['prices'][other] = snapshot['prices'][SYMBOL]
+            snapshot['listings'][other] = snapshot['listings'][SYMBOL]
+            books = snapshot['execution_evidence']['order_book']['opening']['books']
+            books[other] = books[SYMBOL]
         rows = [dict(row, provider_symbol=other) if row['provider_symbol'] == SYMBOL else row
                 for row in self.signals[0]['rows']]
         later = {'cutoff': '2026-11-11T04:30:00Z', 'rows': rows}
@@ -264,8 +280,33 @@ class XetraPilotDatasetTests(unittest.TestCase):
             day = snapshot['price_session']
             indicator = {'2026-11-13': 'C', EXIT: 'E'}.get(day, '')
             snapshot.update(listing_source=SOURCE, listing_effective_date=day,
-                            listings={SYMBOL: {'active': True, 'cum_ex_indicator': indicator}})
+                            listings={SYMBOL: {'active': True, 'cum_ex_indicator': indicator, 'segment': 'XETA'}})
         dataset = self.compile()
         lead, = dataset['corporate_action_leads']
         self.assertEqual((lead['kind'], lead['date']), ('cum_ex', EXIT))
         self.assertIn(EXIT + ' · Incomplete corporate-action review for ' + SYMBOL, self.evaluate()['issues'])
+
+    def opening_book(self, day):
+        snapshot = next(item for item in self.snapshots if item['price_session'] == day)
+        return snapshot['execution_evidence']['order_book']['opening']['books'][SYMBOL]
+
+    def test_execution_requires_opening_spread_and_price_dislocation_floors(self):
+        book = self.opening_book(EXIT)
+        book.update(bid_eur='55.039', ask_eur='55.041')
+        result = self.evaluate()
+        self.assertIn(EXIT + ' · Unverified execution evidence for ' + SYMBOL, result['issues'])
+        costs = self.evidence['executions'][SYMBOL][EXIT]['costs']
+        self.evidence['executions'][SYMBOL][EXIT]['costs'] = {**costs, 'slippage': '.001'}
+        self.assertEqual(self.evaluate()['issues'], [])
+
+    def test_entry_without_size_does_not_fill_and_exit_without_size_stops_evaluation(self):
+        entry = self.opening_book(ENTRY)
+        entry['ask_quantity'] = '1'
+        exit_row = self.evidence['executions'][SYMBOL].pop(EXIT)
+        result = self.evaluate()
+        self.assertEqual(result['issues'], [])
+        self.assertEqual(result['metrics']['observations'], 0)
+        self.evidence['executions'][SYMBOL][EXIT] = exit_row
+        entry['ask_quantity'] = '2'
+        self.opening_book(EXIT)['bid_quantity'] = '3'
+        self.assertIn('The sampled opening bid could not cover the planned exit', self.evaluate()['issues'])

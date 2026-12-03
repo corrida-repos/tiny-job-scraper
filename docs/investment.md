@@ -157,9 +157,11 @@ Each new session can also retain three timestamped research inputs:
 
 - Top bid, ask and displayed sizes from a bounded sample of
   [Xetra's delayed pre-trade file](https://mfs.deutsche-boerse.com/DETR-pretrade)
-  near the regular session close. The file segment must match the listing
-  reference. The snapshot records the sample's digest and byte count. One
-  sample cannot establish typical spread, slippage or execution quality.
+  in the first five regular-session minutes and near the close. The file
+  segment must match the listing reference. Each sample records its digest
+  and byte count. File prefixes cover a subset of the listings. An opening
+  sample supports cost and liquidity checks for that historical outcome,
+  without establishing an actual fill or an executable auction quote.
 - The observed
   [IBKR Ireland fixed direct-routing stock commission for Germany](https://www.interactivebrokers.ie/en/pricing/commissions-stocks.php),
   with its page digest. It is a cost scenario for a whole-share EUR order.
@@ -265,7 +267,14 @@ every regular Xetra session in the evidence window. Supply:
   `isin`, `source`, `open_eur`, boolean `liquidity_ok`, `fee_schedule`,
   `prior_monthly_turnover_eur` and the four `costs` fields documented below.
   The opening price must match the archived print within five minutes of
-  regular opening. A documented terminal event uses `delisting_settlement`,
+  regular opening. Require an opening-order-book sample on the same segment.
+  The modeled half-spread must cover the sampled half-spread, and slippage
+  must cover the absolute move from the print to the sampled midpoint as a
+  fraction of the print. An entry larger than the sampled ask size is
+  treated as unfilled. Insufficient displayed size at exit leaves the
+  trade unresolved and stops the evaluation. The book is outcome evidence
+  for the backtest, separate from the cost estimates available at decision
+  time. A documented terminal event uses `delisting_settlement`,
   `settlement_documented`, `settled_at` and `net_settlement_eur_per_share`
   in place of the opening data. Use a zero settlement only when supported
   by the source.
@@ -301,7 +310,7 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 6 is required for promotion. Promotion still requires independent
+version 7 is required for promotion. Promotion still requires independent
 review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its

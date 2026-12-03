@@ -35,6 +35,30 @@ def benchmark_level(row, snapshot):
     return str(number(row['total_return_level_eur'], above_zero=True))
 
 
+def opening_liquidity(snapshot, symbol, regular_open, opening_limit, price, costs):
+    sample = snapshot['execution_evidence']['order_book']['opening']
+    book = sample['books'][symbol]
+    quoted = timestamp(book['quoted_at'])
+    minute = timestamp(sample['minute'])
+    if (book['venue'] != snapshot['listings'][symbol]['segment']
+            or not minute <= quoted < minute + timedelta(minutes=1)
+            or not regular_open <= quoted <= opening_limit
+            or quoted > timestamp(snapshot['price_cutoff']) - timedelta(minutes=15)):
+        raise ValueError('Opening book does not match the archived session and segment')
+    bid = number(book['bid_eur'], above_zero=True)
+    ask = number(book['ask_eur'], above_zero=True)
+    if bid >= ask:
+        raise ValueError('Opening book is crossed or locked')
+    half_spread = (ask - bid) / (ask + bid)
+    slippage_floor = abs((bid + ask) / 2 - price) / price
+    if number(costs['half_spread']) < half_spread or number(costs['slippage']) < slippage_floor:
+        raise ValueError('Modeled execution costs fall below observed opening friction')
+    return {'source': cited_source(sample['source']), 'quoted_at': quoted.isoformat(),
+            'bid_quantity': str(number(book['bid_quantity'], above_zero=True)),
+            'ask_quantity': str(number(book['ask_quantity'], above_zero=True)),
+            'observed_half_spread': str(half_spread), 'observed_open_to_mid_move': str(slippage_floor)}
+
+
 def execution_bar(row, symbol, day, snapshot, fees):
     source = cited_source(row['source'])
     if row['isin'] != symbol:
@@ -65,9 +89,10 @@ def execution_bar(row, symbol, day, snapshot, fees):
     costs = {field: str(number(row['costs'][field])) for field in COST_FIELDS}
     turnover = number(row['prior_monthly_turnover_eur'])
     trading_cost(price, turnover, 'EUR', schedule, costs)
+    opening_book = opening_liquidity(snapshot, symbol, regular_open, opening_limit, price, costs)
     return {**common, 'open_at': opened.isoformat(), 'open': str(price), 'fx_eur': '1',
             'liquidity_ok': row['liquidity_ok'], 'fee_schedule': row['fee_schedule'],
-            'prior_monthly_turnover_eur': str(turnover), 'costs': costs}
+            'prior_monthly_turnover_eur': str(turnover), 'costs': costs, 'opening_book': opening_book}
 
 
 def verify_action_review(row, start, day, leads, previous, bar):

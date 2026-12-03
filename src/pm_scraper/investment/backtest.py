@@ -189,26 +189,10 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                 break
             if not reference * Decimal('0.99') <= price <= reference * Decimal('1.01'):
                 continue
-        exit_event = next(((time, point) for time, point in future[1:]
-                           if time.date() >= deadline or point.get('delisting_settlement') is True), None)
-        if not exit_event:
-            if xetra_pilot:
-                issues.append('Missing the scheduled Xetra exit session')
-                break
-            if deadline + timedelta(days=7) <= end:
-                issues.append('Missing exit, suspension or corporate action data')
-            continue
-        closed_time, exit_bar = exit_event
-        closed = closed_time.date()
-        # The pilot sizes entry at the raw price and reconciles exit shares across corporate actions.
+        # Size at the raw entry price, then reconcile shares across corporate actions.
         try:
-            settlement = exit_bar.get('delisting_settlement') is True
-            if (not entry['liquidity_ok'] or (not settlement and
-                    (closed > deadline + timedelta(days=7) or not exit_bar['liquidity_ok']))):
-                raise ValueError('Execution dates or liquidity are unsupported')
-            if xetra_pilot and (closed > scheduled_exit if settlement else closed != scheduled_exit):
-                issues.append('Missing the scheduled Xetra exit session')
-                break
+            if not entry['liquidity_ok']:
+                raise ValueError('Entry liquidity is unsupported')
             price = number(entry['open'], above_zero=True)
             planned_quantity = None
             if forecast is not None:
@@ -234,6 +218,25 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             if not quantity or quantity * price < number(row['minimum'], above_zero=True):
                 issues.append('Cash budget did not support the historical order minimum')
                 continue
+            if xetra_pilot and quantity > number(entry['opening_book']['ask_quantity'], above_zero=True):
+                continue
+            exit_event = next(((time, point) for time, point in future[1:]
+                               if time.date() >= deadline or point.get('delisting_settlement') is True), None)
+            if not exit_event:
+                if xetra_pilot:
+                    issues.append('Missing the scheduled Xetra exit session')
+                    break
+                if deadline + timedelta(days=7) <= end:
+                    issues.append('Missing exit, suspension or corporate action data')
+                continue
+            closed_time, exit_bar = exit_event
+            closed = closed_time.date()
+            settlement = exit_bar.get('delisting_settlement') is True
+            if not settlement and (closed > deadline + timedelta(days=7) or not exit_bar['liquidity_ok']):
+                raise ValueError('Exit date or liquidity is unsupported')
+            if xetra_pilot and (closed > scheduled_exit if settlement else closed != scheduled_exit):
+                issues.append('Missing the scheduled Xetra exit session')
+                break
             entry_gross = quantity * price * entry_fx
             entry_cost = cost(entry_gross)
             invested = entry_gross + entry_cost
@@ -246,6 +249,9 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                 exit_value = exit_quantity * number(exit_bar['net_settlement_eur_per_share'])
                 gross_exit = exit_cost = Decimal(0)
             else:
+                if xetra_pilot and exit_quantity > number(exit_bar['opening_book']['bid_quantity'], above_zero=True):
+                    issues.append('The sampled opening bid could not cover the planned exit')
+                    break
                 gross_exit = exit_quantity * number(exit_bar['open'], above_zero=True) * number(exit_bar['fx_eur'], above_zero=True)
                 exit_cost = trading_cost(gross_exit, exit_bar['prior_monthly_turnover_eur'], row['currency'],
                                          costs[exit_bar['fee_schedule']], exit_bar['costs'])
