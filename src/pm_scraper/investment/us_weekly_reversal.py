@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from statistics import median
+from typing import Callable
 from zoneinfo import ZoneInfo
 
 from .calendar import last_sessions, sessions_between
@@ -64,12 +65,12 @@ def rank_candidates(
     week: DecisionWeek,
     closes: dict[date, dict[str, Close]],
     listing_snapshots: dict[date, dict[str, str]],
-    effects: dict[tuple[date, str], ShareEffect],
+    effect_for: Callable[[date, date, str, str], ShareEffect | None],
 ) -> list[Candidate]:
     """Rank verified common shares from historical data only.
 
     The caller supplies point-in-time common-share identities and a reviewed
-    corporate action map. A missing map entry means no share effect.
+    corporate action lookup. An unresolved interval must raise an error.
     """
     signal_day = week.lookback[-1]
     market_days = [closes[day] for day in week.lookback]
@@ -88,11 +89,12 @@ def rank_candidates(
     leaders = []
     signal_sessions = [day for day in week.lookback if week.signal_start < day <= signal_day]
     for _, share_class, ticker in by_turnover[:LIQUID_UNIVERSE]:
-        previous = closes[week.signal_start][ticker].price_usd
+        previous_day = week.signal_start
+        previous = closes[previous_day][ticker].price_usd
         level = Decimal(1)
         for day in signal_sessions:
             close = closes[day][ticker].price_usd
-            effect = effects.get((day, share_class))
+            effect = effect_for(previous_day, day, ticker, share_class)
             if effect is None:
                 level *= close / previous
             else:
@@ -100,6 +102,7 @@ def rank_candidates(
                     raise ValueError('Unresolved or invalid share effect in reversal formation period')
                 level *= (close * effect.new_shares_per_prior_share + effect.cash_usd_per_prior_share) / previous
             previous = close
+            previous_day = day
         if level < 1:
             leaders.append(Candidate(ticker, share_class, previous, level - 1))
     return sorted(leaders, key=lambda candidate: (candidate.signal_return, candidate.share_class))

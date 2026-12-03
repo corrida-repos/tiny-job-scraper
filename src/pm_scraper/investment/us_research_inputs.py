@@ -10,13 +10,20 @@ import re
 
 from .massive_audit import verify_coverage
 from .portfolio import number
-from .us_weekly_reversal import Close
+from .us_action_history import ActionHistory
+from .us_weekly_reversal import Candidate, Close, DecisionWeek, rank_candidates
 
 
 @dataclass(frozen=True)
 class UsResearchInputs:
     closes: dict[date, dict[str, Close]]
     common_shares: dict[date, dict[str, str]]
+
+    def candidates(self, week: DecisionWeek, actions: ActionHistory) -> list[Candidate]:
+        def action_between(previous, current, ticker, _share_class):
+            return actions.close_interval(previous, current, ticker)
+
+        return rank_candidates(week, self.closes, self.common_shares, action_between)
 
 
 def read_closes(body: bytes) -> dict[str, Close]:

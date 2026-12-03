@@ -33,11 +33,11 @@ class WeeklyReversalTests(unittest.TestCase):
             (effective, 'split'): ShareEffect(Decimal(2), Decimal(0)),
             (week.entry, 'alpha'): ShareEffect(Decimal(10), Decimal(0)),
         }
-        candidates = rank_candidates(week, observations, refs, effects)
+        candidates = rank_candidates(week, observations, refs, lambda _, day, _ticker, share: effects.get((day, share)))
         self.assertEqual([(row.ticker, row.signal_return) for row in candidates],
                          [('A', Decimal('-.20')), ('B', Decimal('-.05'))])
 
     def test_missing_market_session_fails_the_ranking(self):
         week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))
         with self.assertRaises(KeyError):
-            rank_candidates(week, {}, {}, {})
+            rank_candidates(week, {}, {}, lambda *_: None)

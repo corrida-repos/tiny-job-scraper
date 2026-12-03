@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
@@ -22,6 +22,16 @@ class ActionHistory:
     start: date
     end: date
     events: dict[tuple[date, str], list[dict]]
+
+    def close_interval(self, previous: date, current: date, ticker: str) -> ShareEffect:
+        if not self.start <= previous < current <= self.end:
+            raise ValueError('US corporate-action coverage is missing for the close interval')
+        day = previous + timedelta(days=1)
+        while day < current:
+            if self.events.get((day, ticker)):
+                raise ValueError('Non-session corporate event needs an effective trading-date review')
+            day += timedelta(days=1)
+        return self.effect(current, ticker)
 
     def effect(self, day: date, ticker: str) -> ShareEffect:
         if not self.start <= day <= self.end:

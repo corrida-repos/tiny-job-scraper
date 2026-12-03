@@ -43,3 +43,9 @@ class UsActionHistoryTests(unittest.TestCase):
                      [dict(CASH, declaration_date=str(DAY))]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 ActionHistory(START, END, {(DAY, 'FIXTURE'): rows}).effect(DAY, 'FIXTURE')
+
+    def test_event_between_scheduled_sessions_needs_manual_resolution(self):
+        friday, saturday, monday = date(2025, 1, 10), date(2025, 1, 11), date(2025, 1, 13)
+        history = ActionHistory(START, END, {(saturday, 'FIXTURE'): [SPLIT]})
+        with self.assertRaises(ValueError):
+            history.close_interval(friday, monday, 'FIXTURE')
