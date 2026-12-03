@@ -22,12 +22,13 @@ class LegCosts:
     transaction_value_rate: Decimal
     conversion_rate: Decimal
     conversion_min_usd: Decimal
+    conversion_spread: Decimal = Decimal(0)
 
     def __post_init__(self):
         cited_source(self.source)
         if self.effective > self.valid_through:
             raise ValueError('US cost schedule dates are inverted')
-        for rate in (self.price_penalty, self.transaction_value_rate, self.conversion_rate):
+        for rate in (self.price_penalty, self.transaction_value_rate, self.conversion_rate, self.conversion_spread):
             if number(rate) >= 1:
                 raise ValueError('US modeled costs must be below 100 percent')
         for amount in (self.commission_min_usd, self.commission_per_share_usd,
@@ -41,6 +42,7 @@ class LegCosts:
             max(self.commission_min_usd, quantity * self.commission_per_share_usd)
             + quantity * self.regulatory_per_share_usd + gross_usd * self.transaction_value_rate
             + max(self.conversion_min_usd, gross_usd * self.conversion_rate)
+            + gross_usd * self.conversion_spread
         )
 
 

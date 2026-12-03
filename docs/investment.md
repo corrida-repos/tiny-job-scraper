@@ -352,6 +352,26 @@ assumes a EUR cash balance after closing.
 [SEC fee advisory index](https://www.sec.gov/rules-regulations/fee-rate-advisories)
 [IBKR cash-account conversion example](https://www.interactivebrokers.com/support/faq/content/autofx-642225504)
 
+The dated research plan uses a €250 cash budget, a fixed per-share stock
+commission with a USD 1 minimum, and an explicit spot conversion on each
+leg with a USD 2 minimum. It charges modeled odd-lot FX spread plus
+dated SEC and FINRA sale fees. The modeled commission does not use a
+broker's percentage cap for small orders. This is a conservative
+representative scenario based on terms reviewed 3 December 2026.
+The historical regulatory changes have separate dates. The plan applies
+15 basis points of adverse price friction per leg in the base case and
+30 in the stress case, on top of the adverse minute range. These are
+model assumptions. Both scenarios cap the order at 0.1% of observed
+boundary-minute volume. The dividend scenario uses 30% withholding on
+applicable US-source ordinary dividends and reports returns before personal
+income tax. Special distributions and different domicile require review.
+[Research plan](../config/us-weekly-reversal.json)
+[Stock commission example](https://www.interactivebrokers.com/support/faq/content/28238472)
+[FX commission example](https://www.interactivebrokers.com/support/faq/content/43893342)
+[Odd-lot FX pricing](https://www.interactivebrokers.com/support/faq/content/odd-lot-fx-transactions-1163260635)
+[FINRA phased fee table](https://www.finra.org/sites/default/files/2024-11/NOF-IMM-EFF-FINRA-2024-019.pdf)
+[IRS dividend withholding](https://www.irs.gov/publications/p515)
+
 The ECB reference adapter verified 264 dated USD-per-EUR observations from
 20 October 2025 through 30 October 2026. A dated rate becomes eligible
 from 17:00 Frankfurt time under the model, with the previous published
