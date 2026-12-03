@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Callable
 
 from .portfolio import number
 from .research import cash_quantity, entry_price_range
@@ -67,15 +68,14 @@ class ExecutionPrint:
 
 
 def choose_order(
-    ranked: list[Candidate], eligible_share_classes: set[str], cash_eur: Decimal,
+    ranked: list[Candidate], eligibility: set[str] | Callable[[Candidate], bool], cash_eur: Decimal,
     reference_usd_per_eur: Decimal, session: date, costs: LegCosts,
 ) -> BuyOrder | None:
     """Choose one order before observing the opening print."""
     cash = number(cash_eur)
     fx = number(reference_usd_per_eur, above_zero=True)
+    can_buy = eligibility if callable(eligibility) else lambda candidate: candidate.share_class in eligibility
     for candidate in ranked:
-        if candidate.share_class not in eligible_share_classes:
-            continue
         _, limit = entry_price_range(candidate.last_close_usd)
         limit_eur = limit / fx
 
@@ -84,7 +84,7 @@ def choose_order(
             return costs.charge_usd(session, quantity, quantity * limit) / fx
 
         quantity = cash_quantity(cash, limit_eur, Decimal(1), entry_cost)
-        if quantity:
+        if quantity and can_buy(candidate):
             return BuyOrder(candidate, quantity, limit)
     return None
 

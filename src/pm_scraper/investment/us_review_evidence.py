@@ -1,0 +1,95 @@
+"""Use dated private evidence for cash-share eligibility and historical exits."""
+
+from dataclasses import dataclass
+from datetime import date
+import json
+from pathlib import Path
+
+from .calendar import session_bounds
+from .envelope import decrypt_payload, envelope_limit
+from .portfolio import number
+from .research import cash_equity, timestamp
+from .transport import cited_source
+from .us_weekly_evaluation import ExitTerms
+from .us_weekly_execution import BuyOrder
+from .us_weekly_reversal import Candidate, DecisionWeek
+
+
+DOMAINS = {
+    'eligibility': b'corrida-us-reviewed-eligibility-v1',
+    'settlements': b'corrida-us-reviewed-settlements-v1',
+}
+MAX_REVIEW_BYTES = 16_000_000
+LISTING_STATES = {'active', 'close_only', 'suspended', 'delisted'}
+
+
+def load_review(path: Path, key: bytes, plan_digest: str, role: str) -> list:
+    domain = DOMAINS[role]
+    with path.open('rb') as stream:
+        body = stream.read(envelope_limit(domain, MAX_REVIEW_BYTES) + 1)
+    review = json.loads(decrypt_payload(body, key, domain, MAX_REVIEW_BYTES))
+    if review.get('plan_sha256') != plan_digest or not isinstance(review.get('rows'), list):
+        raise ValueError('US review packet does not match the declared plan')
+    return review['rows']
+
+
+@dataclass(frozen=True)
+class EligibilityReview:
+    rows: dict[tuple[date, str], dict]
+
+    @classmethod
+    def from_rows(cls, rows: list):
+        reviews = {}
+        for row in rows:
+            day = date.fromisoformat(row['entry_session'])
+            identity = (day, row['share_class'])
+            if (identity in reviews or not row.get('ticker') or not row['share_class']
+                    or row.get('listing_status') not in LISTING_STATES):
+                raise ValueError('Conflicting or incomplete US share eligibility review')
+            cited_source(row['source'])
+            timestamp(row['available_at'])
+            reviews[identity] = row
+        return cls(reviews)
+
+    def can_buy(self, week: DecisionWeek, candidate: Candidate) -> bool:
+        row = self.rows.get((week.entry, candidate.share_class))
+        if row is None or row['ticker'] != candidate.ticker or timestamp(row['available_at']) > week.cutoff:
+            raise ValueError('No matching US cash-share evidence available at the decision cutoff')
+        return (cash_equity(row) and row['listing_status'] == 'active'
+                and row.get('security_type') == 'common_stock' and row.get('currency') == 'USD')
+
+
+@dataclass(frozen=True)
+class SettlementReview:
+    rows: dict[tuple[date, str], dict]
+
+    @classmethod
+    def from_rows(cls, rows: list):
+        reviews = {}
+        for row in rows:
+            day = date.fromisoformat(row['entry_session'])
+            identity = (day, row['share_class'])
+            if identity in reviews or not row.get('ticker') or not row['share_class']:
+                raise ValueError('Conflicting or incomplete US settlement review')
+            cited_source(row['source'])
+            timestamp(row['settled_at'])
+            timestamp(row['evidence_published_at'])
+            reviews[identity] = row
+        return cls(reviews)
+
+    def resolved_exit(self, week: DecisionWeek, order: BuyOrder) -> ExitTerms:
+        candidate = order.candidate
+        row = self.rows.get((week.entry, candidate.share_class))
+        opening = session_bounds('XNYS', week.entry)[0]
+        closing = session_bounds('XNYS', week.exit)[1]
+        if (row is None or row['ticker'] != candidate.ticker or row['through_session'] != str(week.exit)
+                or not opening <= timestamp(row['settled_at']) <= closing):
+            raise ValueError('US exit or delisting terms are not verified for the scheduled holding window')
+        shares_per_original = number(row['shares_remaining_per_original'])
+        cash_value = number(row['cash_value_eur_per_original'])
+        terminal = row['terminal']
+        if (type(terminal) is not bool or terminal != (shares_per_original == 0)
+                or (not terminal and row.get('remaining_ticker') != candidate.ticker)):
+            raise ValueError('US successor or terminal settlement needs separate review')
+        return ExitTerms(shares_per_original * order.quantity, cash_value * order.quantity,
+                         row['source'], terminal)

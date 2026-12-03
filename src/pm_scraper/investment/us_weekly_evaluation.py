@@ -43,7 +43,7 @@ ONE = Decimal(1)
 
 
 def simulate_week(
-    week: DecisionWeek, ranked: list[Candidate], eligible: set[str], budget_eur: Decimal,
+    week: DecisionWeek, ranked: list[Candidate], eligible: set[str] | Callable[[Candidate], bool], budget_eur: Decimal,
     references: UsdEurReferences, buy_costs: LegCosts, sell_costs: LegCosts, participation: Decimal,
     execution: Callable[[str, date, str], ExecutionPrint],
     covered_exit: Callable[[BuyOrder, DecisionWeek], ExitTerms],
