@@ -9,9 +9,9 @@ from urllib.parse import urlsplit
 
 from .benchmark_workbook import (BENCHMARK_ISIN, BENCHMARK_SOURCE, MAX_WORKBOOK, adjusted_open,
                         read_benchmark_workbook)
-from .calendar import next_session, session_bounds
+from .calendar import session_bounds, sessions_between
 from .corporate_actions import collect_leads
-from .momentum_inputs import build_signals
+from .momentum_inputs import build_signals, decision_date
 from .portfolio import number
 from .research import XETRA_PILOT_SCOPE, timestamp, trading_cost
 
@@ -92,12 +92,43 @@ def verify_action_review(row, start, day, leads, previous, bar):
 
 
 def required_sessions(start, end):
-    sessions = []
-    day = next_session('XETR', start)
-    while day and day <= end:
-        sessions.append(day)
-        day = next_session('XETR', day + timedelta(days=1))
-    return sessions
+    return list(sessions_between('XETR', start, end))
+
+
+def review_decision_days(signals, evidence, sessions):
+    """Distinguish a complete no-trade screen from a missing daily screen."""
+    by_day = {}
+    for event in signals:
+        cutoff = timestamp(event['cutoff'])
+        local_day = decision_date(cutoff)
+        if local_day is not None:
+            by_day.setdefault(str(local_day), []).append(event)
+    verified = {}
+    for day in sessions:
+        key = str(day)
+        try:
+            review = evidence[key]
+            cutoff = timestamp(review['cutoff'])
+            cited_source(review['source'])
+            eligible = review['eligible_isins']
+            if (decision_date(cutoff) != day or not isinstance(eligible, list)
+                    or any(not isinstance(isin, str) or not isin for isin in eligible)
+                    or len(eligible) != len(set(eligible))):
+                continue
+            events = by_day.get(key, [])
+            if len(events) > 1:
+                continue
+            if events:
+                event, = events
+                actual = [row['provider_symbol'] for row in event['rows']]
+                if sorted(eligible) != sorted(actual) or timestamp(event['cutoff']) != cutoff:
+                    continue
+            elif eligible:
+                continue
+            verified[key] = review
+        except (KeyError, TypeError, ValueError):
+            continue
+    return verified
 
 
 def issuer_benchmark_level(snapshot, day, observations):
@@ -148,7 +179,8 @@ def compile_dataset(snapshots, reviews, evidence, *, benchmark_workbook=None):
         except (KeyError, TypeError, ValueError, ArithmeticError):
             issues.append({'date': str(day), 'message': 'Missing or unmatched EUR total-return benchmark level'})
     signals = [event for event in build_signals(indexed.values(), reviews)
-               if start <= timestamp(event['cutoff']).date() <= end]
+               if (day := decision_date(timestamp(event['cutoff']))) is not None and start <= day <= end]
+    decisions = review_decision_days(signals, evidence.get('decision_days', {}), sessions)
     symbols = {row['provider_symbol'] for event in signals for row in event['rows']}
     leads = collect_leads(indexed, symbols)
     scoped = {symbol: [] for symbol in symbols}
@@ -181,7 +213,7 @@ def compile_dataset(snapshots, reviews, evidence, *, benchmark_workbook=None):
                'corporate_action_leads': leads,
                'benchmark': {'name': 'iShares Core DAX EUR accumulating fund proxy',
                              'total_return_eur': True, 'levels': levels, 'sources': benchmark_sources},
-               'signals': signals, 'bars': bars, 'fees': evidence['fees']}
+               'signals': signals, 'decision_days': decisions, 'bars': bars, 'fees': evidence['fees']}
     if issuer_levels is not None:
         dataset['benchmark'].update(name='iShares Core DAX EUR fund, issuer-adjusted Xetra open',
                                     method='issuer-fund-total-return-to-nav-ratio',

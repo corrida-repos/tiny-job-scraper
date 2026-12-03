@@ -11,7 +11,7 @@ from .calendar import next_session, session_bounds
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
-EVALUATION_VERSION = 4
+EVALUATION_VERSION = 5
 XETRA_PILOT_SCOPE = 'xetra-momentum-v1'
 HORIZONS = (7, 30, 90, 180, 365)
 FACTORS = ('fcf_yield', 'roic', 'momentum_126', 'revenue_growth', 'interest_coverage')

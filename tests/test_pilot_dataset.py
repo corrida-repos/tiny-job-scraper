@@ -57,7 +57,17 @@ class XetraPilotDatasetTests(unittest.TestCase):
                  tradable_at_cutoff=True, available_at=ENTRY + 'T04:00:00Z') for i in range(5)
         ]}]
 
+    def record_decisions(self):
+        decisions = {str(day): {'cutoff': str(day) + 'T04:30:00Z', 'source': SOURCE, 'eligible_isins': []}
+                     for day in required_sessions(START, END)}
+        for event in self.signals:
+            decisions[event['cutoff'][:10]].update(
+                cutoff=event['cutoff'], eligible_isins=[row['provider_symbol'] for row in event['rows']])
+        self.evidence['decision_days'] = decisions
+
     def compile(self):
+        if 'decision_days' not in self.evidence:
+            self.record_decisions()
         with patch('pm_scraper.investment.pilot_dataset.build_signals', return_value=self.signals):
             return compile_dataset(self.snapshots, {}, self.evidence)
 
@@ -224,4 +234,27 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertIn('Missing the scheduled Xetra exit session', blocked['issues'])
         self.assertEqual(blocked['metrics']['observations'], 0)
         self.signals = [later]
+        self.record_decisions()
         self.assertEqual(self.evaluate()['metrics']['observations'], 1)
+
+    def test_missing_screen_is_not_a_reviewed_no_trade_day(self):
+        late_entry = '2026-11-11'
+        self.signals[0]['cutoff'] = late_entry + 'T04:30:00Z'
+        self.record_decisions()
+        no_trade = self.evaluate()
+        self.assertEqual(no_trade['issues'], [])
+        self.assertEqual(no_trade['metrics']['observations'], 1)
+        del self.evidence['decision_days'][ENTRY]
+        missing = self.evaluate()
+        self.assertIn(ENTRY + ' · Missing reviewed Xetra screening results', missing['issues'])
+        self.assertEqual(missing['metrics']['observations'], 0)
+
+    def test_omitted_candidate_or_after_delivery_cutoff_blocks_screen(self):
+        self.record_decisions()
+        self.evidence['decision_days'][ENTRY]['eligible_isins'].append('missing-from-signal')
+        result = self.evaluate()
+        self.assertIn(ENTRY + ' · Missing reviewed Xetra screening results', result['issues'])
+        self.signals[0]['cutoff'] = ENTRY + 'T06:01:00Z'
+        self.record_decisions()
+        result = self.evaluate()
+        self.assertIn(ENTRY + ' · Missing reviewed Xetra screening results', result['issues'])

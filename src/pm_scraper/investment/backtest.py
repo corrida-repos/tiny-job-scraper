@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 from statistics import mean, median, pstdev
 
-from .calendar import last_sessions, next_session, session_bounds
+from .calendar import last_sessions, next_session, session_bounds, sessions_between
+from .momentum_inputs import decision_date
 from .portfolio import number
 from .research import (
     CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, XETRA_PILOT_SCOPE,
@@ -73,6 +74,26 @@ def benchmark_window(levels, start, end):
     return float(number(observations[end_day], above_zero=True) / number(observations[start_day], above_zero=True))
 
 
+def xetra_decisions(data, start, end):
+    by_day = {}
+    for event in data['signals']:
+        day = decision_date(timestamp(event['cutoff']))
+        if day is not None:
+            by_day.setdefault(str(day), []).append(event)
+    for day in sessions_between('XETR', start, end):
+        key = str(day)
+        review = data.get('decision_days', {}).get(key)
+        events = by_day.get(key, [])
+        if review and len(events) <= 1:
+            cutoff = timestamp(review['cutoff'])
+            event = events[0] if events else {'cutoff': review['cutoff'], 'rows': []}
+            if (decision_date(cutoff) == day and timestamp(event['cutoff']) == cutoff
+                    and sorted(row['provider_symbol'] for row in event['rows']) == sorted(review['eligible_isins'])):
+                yield day, event
+                continue
+        yield day, None
+
+
 def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, minimum_score=Decimal(0),
              forecast=None):
     if horizon not in HORIZONS or start <= date.fromisoformat(data['research_through']) or end <= start:
@@ -111,10 +132,25 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         issues.append('Missing benchmark levels at test window boundaries')
         benchmark_wealth = None
     free_after = None
-    for event in sorted(data['signals'], key=lambda row: timestamp(row['cutoff'])):
+    events = (xetra_decisions(data, start, end) if xetra_pilot else
+              ((timestamp(event['cutoff']).date(), event)
+               for event in sorted(data['signals'], key=lambda row: timestamp(row['cutoff']))))
+    for day, event in events:
+        if not start <= day < end:
+            continue
+        scheduled_exit = None
+        if xetra_pilot:
+            scheduled_exit = next_session('XETR', day + timedelta(days=horizon))
+            if scheduled_exit is None:
+                issues.append('Missing the scheduled Xetra exit session')
+                break
+            if scheduled_exit > end or (free_after is not None and session_bounds('XETR', day)[0] <= free_after):
+                continue
+            if event is None:
+                issues.append(f'{day} · Missing reviewed Xetra screening results')
+                break
         cutoff = timestamp(event['cutoff'])
-        day = cutoff.date()
-        if not (start <= day < end) or (free_after is not None and cutoff < free_after):
+        if free_after is not None and cutoff < free_after:
             continue
         candidates = [row for row in event['rows']
                       if row['tradable_at_cutoff'] is True and cash_equity(row)
@@ -122,22 +158,10 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         ranked = scores(candidates, CHALLENGERS[version])
         if not ranked or ranked[0][0] < threshold:
             continue
-        scheduled_entry = scheduled_exit = None
-        if xetra_pilot:
-            scheduled_entry = next_session('XETR', day)
-            if scheduled_entry and session_bounds('XETR', scheduled_entry)[0] <= cutoff:
-                scheduled_entry = next_session('XETR', scheduled_entry + timedelta(days=1))
-            if scheduled_entry is not None:
-                scheduled_exit = next_session('XETR', scheduled_entry + timedelta(days=horizon))
-            if scheduled_exit is None:
-                issues.append('Missing the scheduled Xetra entry or exit session')
-                break
-            if scheduled_exit > end:
-                continue
         _, row = ranked[0]
         series = bars.get(row['provider_symbol'], [])
         future = [(time, point) for time, point in series if cutoff < time]
-        if xetra_pilot and (not future or future[0][0].date() != scheduled_entry
+        if xetra_pilot and (not future or future[0][0].date() != day
                             or future[0][1].get('delisting_settlement') is True):
             issues.append('Missing the scheduled Xetra entry session')
             break

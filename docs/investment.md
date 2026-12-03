@@ -238,6 +238,14 @@ The execution file declares `coverage_start`, `coverage_end` and
 `research_through`. Start coverage before the evaluation and include
 every regular Xetra session in the evidence window. Supply:
 
+- A `decision_days` object keyed by Xetra session date. Each row has the
+  point-in-time screening `cutoff` with a time zone, an HTTPS `source` for the
+  coverage review and the complete reviewed list of `eligible_isins` before
+  scoring. Use an empty list only when the screen completed and found no
+  eligible securities. The cutoff must be on the report date and at or before
+  06:00 Lisbon. A nonempty review must match the generated ISIN list and its
+  recorded cutoff exactly. A missing or mismatched screen stops evaluation
+  when that session could have been used to enter a qualifying trade.
 - A `benchmark` object keyed by date. Each row has `isin`, `raw_open_eur`,
   `total_return_level_eur` and an HTTPS `source`.
 - An `executions` object keyed by ISIN and session date. An opening row has
@@ -280,7 +288,7 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 4 is required for promotion. Promotion still requires independent
+version 5 is required for promotion. Promotion still requires independent
 review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its

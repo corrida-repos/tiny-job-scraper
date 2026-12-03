@@ -1,14 +1,24 @@
 """Build point-in-time Xetra momentum signals from reviewed return observations."""
 import argparse
-from datetime import date
+from datetime import date, time
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from .calendar import last_sessions
 from .observations import MOMENTUM_LOOKBACK
 from .portfolio import number
 from .research import timestamp
+
+
+LISBON = ZoneInfo('Europe/Lisbon')
+REPORT_DEADLINE = time(6)
+
+
+def decision_date(cutoff):
+    local = cutoff.astimezone(LISBON)
+    return local.date() if local.time() <= REPORT_DEADLINE else None
 
 
 def reviewed_observation(row, raw_price, cutoff):
