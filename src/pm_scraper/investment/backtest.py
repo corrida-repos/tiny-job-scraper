@@ -8,6 +8,7 @@ from pathlib import Path
 from statistics import mean, median, pstdev
 
 from .calendar import last_sessions, next_session, session_bounds, sessions_between
+from .execution_evidence import OPENING_COST_LOOKBACK
 from .momentum_inputs import decision_date
 from .portfolio import number
 from .research import (
@@ -198,7 +199,9 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             if forecast is not None:
                 terms = row['order_terms']
                 fee = costs[terms['fee_schedule']]
+                prior = last_sessions('XETR', day - timedelta(days=1), OPENING_COST_LOOKBACK)
                 if (timestamp(terms['available_at']) > cutoff
+                        or terms['opening_cost_sessions'] != [str(session) for session in prior]
                         or not date.fromisoformat(fee['effective']) <= day <= date.fromisoformat(fee['verified_through'])):
                     raise ValueError('Missing cost model at the signal cutoff')
                 planned_quantity = xetra_forecast_quantity(reference, forecast, size, terms, fee,

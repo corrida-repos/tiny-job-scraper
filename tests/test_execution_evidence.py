@@ -1,11 +1,13 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import gzip
+import copy
 import json
 import unittest
 from unittest.mock import patch
 
-from pm_scraper.investment.execution_evidence import book_file, direct_routing_fees, parse_books
+from pm_scraper.investment.calendar import last_sessions, session_bounds
+from pm_scraper.investment.execution_evidence import book_file, decision_order_terms, direct_routing_fees, parse_books
 from pm_scraper.investment.transport import read_url
 
 MINUTE = datetime(2026, 12, 1, 16, 29, tzinfo=timezone.utc)
@@ -68,3 +70,37 @@ class ExecutionEvidenceTests(unittest.TestCase):
             prefix = read_url('https://example.test/books', hosts={'example.test'}, prefix=True, limit=8)
         self.assertEqual(prefix, b'data')
         self.assertEqual([call.args for call in stream.read1.call_args_list], [(8,), (4,)])
+
+    def test_decision_cost_floor_uses_only_consecutive_openings_available_by_cutoff(self):
+        cutoff = datetime(2026, 12, 3, 5, tzinfo=timezone.utc)
+        days = last_sessions('XETR', cutoff.date() - timedelta(days=1), 5)
+        snapshots = {}
+        for day in days:
+            opened, closed = session_bounds('XETR', day)
+            quote = (opened + timedelta(minutes=4)).isoformat()
+            snapshots[day] = {
+                'recorded_at': closed.isoformat(), 'price_cutoff': closed.isoformat(),
+                'listings': {ISIN: {'segment': 'XETA'}},
+                'prices': {ISIN: {'open_price_eur': '100', 'opened_at': opened.isoformat()}},
+                'execution_evidence': {'order_book': {'opening': {'source': 'https://example.test/quote',
+                                        'minute': quote, 'books': {ISIN: {
+                                            'quoted_at': quote, 'venue': 'XETA', 'bid_eur': '99',
+                                            'ask_eur': '103', 'bid_quantity': '9', 'ask_quantity': '5',
+                                        }}}}},
+            }
+        buy = {'half_spread': '0', 'slippage': '0.015', 'transaction_tax': '.001', 'exchange_fee_eur': '0'}
+        sell = {**buy, 'slippage': '0'}
+        terms = {'available_at': cutoff.isoformat(), 'buy_costs': buy, 'sell_costs': sell}
+        output = decision_order_terms(terms, snapshots, ISIN, cutoff)
+        self.assertEqual(Decimal(output['buy_costs']['half_spread']), Decimal(4) / 202)
+        self.assertEqual(Decimal(output['buy_costs']['slippage']), Decimal('.015'))
+        self.assertEqual(Decimal(output['sell_costs']['slippage']), Decimal('.01'))
+        self.assertEqual(output['sell_costs']['transaction_tax'], '.001')
+        self.assertEqual(output['opening_cost_sessions'], [str(day) for day in days])
+        too_late = copy.deepcopy(snapshots)
+        too_late[days[-1]]['recorded_at'] = (cutoff + timedelta(seconds=1)).isoformat()
+        with self.assertRaisesRegex(ValueError, 'after the decision cutoff'):
+            decision_order_terms(terms, too_late, ISIN, cutoff)
+        del snapshots[days[0]]
+        with self.assertRaises(KeyError):
+            decision_order_terms(terms, snapshots, ISIN, cutoff)

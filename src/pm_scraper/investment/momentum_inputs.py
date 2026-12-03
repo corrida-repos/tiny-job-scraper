@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from .calendar import last_sessions
+from .execution_evidence import decision_order_terms
 from .firds import verified_classification
 from .observations import MOMENTUM_LOOKBACK
 from .portfolio import number
@@ -77,7 +78,13 @@ def build_signals(snapshots, reviews):
                 minimum = number(classification['minimum_notional_eur'], above_zero=True)
             except (KeyError, ValueError, TypeError, ArithmeticError, AttributeError):
                 continue
-            terms = classification.get('order_terms')
+            terms = None
+            if classification.get('order_terms'):
+                try:
+                    terms = decision_order_terms(classification['order_terms'], sessions, isin, cutoff.astimezone(LISBON))
+                except (KeyError, ValueError, TypeError, ArithmeticError, AttributeError):
+                    # Keep candidate membership intact so missing costs cannot improve another rank.
+                    pass
             rows.append({'market_symbol': f"XETR:{listing['ticker']}", 'provider_symbol': isin, 'isin': isin,
                          'tradable_at_cutoff': True, 'available_at': cutoff.isoformat(),
                          'execution_type': 'fully_paid_cash_equity', 'additional_liability': False,

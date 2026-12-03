@@ -116,7 +116,9 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertTrue(self.evaluate()['issues'])
         costs = self.evidence['executions'][SYMBOL][ENTRY]['costs']
         top['order_terms'] = {'available_at': ENTRY + 'T04:00:00Z', 'fee_schedule': 'fixture',
-                              'monthly_turnover_eur': '0', 'buy_costs': costs, 'sell_costs': costs}
+                              'monthly_turnover_eur': '0', 'buy_costs': costs, 'sell_costs': costs,
+                              'opening_cost_sessions': ['2026-11-02', '2026-11-03', '2026-11-04',
+                                                        '2026-11-05', '2026-11-06']}
         result = self.evaluate()
         self.assertEqual(result['forecast_sha256'], forecast_digest(model))
         self.assertEqual(result['issues'], [])

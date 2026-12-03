@@ -1,5 +1,6 @@
 from contextlib import closing
 from datetime import datetime, timedelta
+from decimal import Decimal
 import json
 from pathlib import Path
 import sqlite3
@@ -38,7 +39,9 @@ class LocalXetraScreenTests(unittest.TestCase):
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('CREATE TABLE research_market_observations (exchange, session_date, payload)')
             for index, day in enumerate(sessions):
-                close = session_bounds('XETR', day)[1].isoformat()
+                opened, closed = session_bounds('XETR', day)
+                close = closed.isoformat()
+                quote_minute = (opened + timedelta(minutes=4)).isoformat()
                 observed = OBSERVED if day == sessions[-1] else close
                 price = str(100 + index)
                 self.reviews[str(day)] = self.review_row(price, observed)
@@ -47,8 +50,17 @@ class LocalXetraScreenTests(unittest.TestCase):
                             'regular_session': ['', close], 'listing_source': SOURCE, 'price_source': SOURCE,
                             'listings': {ISIN: {'ticker': 'SAP', 'name': 'Fixture', 'active': True,
                                                 'instrument_type': 'CS', 'segment': 'XETA'}},
-                            'execution_evidence': {'classifications': classification_fixture(ISIN, observed, str(day))},
-                            'prices': {ISIN: {'price_eur': price, 'quoted_at': close}}}
+                            'price_cutoff': observed,
+                            'execution_evidence': {
+                                'classifications': classification_fixture(ISIN, observed, str(day)),
+                                'order_book': {'opening': {'source': SOURCE, 'minute': quote_minute, 'books': {
+                                    ISIN: {'venue': 'XETA', 'quoted_at': quote_minute,
+                                           'bid_eur': str(Decimal(price) - 1), 'ask_eur': str(Decimal(price) + 1),
+                                           'bid_quantity': '10', 'ask_quantity': '10'},
+                                }}},
+                            },
+                            'prices': {ISIN: {'price_eur': price, 'quoted_at': close,
+                                             'open_price_eur': price, 'opened_at': opened.isoformat()}}}
                 db.execute('INSERT INTO research_market_observations VALUES (?, ?, ?)',
                            ('XETR', str(day), zlib.compress(json.dumps(snapshot).encode())))
         self.reviews[str(sessions[-1])]['order_terms'] = {
@@ -74,6 +86,8 @@ class LocalXetraScreenTests(unittest.TestCase):
         self.assertEqual((row['ticker'], row['momentum_126'], row['price']), ('SAP', '1.26', '226'))
         self.assertEqual(row['signal_available_at'], '2026-12-03T04:30:00+00:00')
         self.assertEqual(row['execution_type'], 'fully_paid_cash_equity')
+        self.assertGreater(Decimal(row['buy_costs']['half_spread']), 0)
+        self.assertEqual(row['order_terms']['opening_cost_sessions'][-1], '2026-12-02')
         self.store()
         self.evidence['decision']['eligible_isins'] = []
         with self.assertRaisesRegex(ValueError, 'different review'):

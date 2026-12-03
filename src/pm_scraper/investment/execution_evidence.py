@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import zlib
 
 from pm_scraper.htmlutil import document
-from .calendar import session_bounds
+from .calendar import last_sessions, session_bounds
 from .portfolio import number
 from .research import timestamp
 from .transport import read_url
@@ -168,6 +168,63 @@ def fetch_books(day, cutoff, segments):
     if not samples:
         raise ValueError('No usable Xetra book samples')
     return samples
+
+
+def opening_quote(snapshot, symbol, day):
+    sample = snapshot['execution_evidence']['order_book']['opening']
+    book = sample['books'][symbol]
+    quoted = timestamp(book['quoted_at'])
+    minute = timestamp(sample['minute'])
+    regular_open, regular_close = session_bounds('XETR', day)
+    opening_limit = min(regular_close, regular_open + timedelta(minutes=5))
+    if (book['venue'] != snapshot['listings'][symbol]['segment']
+            or not minute <= quoted < minute + timedelta(minutes=1)
+            or not regular_open <= quoted <= opening_limit
+            or quoted > timestamp(snapshot['price_cutoff']) - timedelta(minutes=15)):
+        raise ValueError('Opening book does not match the archived session and segment')
+    raw = snapshot['prices'][symbol]
+    if not regular_open <= timestamp(raw['opened_at']) <= opening_limit:
+        raise ValueError('Opening print is outside the regular opening window')
+    price = number(raw['open_price_eur'], above_zero=True)
+    bid = number(book['bid_eur'], above_zero=True)
+    ask = number(book['ask_eur'], above_zero=True)
+    if bid >= ask:
+        raise ValueError('Opening book is crossed or locked')
+    return {'source': sample['source'], 'quoted_at': quoted.isoformat(),
+            'bid_quantity': str(number(book['bid_quantity'], above_zero=True)),
+            'ask_quantity': str(number(book['ask_quantity'], above_zero=True)),
+            'observed_half_spread': str((ask - bid) / (ask + bid)),
+            'observed_open_to_mid_move': str(abs((bid + ask) / 2 - price) / price)}
+
+
+OPENING_COST_LOOKBACK = 5
+
+
+def decision_order_terms(terms, snapshots, symbol, cutoff):
+    """Raise modeled spread and slippage to conservative, prior-session floors."""
+    checked = timestamp(terms['available_at'])
+    required = last_sessions('XETR', cutoff.date() - timedelta(days=1), OPENING_COST_LOOKBACK)
+    if checked > cutoff or len(required) != OPENING_COST_LOOKBACK:
+        raise ValueError('Model costs were unavailable at the decision cutoff')
+
+    history = []
+    for day in required:
+        snapshot = snapshots[day]
+        recorded = timestamp(snapshot['recorded_at'])
+        if recorded > cutoff:
+            raise ValueError('Opening sample arrived after the decision cutoff')
+        checked = max(checked, recorded)
+        history.append(opening_quote(snapshot, symbol, day))
+
+    floors = {'half_spread': max(number(book['observed_half_spread']) for book in history),
+              'slippage': max(number(book['observed_open_to_mid_move']) for book in history)}
+    reviewed = {**terms, 'available_at': checked.isoformat(),
+                'opening_cost_sources': [book['source'] for book in history],
+                'opening_cost_sessions': [str(day) for day in required]}
+    for side in ('buy_costs', 'sell_costs'):
+        costs = terms[side]
+        reviewed[side] = {**costs, **{name: str(max(number(costs[name]), floor)) for name, floor in floors.items()}}
+    return reviewed
 
 
 def fetch_notices():

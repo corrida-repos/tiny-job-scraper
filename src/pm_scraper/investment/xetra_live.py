@@ -87,6 +87,7 @@ def build_market_rows(snapshots, evidence, cutoff, order_size):
             trading_cost(order_size, terms['monthly_turnover_eur'], 'EUR', fee, terms[side])
         sources = list(dict.fromkeys(cited_source(source) for source in (
             current['listing_source'], current['price_source'], review['source'], fee['source'], terms['source'],
+            *terms['opening_cost_sources'],
             *(source['source'] for source in current['execution_evidence']['classifications']['files']),
         )))
         result.append({

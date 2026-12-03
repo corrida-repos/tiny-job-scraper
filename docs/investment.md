@@ -314,7 +314,7 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 7 is required for promotion. Promotion still requires independent
+version 8 is required for promotion. Promotion still requires independent
 review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its
@@ -371,7 +371,19 @@ inconsistent Xetra screen produces a no-pick explanation in the email.
 A private daily review contains `decision` (the day's `decision_days` row
 described above), `returns` (reviewed observations keyed by ISIN and session),
 and `fees` (the dated schedules used by `order_terms`). Each order-terms row
-also cites an HTTPS `source` for the spread, slippage and costs.
+also cites an HTTPS `source` for the spread, slippage and costs. The signal
+builder uses the five regular Xetra sessions preceding the decision date as
+a conservative cost check. It raises each leg's modeled spread and slippage
+to at least the maximum observed half-spread and absolute opening-to-midpoint
+move across those sessions. It retains higher reviewed figures and leaves
+the reviewed commission schedule, exchange fees and taxes in place.
+
+Only samples already archived at the decision cutoff are eligible. The
+private output keeps the five dates and source URLs. Missing observations
+leave the candidate in the ranked universe without usable execution terms.
+The live screen withholds picks when a reviewed candidate lacks those terms.
+This scenario estimates prospective costs and is distinct from the opening
+evidence used to score actual holdout outcomes.
 
 Once the operator has the independently reviewed file and the existing state
 key in their private environment, package it for Actions:
