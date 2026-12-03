@@ -219,9 +219,10 @@ independently evaluated reference.
 The documented two-year window includes unadjusted daily bars, dated
 active/inactive security reference, splits and cash dividends. The free daily
 bar data arrives after the US close, before the next Lisbon report. The API
-requires an account key. We have reviewed the documentation and have yet to
-verify coverage with a key. Save the free-plan key as the GitHub Actions
-secret `MASSIVE_API_KEY` and run **Massive data check** on `main` with a
+requires an account key. An authenticated GitHub Actions run verified an
+unadjusted bar for the 30 November 2026 session. Historical coverage
+remains to be verified across endpoints and dates. Save the free-plan key as
+the GitHub Actions secret `MASSIVE_API_KEY` and run **Massive data check** on `main` with a
 completed US trading date. It checks access to one unadjusted daily bar
 and logs a status only. The individual's terms permit personal
 computational research and restrict distribution. Keep provider inputs and
