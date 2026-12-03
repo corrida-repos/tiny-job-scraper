@@ -167,6 +167,22 @@ raise SystemExit(2)
   self.assertEqual(json.loads(settings.read_text())['max_post_age_days'],5)
   self.assertEqual(draft['run_marker'],'tiny-actions-123')
   self.assertIn('production state unchanged',draft['body_markdown'])
+ def test_populated_dry_run_verification_is_private_and_never_sends(self):
+  from test_investment_preview import populated_body
+  checkout,source,encrypted=self.run_fixture()
+  environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'123'}
+  def attach(draft, *_args, **_kw):
+   draft['body_markdown']=populated_body()
+  with patch.dict(os.environ,environment),patch('pm_scraper.actions_runner.git',return_value='abc'), \
+       patch('pm_scraper.investment.report.attach',side_effect=attach),patch.object(Gmail,'send') as send:
+   self.assertEqual(execute(checkout,source,self.root/'output'),0)
+  send.assert_not_called()
+  self.assertEqual((checkout/'state.enc').read_bytes(),encrypted)
+  self.assertNotIn('investment_buy_preview',(self.root/'output/summary.json').read_text())
+  unseal((self.root/'output/validation.enc').read_bytes(),self.root/'private',self.key)
+  draft=json.loads((self.root/'private/email.json').read_text())
+  self.assertIn('XETR:TST',draft['body_markdown'])
+  self.assertEqual(draft['investment_buy_preview']['status'],'verified')
  def test_delivery_checkpoints_before_send_and_saves_receipt(self):
   checkout,source,_=self.run_fixture()
   environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'123','GMAIL_ADDRESS':'sender@example.org','GMAIL_APP_PASSWORD':'fixture-only'}

@@ -350,6 +350,8 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
             attach_investment_report(draft, source, started, save=send, market_archive=folder/'state.sqlite3')
             from .travel_report import attach_report
             draft = attach_report(draft, source)
+            from .investment.preview import protect_buy_preview
+            protect_buy_preview(draft)
             announce_coverage(reports)
         attempt = {'status':'prepared','scraper_exit_code':code,'message_id':message_id,
                    'freshness_days':freshness_days,

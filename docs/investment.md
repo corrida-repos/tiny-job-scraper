@@ -382,6 +382,21 @@ Generating a complete daily review automatically is still pending until the
 underlying evidence is available. The intake mode does not promote a strategy
 or change the normal delivery schedule.
 
+### Verify the populated email
+
+A regular manual workflow run with `send_email=false` prepares the consolidated
+email and seals it in `validation.enc`. In its private `email.json`, the
+`investment_buy_preview` result records whether a populated buy section passed
+verification, the number of cards, and the buy section digest. The public
+summary carries no pick details.
+
+Scheduled preparation runs the same check before saving the immutable
+prepared draft and calling Gmail. It checks each buy card and the entry range,
+net upside, planned exit and main risk in both plain text and the production
+HTML. If verification fails, the email explains why buys were withheld and
+keeps the rest of the report. An encrypted preview with test data verifies
+rendering only. Production promotion still requires independent results.
+
 ### Fit and freeze a momentum price forecast
 
 After walk-forward research selects an eligible horizon and threshold, fit

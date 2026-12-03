@@ -25,6 +25,7 @@ from .momentum_inputs import decision_date
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
+from .preview import PREVIEW_FAILED, protect_buy_preview
 from .research import XETRA_PILOT_SCOPE, broker_status, market_recommendations, promotion_valid, quote, timestamp, trading_cost
 from .transport import read_url
 from .xetra import fetch_references
@@ -432,7 +433,7 @@ def markdown(snapshot):
     if not buys:
         lines.append('No verified buy recommendations.')
         buy_reasons = {BUY_STRATEGY_PENDING, BUY_FEED_MISSING, BUY_NO_MATCH, BUY_OPEN_COHORT, BUY_HISTORY_MISSING,
-                       BUY_XETRA_REVIEW_MISSING, BUY_XETRA_CLOSED,
+                       BUY_XETRA_REVIEW_MISSING, BUY_XETRA_CLOSED, PREVIEW_FAILED,
                        INPUT_STATUS['feed-unavailable'], INPUT_STATUS['feed-empty']}
         buy_notes = [note for note in messages if note in buy_reasons or note.startswith('Momentum data warm-up · ')]
         if buy_notes:
@@ -546,6 +547,12 @@ def main():
     parser.add_argument('--save', action='store_true')
     args = parser.parse_args()
     snapshot = collect(args.source, args.started, market_archive=args.market_archive)
+    if snapshot[0]:
+        preview = {'body_markdown': markdown(snapshot)}
+        protect_buy_preview(preview)
+        if preview['investment_buy_preview']['status'] != 'verified':
+            snapshot[-2].append(PREVIEW_FAILED)
+            snapshot = ([], *snapshot[1:])
     if args.save:
         try:
             save_daily(snapshot, args.started)
