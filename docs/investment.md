@@ -315,10 +315,11 @@ running that period. Keep incomplete November 2025 boundary weeks out.
   residual cash in the portfolio ledger. A failed order leaves cash in place
   for that week.
 - Use only information available by the first session's 06:00 Lisbon
-  report. Model a buy at the first US regular-session open if the opening
-  print plus modeled spread and slippage fits the prior close plus 1%
-  limit and there is evidence of executable liquidity. Otherwise record
-  a non-fill. Exit at the final regular-session close of that US trading
+  report. Submit the modeled order for the US regular-session open.
+  Require the opening minute's high plus modeled spread and slippage to
+  fit the prior close plus 1% limit and apply the participation cap to
+  observed volume. Otherwise record a non-fill. Use the final regular
+  minute's low less sell frictions to model the exit for that US trading
   week, using the published session calendar including shortened weeks.
   Skip single-session weeks. Preserve suspensions and unresolved exits
   in the ledger. Suppress further entries while an exit remains open.
@@ -355,6 +356,14 @@ benchmark. The ECB's rates are reference values, so the simulated conversion
 still requires a separate broker cost and sensitivity assumption.
 [ECB daily USD/EUR series](https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A)
 [ECB publication timing](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+
+The free Massive feed documents unadjusted one-minute aggregates and
+excludes historical tick trades and quotes. Minute volume is a proxy for
+the opportunity to trade. Apply a small participation cap and adverse
+minute prices, and account for spreads and slippage separately. These
+inputs cannot identify bid-ask depth, auction priority or an actual fill.
+[Minute aggregate coverage](https://massive.com/docs/rest/stocks/aggregates/custom-bars)
+[Historical quote availability](https://massive.com/docs/rest/stocks/trades-quotes/quotes)
 
 ### Prospective exchange research
 

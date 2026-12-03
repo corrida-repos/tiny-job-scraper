@@ -132,13 +132,19 @@ def report_check(label, verify, *args) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--history', action='store_true', help='Check historical coverage with fixed reference samples')
+    checks_mode = parser.add_mutually_exclusive_group()
+    checks_mode.add_argument('--history', action='store_true', help='Check coverage with fixed historical samples')
+    checks_mode.add_argument('--execution', action='store_true', help='Check availability of a US opening minute')
     parser.add_argument('session', type=date.fromisoformat, help='Completed US trading session in YYYY-MM-DD format')
     args = parser.parse_args()
     key = os.environ.get('MASSIVE_API_KEY', '').strip()
     if not key:
         print('Set the MASSIVE_API_KEY environment variable or GitHub Actions secret.')
         return 1
+    if args.execution:
+        from .us_session_bars import read_boundary
+        return 0 if report_check('US regular-session opening minute', read_boundary, key, 'AAPL',
+                                 args.session, 'buy') else 1
     if not args.history:
         return 0 if report_check('Dated daily stock bar', verify_daily_bar, key, args.session) else 1
     checks = [

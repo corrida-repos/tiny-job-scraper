@@ -11,6 +11,10 @@ on:
         description: Check historical prices, listings, and corporate actions
         type: boolean
         default: false
+      execution:
+        description: Check the regular-session opening minute
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,10 +33,14 @@ jobs:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           MASSIVE_SESSION: ${{ inputs.session }}
           MASSIVE_HISTORY: ${{ inputs.history }}
+          MASSIVE_EXECUTION: ${{ inputs.execution }}
           PYTHONPATH: src
         run: |
           options=()
           if [[ "$MASSIVE_HISTORY" == "true" ]]; then
             options+=(--history)
+          fi
+          if [[ "$MASSIVE_EXECUTION" == "true" ]]; then
+            options+=(--execution)
           fi
           python3 -m pm_scraper.investment.massive_check "${options[@]}" -- "$MASSIVE_SESSION"
