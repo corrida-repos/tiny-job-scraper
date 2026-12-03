@@ -155,13 +155,16 @@ page expressly prohibits automated collection. The general availability of
 historical data to distributors does not establish permission to automate
 this particular download. [B3 historical quotes and usage notice](https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/)
 
-**Taiwan Stock Exchange is the next historical candidate.** On the 4 January
+**Taiwan's public trading pages are unsuitable for unattended collection.**
+On the 4 January
 2021 source sample, the exchange supplied 1,122 regular-market quotation rows
 and 1,106 intraday odd-lot security rows, including 971 with trades. The open-data
 catalogue identifies delisting, dividend and total-return datasets covered by
-its Open Government Data License. The dated trading pages are separate
-endpoints. Confirm the applicable terms for unattended historical retrieval
-before adding a bulk collector.
+its Open Government Data License. The exchange website's terms require consent
+or an approved mechanism for automated downloads. No authorized free intraday
+odd-lot archive was verified. The parser supports offline, lawfully obtained
+files and is outside the production workflow.
+[TWSE website terms](https://www.twse.com.tw/en/terms/use.html)
 [TWSE daily quotes](https://www.twse.com.tw/en/trading/historical/mi-index.html)
 [TWSE intraday odd lots](https://wwwc.twse.com.tw/en/trading/historical/twtc7u.html)
 [Delistings](https://data.gov.tw/en/datasets/11543)
@@ -211,6 +214,28 @@ cash-only portfolio at this order size. Keep congressional disclosures as an
 independently evaluated reference.
 [Chen, Hsieh and Lee, 2023](https://doi.org/10.1016/j.pacfin.2023.101943)
 [Lin and colleagues, 2016](https://doi.org/10.1016/j.pacfin.2016.03.009)
+
+**Massive Stocks Basic is the leading free API candidate for a US pilot.**
+The documented two-year window includes unadjusted daily bars, dated
+active/inactive security reference, splits and cash dividends. The free daily
+bar data arrives after the US close, before the next Lisbon report. The API
+requires an account key. We have reviewed the documentation and have yet to
+verify coverage with a key. The individual's terms permit personal
+computational research and restrict distribution. Keep provider inputs and
+derived results private to the eligible subscriber. Validate the applicable
+subscription terms before giving the dashboard or email wider access.
+Check inactive-share history and resolve merger and delisting proceeds against
+SEC filings. Verify that turnover, commissions, FX and observed fill timing
+are supportable within the two-year window before freezing the holding period
+and test dates.
+[API pricing](https://massive.com/pricing?product=stocks)
+[Security master coverage](https://massive.com/knowledge-base/article/does-massive-have-a-downloadable-security-master)
+[Market data terms](https://massive.com/legal/market-data-terms-of-service)
+
+**J-Quants Free was ruled out as a standalone source.** Its two years of
+delayed data include a dated security master. A 12-week delay makes the
+free prices stale for daily screening, and cash-dividend history is a
+premium feature. [J-Quants data coverage by subscription](https://jpx-jquants.com/en/spec/data-spec)
 
 ### Prospective exchange research
 
