@@ -119,21 +119,27 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertIn('Missing the scheduled Xetra entry session', result['issues'])
         self.assertIn(EXIT + ' · Missing or unmatched EUR total-return benchmark level', result['issues'])
 
-    def test_frozen_forecast_requires_costs_known_at_decision_moment(self):
-        from pm_scraper.investment.research import forecast_digest
-
+    def set_forecast(self, *, modeled_return='0.12'):
         model = {'method': 'median-gross-price-return-v1', 'strategy': 'momentum-v1', 'training_sha256': 'a' * 64,
                  'training_start': '2026-01-02', 'training_end': '2026-11-06', 'holding_days': 7,
-                 'budget_eur': '250', 'minimum_score': '0.5', 'observations': 25, 'gross_price_return': '0.12'}
+                 'budget_eur': '250', 'minimum_score': '0.5', 'observations': 25, 'gross_price_return': modeled_return}
         self.evidence['holdout_plan']['forecast'] = model
         top = self.signals[0]['rows'][-1]
         top['reference_price_eur'] = '100'
-        self.assertTrue(self.evaluate()['issues'])
         costs = self.evidence['executions'][SYMBOL][ENTRY]['costs']
         top['order_terms'] = {'available_at': ENTRY + 'T04:00:00Z', 'fee_schedule': 'fixture',
                               'monthly_turnover_eur': '0', 'buy_costs': costs, 'sell_costs': costs,
                               'opening_cost_sessions': ['2026-11-02', '2026-11-03', '2026-11-04',
                                                         '2026-11-05', '2026-11-06']}
+        return model, top
+
+    def test_frozen_forecast_requires_costs_known_at_decision_moment(self):
+        from pm_scraper.investment.research import forecast_digest
+
+        model, top = self.set_forecast()
+        terms = top.pop('order_terms')
+        self.assertTrue(self.evaluate()['issues'])
+        top['order_terms'] = terms
         result = self.evaluate()
         self.assertEqual(result['forecast_sha256'], forecast_digest(model))
         self.assertEqual(result['issues'], [])
@@ -407,3 +413,26 @@ class XetraPilotDatasetTests(unittest.TestCase):
         tampered = packet[:-1] + bytes([packet[-1] ^ 1])
         with self.assertRaisesRegex(ValueError, 'authentication failed'):
             build_dataset(checkpoint, tampered, **{**opts, 'expected': sha256(tampered).hexdigest()})
+
+    def test_frozen_order_rejects_spread_or_slippage_outside_the_entry_limit(self):
+        self.set_forecast()
+        entry = self.evidence['executions'][SYMBOL][ENTRY]
+        entry['costs'] = {**entry['costs'], 'slippage': '.02'}
+        result = self.evaluate()
+        self.assertEqual(result['issues'], [])
+        self.assertEqual(result['metrics']['observations'], 0)
+
+    def test_frozen_order_does_not_resize_to_a_smaller_share_count_after_costs_change(self):
+        self.set_forecast()
+        entry = self.evidence['executions'][SYMBOL][ENTRY]
+        entry['costs'] = {**entry['costs'], 'exchange_fee_eur': '55'}
+        result = self.evaluate()
+        self.assertEqual(result['issues'], [])
+        self.assertEqual(result['metrics']['observations'], 0)
+
+    def test_unprofitable_decision_is_skipped_before_opening_evidence_is_required(self):
+        self.set_forecast(modeled_return='.002')
+        del self.evidence['executions'][SYMBOL][ENTRY]
+        result = self.evaluate()
+        self.assertEqual(result['issues'], [])
+        self.assertEqual(result['metrics']['observations'], 0)

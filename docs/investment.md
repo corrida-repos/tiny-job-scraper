@@ -319,8 +319,13 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 10 is required for promotion. Promotion still requires independent
-review.
+version 11 is required for promotion. Promotion still requires independent
+review. For a frozen forecast, the evaluator fixes the order's whole-share
+quantity using the decision-time fee estimates. It checks the opening print
+plus modeled spread and slippage against the recommended entry range.
+When the price is outside the range, displayed ask size is too small, or the
+fixed order would exceed the available cash, it records no fill. It never uses
+future costs to resize the planned order to a smaller holding.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its
 headlines and observed listing changes identify events to investigate. The

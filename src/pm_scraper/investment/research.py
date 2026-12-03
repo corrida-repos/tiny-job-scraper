@@ -11,7 +11,7 @@ from .calendar import next_session, session_bounds
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
-EVALUATION_VERSION = 10
+EVALUATION_VERSION = 11
 XETRA_PILOT_SCOPE = 'xetra-momentum-v1'
 HORIZONS = (7, 30, 90, 180, 365)
 FACTORS = ('fcf_yield', 'roic', 'momentum_126', 'revenue_growth', 'interest_coverage')
@@ -116,10 +116,14 @@ def cash_quantity(budget, unit_cost, step, cost):
     return low * step
 
 
+def entry_price_range(reference):
+    return reference * Decimal('0.99'), reference * Decimal('1.01')
+
+
 def xetra_forecast_quantity(reference, forecast, budget, terms, fee, minimum):
     """Apply the same EUR cash-only profit and budget checks to pilot orders."""
     target = reference * (1 + number(forecast['gross_price_return'], above_zero=True))
-    high = reference * Decimal('1.01')
+    _, high = entry_price_range(reference)
     turnover = number(terms['monthly_turnover_eur'])
     def entry_cost(gross):
         return trading_cost(gross, turnover, 'EUR', fee, terms['buy_costs'])
@@ -295,9 +299,11 @@ def rank_recommendations(eligible, cutoff, policy, limit, *, xetra_pilot=False):
             if row['minimum_currency'] != row['currency'] or size < minimum:
                 continue
             fraction = row['quantity_step']
-            high = price * Decimal('1.01')
+            low, high = entry_price_range(price)
+            quantity = None
             if xetra_pilot:
-                if not xetra_forecast_quantity(price, promotion['forecast'], size, row, fee, row['execution_minimum']):
+                quantity = xetra_forecast_quantity(price, promotion['forecast'], size, row, fee, row['execution_minimum'])
+                if not quantity:
                     continue
                 target = price * (1 + number(promotion['forecast']['gross_price_return'], above_zero=True))
             else:
@@ -306,7 +312,8 @@ def rank_recommendations(eligible, cutoff, policy, limit, *, xetra_pilot=False):
             def entry_cost(gross):
                 return trading_cost(gross, turnover, row['currency'], fee, row['buy_costs'])
 
-            quantity = cash_quantity(size, high * fx, fraction, entry_cost)
+            if quantity is None:
+                quantity = cash_quantity(size, high * fx, fraction, entry_cost)
             if not quantity or quantity * price < row['execution_minimum']:
                 continue
             entry = quantity * high * fx
@@ -331,7 +338,7 @@ def rank_recommendations(eligible, cutoff, policy, limit, *, xetra_pilot=False):
                 exit_fees_eur=str(exit_fees.quantize(Decimal('.01'))),
                 entry_fx_eur=str(fx), exit_fx_eur=str(exit_fx),
                 exchange=row['exchange'], currency=row['currency'], quote_timestamp=row['quoted_at'],
-                price=str(price), entry_low=str(price * Decimal('0.99')), entry_high=str(high),
+                price=str(price), entry_low=str(low), entry_high=str(high),
                 target=str(target), net_eur=str(net.quantize(Decimal('.01'))), holding_days=days,
                 exit_on=session.isoformat(),
                 early_exit=row['early_exit'], downside=row['downside'], score=str(round(score, 4)),

@@ -14,7 +14,8 @@ from .momentum_inputs import decision_date
 from .portfolio import number
 from .research import (
     CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, XETRA_PILOT_SCOPE,
-    cash_equity, cash_quantity, forecast_digest, scores, timestamp, trading_cost, validate_xetra_forecast, xetra_forecast_quantity,
+    cash_equity, cash_quantity, entry_price_range, forecast_digest, scores, timestamp, trading_cost,
+    validate_xetra_forecast, xetra_forecast_quantity,
 )
 
 
@@ -163,6 +164,24 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         if not ranked or ranked[0][0] < threshold:
             continue
         _, row = ranked[0]
+        planned_quantity = None
+        if forecast is not None:
+            try:
+                reference = number(row['reference_price_eur'], above_zero=True)
+                terms = row['order_terms']
+                fee = costs[terms['fee_schedule']]
+                prior = last_sessions('XETR', day - timedelta(days=1), OPENING_COST_LOOKBACK)
+                if (timestamp(terms['available_at']) > cutoff
+                        or terms['opening_cost_sessions'] != [str(session) for session in prior]
+                        or not date.fromisoformat(fee['effective']) <= day <= date.fromisoformat(fee['verified_through'])):
+                    raise ValueError('Missing cost model at the signal cutoff')
+                planned_quantity = xetra_forecast_quantity(reference, forecast, size, terms, fee,
+                                                           number(row['minimum'], above_zero=True))
+            except (ValueError, KeyError, TypeError, ArithmeticError):
+                issues.append('Missing verified Xetra order terms at the decision cutoff')
+                break
+            if not planned_quantity:
+                continue
         series = bars.get(row['provider_symbol'], [])
         future = [(time, point) for time, point in series if cutoff < time]
         if xetra_pilot and (not future or future[0][0].date() != day
@@ -182,32 +201,15 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             issues.append('Opening price unreasonably delayed')
             continue
         deadline = opened + timedelta(days=horizon)
-        if forecast is not None:
-            try:
-                reference = number(row['reference_price_eur'], above_zero=True)
-                price = number(entry['open'], above_zero=True)
-            except (ValueError, KeyError, TypeError, ArithmeticError):
-                issues.append('Missing verified Xetra entry range evidence')
-                break
-            if not reference * Decimal('0.99') <= price <= reference * Decimal('1.01'):
-                continue
-        # Size at the raw entry price, then reconcile shares across corporate actions.
+        # Check the opening against the predeclared order before looking for any exit.
         try:
             if not entry['liquidity_ok']:
                 raise ValueError('Entry liquidity is unsupported')
             price = number(entry['open'], above_zero=True)
-            planned_quantity = None
             if forecast is not None:
-                terms = row['order_terms']
-                fee = costs[terms['fee_schedule']]
-                prior = last_sessions('XETR', day - timedelta(days=1), OPENING_COST_LOOKBACK)
-                if (timestamp(terms['available_at']) > cutoff
-                        or terms['opening_cost_sessions'] != [str(session) for session in prior]
-                        or not date.fromisoformat(fee['effective']) <= day <= date.fromisoformat(fee['verified_through'])):
-                    raise ValueError('Missing cost model at the signal cutoff')
-                planned_quantity = xetra_forecast_quantity(reference, forecast, size, terms, fee,
-                                                           number(row['minimum'], above_zero=True))
-                if not planned_quantity:
+                low, high = entry_price_range(reference)
+                impact = number(entry['costs']['half_spread']) + number(entry['costs']['slippage'])
+                if not low <= price * (1 + impact) <= high:
                     continue
             entry_fx = number(entry['fx_eur'], above_zero=True)
             step = number(row['quantity_step'], above_zero=True)
@@ -216,13 +218,17 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                 return trading_cost(gross, entry['prior_monthly_turnover_eur'], row['currency'],
                                     costs[entry['fee_schedule']], entry['costs'])
 
-            quantity = cash_quantity(size, price * entry_fx, step, cost)
-            if planned_quantity is not None:
-                quantity = min(quantity, planned_quantity)
+            quantity = (planned_quantity if planned_quantity is not None else
+                        cash_quantity(size, price * entry_fx, step, cost))
             if not quantity or quantity * price < number(row['minimum'], above_zero=True):
                 issues.append('Cash budget did not support the historical order minimum')
                 continue
             if xetra_pilot and quantity > number(entry['opening_book']['ask_quantity'], above_zero=True):
+                continue
+            entry_gross = quantity * price * entry_fx
+            entry_cost = cost(entry_gross)
+            invested = entry_gross + entry_cost
+            if invested > size:
                 continue
             exit_event = next(((time, point) for time, point in future[1:]
                                if time.date() >= deadline or point.get('delisting_settlement') is True), None)
@@ -241,9 +247,6 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             if xetra_pilot and (closed > scheduled_exit if settlement else closed != scheduled_exit):
                 issues.append('Missing the scheduled Xetra exit session')
                 break
-            entry_gross = quantity * price * entry_fx
-            entry_cost = cost(entry_gross)
-            invested = entry_gross + entry_cost
             entry_factor = number(entry['share_factor'], above_zero=True) if xetra_pilot else Decimal(1)
             exit_factor = number(exit_bar['share_factor'], above_zero=True) if xetra_pilot else Decimal(1)
             exit_quantity = quantity * exit_factor / entry_factor
