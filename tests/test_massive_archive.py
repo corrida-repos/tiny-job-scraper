@@ -9,7 +9,9 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from pm_scraper.investment.envelope import decrypt_payload
-from pm_scraper.investment.massive_archive import DOMAIN, MAX_PACKET_BYTES, collect, validate_session
+from pm_scraper.investment.massive_archive import (
+    DOMAIN, MAX_PACKET_BYTES, collect, listing_cursor, listing_pages, validate_session,
+)
 from pm_scraper.investment.massive_check import NEW_YORK
 
 
@@ -48,3 +50,23 @@ class ArchiveTests(unittest.TestCase):
             validate_session(fixture(DAY, [row, row]), DAY)
         with self.assertRaises(ValueError):
             validate_session(fixture(date(2025, 1, 3)), DAY)
+
+    def test_only_accepts_a_cursor_for_the_authenticated_listing_endpoint(self):
+        prefix = 'https://api.massive.com/v3/reference/tickers'
+        self.assertEqual(listing_cursor(prefix + '?cursor=fixture'), 'fixture')
+        for url in (prefix + '?cursor=fixture&apiKey=other', prefix + '?cursor=a&cursor=b',
+                    'https://different.example/v3/reference/tickers?cursor=fixture'):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                listing_cursor(url)
+
+    @patch('pm_scraper.investment.massive_archive.sleep')
+    @patch('pm_scraper.investment.massive_archive.fetch_session')
+    def test_listing_snapshot_checks_all_pages_for_duplicate_symbols(self, fetch_session, _sleep):
+        row = {'ticker': 'FIXTURE', 'type': 'CS', 'active': True, 'market': 'stocks', 'locale': 'us'}
+        last_page = {'status': 'OK', 'count': 1, 'results': [row]}
+        first_page = dict(last_page, next_url='https://api.massive.com/v3/reference/tickers?cursor=fixture')
+        fetch_session.side_effect = [json.dumps(first_page).encode(), json.dumps(last_page).encode()]
+        with self.assertRaises(ValueError):
+            list(listing_pages('fixture-token', DAY))
+        self.assertEqual(fetch_session.call_args_list[0].args[2]['date'], str(DAY))
+        self.assertEqual(fetch_session.call_args_list[1].args[2], {'cursor': 'fixture'})

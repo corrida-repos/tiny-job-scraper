@@ -9,18 +9,24 @@ import os
 from pathlib import Path
 from time import sleep
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from pm_scraper.actions_runner import key_bytes
 from .calendar import sessions_between
 from .envelope import encrypt_payload, write_private
-from .massive_check import NEW_YORK, request_payload, results
+from .massive_check import HOST, NEW_YORK, request_payload, results
 
 
 DOMAIN = b'corrida-massive-grouped-archive-v1'
+LISTINGS_DOMAIN = b'corrida-massive-listings-archive-v1'
 MAX_PACKET_BYTES = 60_000_000
 MAX_SESSION_BYTES = 4_000_000
 PARAMS = {'adjusted': 'false', 'include_otc': 'false'}
+LISTINGS_PATH = '/v3/reference/tickers'
+LISTINGS_PARAMS = {'market': 'stocks', 'locale': 'us', 'type': 'CS', 'active': 'true',
+                   'limit': '1000', 'sort': 'ticker', 'order': 'asc'}
+MAX_LISTING_PAGES = 12
 
 
 def validate_session(payload: bytes, session: date) -> None:
@@ -41,44 +47,90 @@ def validate_session(payload: bytes, session: date) -> None:
         seen.add(ticker)
 
 
-def fetch_session(api_key: str, path: str) -> bytes:
+def fetch_session(api_key: str, path: str, params: dict = PARAMS) -> bytes:
     try:
-        return request_payload(api_key, path, PARAMS, limit=MAX_SESSION_BYTES)
+        return request_payload(api_key, path, params, limit=MAX_SESSION_BYTES)
     except HTTPError as error:
         if error.code != 429:
             raise
         sleep(60)
-    return request_payload(api_key, path, PARAMS, limit=MAX_SESSION_BYTES)
+    return request_payload(api_key, path, params, limit=MAX_SESSION_BYTES)
 
 
-def collect(api_key: str, key: bytes, start: date, end: date, output: Path) -> int:
+def listing_cursor(url: str) -> str:
+    parsed = urlsplit(url)
+    query = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=4)
+    if (parsed.scheme != 'https' or parsed.netloc != HOST or parsed.path != LISTINGS_PATH
+            or parsed.fragment or set(query) != {'cursor'} or len(query['cursor']) != 1
+            or not query['cursor'][0] or len(query['cursor'][0]) > 4096):
+        raise ValueError('Unsafe Massive listing continuation')
+    return query['cursor'][0]
+
+
+def listing_pages(api_key: str, session: date):
+    seen_tickers, seen_cursors = set(), set()
+    params = LISTINGS_PARAMS | {'date': str(session)}
+    for page in range(1, MAX_LISTING_PAGES + 1):
+        payload = fetch_session(api_key, LISTINGS_PATH, params)
+        response = json.loads(payload)
+        rows = response.get('results')
+        if (response.get('status') != 'OK' or not isinstance(rows, list) or not rows
+                or response.get('count') != len(rows)):
+            raise ValueError('Missing or incomplete Massive listing page')
+        for row in rows:
+            ticker = row.get('ticker')
+            if (not isinstance(ticker, str) or not ticker or ticker in seen_tickers
+                    or row.get('type') != 'CS' or row.get('active') is not True
+                    or row.get('market') != 'stocks' or row.get('locale') != 'us'):
+                raise ValueError('Unexpected or duplicate Massive listing')
+            seen_tickers.add(ticker)
+        yield f'{session}-listings-{page:02d}.json', LISTINGS_PATH, payload
+        if not response.get('next_url'):
+            return
+        cursor = listing_cursor(response['next_url'])
+        if cursor in seen_cursors:
+            raise ValueError('Repeated Massive listing continuation')
+        seen_cursors.add(cursor)
+        params = {'cursor': cursor}
+        sleep(13)
+    raise ValueError('Massive listing snapshot exceeds the page limit')
+
+
+def daily_prices(api_key: str, session: date):
+    path = f'/v2/aggs/grouped/locale/us/market/stocks/{session}'
+    payload = fetch_session(api_key, path)
+    validate_session(payload, session)
+    yield f'{session}.json', path, payload
+
+
+def collect(api_key: str, key: bytes, start: date, end: date, output: Path, *, listings=False) -> int:
     if not start <= end < datetime.now(NEW_YORK).date() or end - start > timedelta(days=70):
         raise ValueError('Choose a range of up to 71 past calendar days')
     sessions = list(sessions_between('XNYS', start, end))
-    if not 1 <= len(sessions) <= 50:
-        raise ValueError('Choose a range containing 1 to 50 completed US market sessions')
+    if not 1 <= len(sessions) <= (4 if listings else 50):
+        raise ValueError('The request exceeds the session limit for this packet type')
     if output.exists():
         raise FileExistsError('Archive output already exists')
     packet = BytesIO()
-    manifest = {'market_calendar': 'XNYS', 'parameters': PARAMS, 'sessions': []}
+    fetch = listing_pages if listings else daily_prices
+    manifest = {'market_calendar': 'XNYS', 'parameters': LISTINGS_PARAMS if listings else PARAMS,
+                'sessions': []}
     with ZipFile(packet, 'w', compression=ZIP_DEFLATED, compresslevel=5) as archive:
         for index, session in enumerate(sessions):
             if index:
                 sleep(13)
-            path = f'/v2/aggs/grouped/locale/us/market/stocks/{session}'
-            payload = fetch_session(api_key, path)
-            validate_session(payload, session)
-            name = f'{session}.json'
-            archive.writestr(name, payload)
-            manifest['sessions'].append({
-                'session': str(session), 'path': path, 'file': name,
-                'fetched_at': datetime.now(timezone.utc).isoformat(),
-                'sha256': sha256(payload).hexdigest(),
-            })
-            if packet.tell() > MAX_PACKET_BYTES:
-                raise ValueError('Research packet is too large')
+            for name, path, payload in fetch(api_key, session):
+                archive.writestr(name, payload)
+                manifest['sessions'].append({
+                    'session': str(session), 'path': path, 'file': name,
+                    'fetched_at': datetime.now(timezone.utc).isoformat(),
+                    'sha256': sha256(payload).hexdigest(),
+                })
+                if packet.tell() > MAX_PACKET_BYTES:
+                    raise ValueError('Research packet is too large')
         archive.writestr('manifest.json', json.dumps(manifest, sort_keys=True))
-    write_private(output, encrypt_payload(packet.getvalue(), key, DOMAIN, MAX_PACKET_BYTES))
+    domain = LISTINGS_DOMAIN if listings else DOMAIN
+    write_private(output, encrypt_payload(packet.getvalue(), key, domain, MAX_PACKET_BYTES))
     return len(sessions)
 
 
@@ -87,6 +139,7 @@ def main() -> int:
     parser.add_argument('--start', type=date.fromisoformat, required=True)
     parser.add_argument('--end', type=date.fromisoformat, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--listings', action='store_true', help='Archive dated active common-share listings')
     args = parser.parse_args()
     api_key = os.environ.get('MASSIVE_API_KEY', '').strip()
     if not api_key or not os.environ.get('STATE_ENCRYPTION_KEY'):
@@ -94,7 +147,7 @@ def main() -> int:
         return 1
     try:
         count = collect(api_key, key_bytes(os.environ['STATE_ENCRYPTION_KEY']),
-                        args.start, args.end, args.output)
+                        args.start, args.end, args.output, listings=args.listings)
     except HTTPError as error:
         print(f'Massive data archive request returned HTTP {error.code}.')
     except (TimeoutError, URLError):

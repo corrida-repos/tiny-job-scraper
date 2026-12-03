@@ -11,6 +11,10 @@ on:
         description: Last US trading date (YYYY-MM-DD)
         type: string
         required: true
+      listings:
+        description: Archive dated common-share listings for up to four sessions
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,9 +42,14 @@ jobs:
           STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
           START: ${{ inputs.start }}
           END: ${{ inputs.end }}
+          LISTINGS: ${{ inputs.listings }}
           PYTHONPATH: src
         run: |
-          python -m pm_scraper.investment.massive_archive \
+          options=()
+          if [[ "$LISTINGS" == "true" ]]; then
+            options+=(--listings)
+          fi
+          python -m pm_scraper.investment.massive_archive "${options[@]}" \
             --start="$START" --end="$END" --output "$RUNNER_TEMP/massive-sessions.enc"
       - uses: actions/upload-artifact@v4
         with:
