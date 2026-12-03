@@ -57,7 +57,10 @@ def parse_references(payload: bytes, start: date, end: date) -> UsdEurReferences
     return UsdEurReferences(dates, tuple(rates[day] for day in dates))
 
 
-def fetch_references(start: date, end: date) -> UsdEurReferences:
+def fetch_reference_csv(start: date, end: date) -> bytes:
     params = urlencode({'startPeriod': str(start), 'endPeriod': str(end), 'format': 'csvdata'})
-    payload = read_url(f'https://{HOST}/service/data/EXR/{SERIES}?{params}', hosts={HOST}, limit=750_000)
-    return parse_references(payload, start, end)
+    return read_url(f'https://{HOST}/service/data/EXR/{SERIES}?{params}', hosts={HOST}, limit=750_000)
+
+
+def fetch_references(start: date, end: date) -> UsdEurReferences:
+    return parse_references(fetch_reference_csv(start, end), start, end)
