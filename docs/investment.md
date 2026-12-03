@@ -259,6 +259,12 @@ cursor until the snapshot is complete and rejects duplicate tickers across
 pages. Listing packets use a separate encryption domain. Their classification
 is one input to purchase eligibility. Stock suspensions, venue and share
 identity still need to be checked as part of the strategy.
+Enable **backfill** for a range of up to 381 calendar days. The workflow
+seals prices in 25-session packets. With **listings** enabled it captures
+the final session of each week in four-snapshot packets. It spaces requests
+to stay below the free API rate limit. A failed run can still publish fully
+sealed packets so a retry can start after the last completed packet. The
+data compiler must check every required session before scoring.
 
 **J-Quants Free was ruled out as a standalone source.** Its two years of
 delayed data include a dated security master. A 12-week delay makes the

@@ -51,9 +51,11 @@ def fetch_session(api_key: str, path: str, params: dict = PARAMS) -> bytes:
     try:
         return request_payload(api_key, path, params, limit=MAX_SESSION_BYTES)
     except HTTPError as error:
-        if error.code != 429:
+        if error.code != 429 and error.code not in (500, 502, 503, 504):
             raise
-        sleep(60)
+        sleep(60 if error.code == 429 else 13)
+    except (TimeoutError, URLError):
+        sleep(13)
     return request_payload(api_key, path, params, limit=MAX_SESSION_BYTES)
 
 
@@ -109,6 +111,30 @@ def collect(api_key: str, key: bytes, start: date, end: date, output: Path, *, l
     sessions = list(sessions_between('XNYS', start, end))
     if not 1 <= len(sessions) <= (4 if listings else 50):
         raise ValueError('The request exceeds the session limit for this packet type')
+    return seal_sessions(api_key, key, sessions, output, listings=listings)
+
+
+def collect_range(api_key: str, key: bytes, start: date, end: date, directory: Path, *, listings=False) -> int:
+    if not start <= end < datetime.now(NEW_YORK).date() or end - start > timedelta(days=380):
+        raise ValueError('Choose a range of up to 381 past calendar days')
+    sessions = list(sessions_between('XNYS', start, end))
+    if listings:
+        sessions = list({day.isocalendar()[:2]: day for day in sessions}.values())
+    if not sessions:
+        raise ValueError('The requested range contains no US market sessions')
+    directory.mkdir(mode=0o700, exist_ok=False)
+    prefix, size = ('listings', 4) if listings else ('prices', 25)
+    for index in range(0, len(sessions), size):
+        if index:
+            sleep(13)
+        chunk = sessions[index:index + size]
+        output = directory / f'{prefix}-{chunk[0]}-{chunk[-1]}.enc'
+        seal_sessions(api_key, key, chunk, output, listings=listings)
+        print(f'Sealed an encrypted {prefix} packet for {chunk[0]} through {chunk[-1]}.', flush=True)
+    return len(sessions)
+
+
+def seal_sessions(api_key: str, key: bytes, sessions: list[date], output: Path, *, listings: bool) -> int:
     if output.exists():
         raise FileExistsError('Archive output already exists')
     packet = BytesIO()
@@ -130,7 +156,10 @@ def collect(api_key: str, key: bytes, start: date, end: date, output: Path, *, l
                     raise ValueError('Research packet is too large')
         archive.writestr('manifest.json', json.dumps(manifest, sort_keys=True))
     domain = LISTINGS_DOMAIN if listings else DOMAIN
-    write_private(output, encrypt_payload(packet.getvalue(), key, domain, MAX_PACKET_BYTES))
+    temporary = output.with_name(output.name + '.tmp')
+    write_private(temporary, encrypt_payload(packet.getvalue(), key, domain, MAX_PACKET_BYTES))
+    os.link(temporary, output)
+    temporary.unlink()
     return len(sessions)
 
 
@@ -138,7 +167,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--start', type=date.fromisoformat, required=True)
     parser.add_argument('--end', type=date.fromisoformat, required=True)
-    parser.add_argument('--output', type=Path, required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--output', type=Path)
+    target.add_argument('--batch-directory', type=Path)
     parser.add_argument('--listings', action='store_true', help='Archive dated active common-share listings')
     args = parser.parse_args()
     api_key = os.environ.get('MASSIVE_API_KEY', '').strip()
@@ -146,8 +177,11 @@ def main() -> int:
         print('The Massive API key and archive encryption key are required.')
         return 1
     try:
-        count = collect(api_key, key_bytes(os.environ['STATE_ENCRYPTION_KEY']),
-                        args.start, args.end, args.output, listings=args.listings)
+        key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
+        if args.batch_directory:
+            count = collect_range(api_key, key, args.start, args.end, args.batch_directory, listings=args.listings)
+        else:
+            count = collect(api_key, key, args.start, args.end, args.output, listings=args.listings)
     except HTTPError as error:
         print(f'Massive data archive request returned HTTP {error.code}.')
     except (TimeoutError, URLError):
