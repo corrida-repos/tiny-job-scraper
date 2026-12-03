@@ -1,7 +1,12 @@
 name: Investment frozen holdout evaluation
+run-name: ${{ inputs.plan_sha256 != '' && format('Freeze Xetra holdout {0}', inputs.plan_sha256) || 'Investment frozen holdout evaluation' }}
 on:
   workflow_dispatch:
     inputs:
+      plan_sha256:
+        description: 'Register a Xetra holdout plan digest before its test window'
+        type: string
+        required: false
       research_input_sha256:
         description: 'Build from a pinned encrypted Xetra review packet'
         type: string
@@ -11,10 +16,24 @@ on:
 permissions:
   contents: read
 jobs:
+  register:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.plan_sha256 != '' && inputs.research_input_sha256 == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Record a frozen plan digest
+        env:
+          PLAN_SHA256: ${{ inputs.plan_sha256 }}
+        run: |
+          [[ "$PLAN_SHA256" =~ ^[0-9a-f]{64}$ ]]
   challengers:
-    if: github.ref == 'refs/heads/main' && inputs.research_input_sha256 == '' && vars.INVESTMENT_BACKTESTS_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && inputs.research_input_sha256 == '' && inputs.plan_sha256 == '' && vars.INVESTMENT_BACKTESTS_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,6 +48,8 @@ jobs:
           INVESTMENT_HOLDOUT_ENCRYPTION_KEY: ${{ secrets.INVESTMENT_HOLDOUT_ENCRYPTION_KEY }}
           DATASET_SHA256: ${{ vars.INVESTMENT_HOLDOUT_SHA256 }}
           HOLDOUT_START: ${{ vars.INVESTMENT_HOLDOUT_START }}
+          HOLDOUT_REGISTRATION_RUN_ID: ${{ vars.INVESTMENT_HOLDOUT_REGISTRATION_RUN_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
           HOLDOUT_END: ${{ vars.INVESTMENT_HOLDOUT_END }}
           AGE_RECIPIENT: ${{ vars.INVESTMENT_BACKUP_AGE_RECIPIENT }}
           PYTHONPATH: src
@@ -45,7 +66,7 @@ jobs:
           retention-days: 30
 
   compile:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.research_input_sha256 != ''
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.research_input_sha256 != '' && inputs.plan_sha256 == ''
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:

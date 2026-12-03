@@ -32,6 +32,9 @@ class XetraForecastTests(unittest.TestCase):
                            'horizon_days': 7, 'budget_eur': '250', 'minimum_score': '0.5',
                            'test_start': '2026-06-01', 'test_end': '2026-11-30',
                            'issues': [], 'metrics': {'observations': 20, 'excess_return': '.03'}}
+        self.evaluation.update(holdout_plan_sha256='e' * 64, registration={
+            'run_id': '123', 'plan_sha256': 'e' * 64, 'registered_at': '2026-05-20T08:30:00Z',
+        })
         self.promotion = {
             'version': 'momentum-v1', 'minimum_score': '0.5', 'holding_days': 7,
             'independent_test_report': 'https://example.test/fixture', 'forecast': dict(FORECAST),
@@ -63,6 +66,14 @@ class XetraForecastTests(unittest.TestCase):
         self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
         self.promotion['forecast']['training_end'] = '2026-06-01'
         self.evaluation['forecast_sha256'] = forecast_digest(self.promotion['forecast'])
+        self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
+
+    def test_promotion_rejects_mismatched_or_retrospective_plan_registration(self):
+        registration = self.evaluation['registration']
+        registration['registered_at'] = '2026-06-01T01:00:00Z'
+        self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
+        registration['registered_at'] = '2026-05-20T08:30:00Z'
+        registration['plan_sha256'] = 'f' * 64
         self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
 
     @staticmethod

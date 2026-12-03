@@ -9,6 +9,7 @@ from statistics import mean, median, pstdev
 
 from .calendar import last_sessions, next_session, session_bounds, sessions_between
 from .execution_evidence import OPENING_COST_LOOKBACK
+from .holdout_registration import plan_digest
 from .momentum_inputs import decision_date
 from .portfolio import number
 from .research import (
@@ -326,6 +327,9 @@ def evaluate_frozen(raw, *, expected_sha256, start, end):
     threshold = number(plan['minimum_score'])
     forecast = None
     forecast_metadata = {}
+    if data.get('dataset_scope') == XETRA_PILOT_SCOPE:
+        forecast_metadata.update(holdout_plan_sha256=plan_digest(plan),
+                                 research_through=data['research_through'])
     if data.get('dataset_scope') == XETRA_PILOT_SCOPE and 'forecast' in plan:
         forecast = plan['forecast']
         forecast_metadata['forecast_sha256'] = forecast_digest(forecast)

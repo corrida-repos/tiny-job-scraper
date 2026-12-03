@@ -352,12 +352,18 @@ class XetraPilotDatasetTests(unittest.TestCase):
             digest = log.getvalue().split()[2]
             env = {'DATASET_SHA256': digest, 'GITHUB_SHA': 'a' * 40, 'HOLDOUT_START': str(START),
                    'HOLDOUT_END': str(END), 'INVESTMENT_HOLDOUT_ENCRYPTION_KEY': secret,
-                   'DATASET': 'https://example.test/holdout.enc', 'TOKEN': 'fixture-only'}
+                   'DATASET': 'https://example.test/holdout.enc', 'TOKEN': 'fixture-only',
+                   'GITHUB_REPOSITORY': 'example/test', 'HOLDOUT_REGISTRATION_RUN_ID': '123',
+                   'GITHUB_TOKEN': 'fixture-workflow-token'}
             with (patch.dict(os.environ, env),
-                  patch('pm_scraper.investment.holdout_transport.read_url', return_value=output.read_bytes()) as load):
+                  patch('pm_scraper.investment.holdout_transport.read_url', return_value=output.read_bytes()) as load,
+                  patch('pm_scraper.investment.holdout_transport.verify_registration',
+                        return_value={'run_id': '123'}) as registration):
                 result = evaluate_configured_holdout()
                 self.assertEqual(result['dataset_sha256'], digest)
                 self.assertEqual(result['evaluator_commit'], 'a' * 40)
+                self.assertEqual(result['registration']['run_id'], '123')
+                self.assertEqual(registration.call_args.args[1], '123')
                 self.assertEqual(result['metrics']['observations'], 1)
                 self.assertFalse(result['eligible_for_promotion'])
                 self.assertEqual(load.call_args.kwargs['headers'], {'Authorization': 'Bearer fixture-only'})

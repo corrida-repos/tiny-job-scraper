@@ -11,7 +11,7 @@ from .calendar import next_session, session_bounds
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
-EVALUATION_VERSION = 9
+EVALUATION_VERSION = 10
 XETRA_PILOT_SCOPE = 'xetra-momentum-v1'
 HORIZONS = (7, 30, 90, 180, 365)
 FACTORS = ('fcf_yield', 'roic', 'momentum_126', 'revenue_growth', 'interest_coverage')
@@ -172,7 +172,12 @@ def promotion_valid(promotion, cutoff, order_size_eur, *, universe='xtb'):
         holdout_end = timestamp(evidence['holdout_end'])
         research_cutoff = timestamp(evidence['research_cutoff'])
         if evaluation.get('dataset_scope') == XETRA_PILOT_SCOPE:
-            if not validate_xetra_forecast(promotion['forecast'], evaluation, research_cutoff, holdout_start):
+            registration = evaluation['registration']
+            if (not validate_xetra_forecast(promotion['forecast'], evaluation, research_cutoff, holdout_start)
+                    or registration['plan_sha256'] != evaluation['holdout_plan_sha256']
+                    or not re.fullmatch(r'[a-f0-9]{64}', registration['plan_sha256'])
+                    or not re.fullmatch(r'[1-9]\d*', registration['run_id'])
+                    or not research_cutoff <= timestamp(registration['registered_at']) < holdout_start):
                 return False
         return (research_cutoff < holdout_start < holdout_end < cutoff
                 and evaluation['test_start'] == holdout_start.date().isoformat()

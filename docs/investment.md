@@ -319,7 +319,7 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 9 is required for promotion. Promotion still requires independent
+version 10 is required for promotion. Promotion still requires independent
 review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its
@@ -346,6 +346,27 @@ Use the daily workflow's **capture_market_only** manual input to recover a
 recent session or seed the production archive. It writes the encrypted
 checkpoint through the existing concurrency guard. Email and saved delivery
 metadata are untouched. Leave the input false for an ordinary dry run.
+
+### Register the frozen Xetra plan before the holdout
+
+Once the training analysis is finished, save the exact prospective
+`holdout_plan` object as private JSON, including the frozen forecast. Use
+the current evaluator version to compute its digest:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.holdout_registration /private/plan.json
+gh workflow run investment-backtest.yml --ref main -f plan_sha256=PLAN_SHA256
+```
+
+Record the successful registration run ID in
+`INVESTMENT_HOLDOUT_REGISTRATION_RUN_ID`. GitHub receives only the plan digest
+in this dispatch. The evaluator checks the Actions run and registration job
+on `main`, uses GitHub's creation timestamp, and matches the digest against
+the plan in the encrypted dataset. The creation timestamp must fall after
+the recorded research window and before the first holdout date at Lisbon
+midnight. A late or unmatched registration cannot support promotion.
+Independent review still checks that selection was frozen and that earlier
+registrations or test results did not influence the chosen plan.
 
 ### Build from the encrypted checkpoint in GitHub Actions
 
