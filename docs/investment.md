@@ -292,7 +292,11 @@ version 5 is required for promotion. Promotion still requires independent
 review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its
-headlines and observed listing changes identify events to investigate. A missing
+headlines and observed listing changes identify events to investigate. The
+official instrument reference also supplies a dated cum/ex indicator. A
+cum flag points to the next Xetra session and an ex flag points to the
+effective session. These signals establish that an adjustment requires
+review without assigning cash or share terms. A missing
 listing may reflect a halt or reference change. A deletion notice cannot establish
 terminal value. Review independent exchange, issuer or authoritative settlement
 documents before recording holdings adjustments, distributions or proceeds.

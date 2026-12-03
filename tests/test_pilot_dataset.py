@@ -258,3 +258,14 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.record_decisions()
         result = self.evaluate()
         self.assertIn(ENTRY + ' · Missing reviewed Xetra screening results', result['issues'])
+
+    def test_reference_cum_ex_flags_identify_one_adjustment_across_a_weekend(self):
+        for snapshot in self.snapshots:
+            day = snapshot['price_session']
+            indicator = {'2026-11-13': 'C', EXIT: 'E'}.get(day, '')
+            snapshot.update(listing_source=SOURCE, listing_effective_date=day,
+                            listings={SYMBOL: {'active': True, 'cum_ex_indicator': indicator}})
+        dataset = self.compile()
+        lead, = dataset['corporate_action_leads']
+        self.assertEqual((lead['kind'], lead['date']), ('cum_ex', EXIT))
+        self.assertIn(EXIT + ' · Incomplete corporate-action review for ' + SYMBOL, self.evaluate()['issues'])

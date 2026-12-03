@@ -1,9 +1,10 @@
 """Find exchange notices and reference changes that require outcome review."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 import re
 from zoneinfo import ZoneInfo
 
+from .calendar import next_session
 from .execution_evidence import NEWS_HOST
 from .research import timestamp
 
@@ -62,6 +63,11 @@ def collect_leads(snapshots, symbols):
             previous = previous_listings.get(symbol)
             if previous and previous['active'] and (not current or not current['active']):
                 add(effective, symbol, 'listing_change', source, 'Previously active listing is missing or inactive')
+            indicator = current.get('cum_ex_indicator') if current else None
+            if indicator in {'C', 'E'}:
+                expected = next_session('XETR', effective + timedelta(days=indicator == 'C'))
+                if expected is not None:
+                    add(expected, symbol, 'cum_ex', source, 'Xetra reference flags a capital adjustment or distribution')
             if current and current.get('last_trading_day'):
                 last_day = date.fromisoformat(current['last_trading_day'])
                 add(last_day, symbol, 'last_trading_day', source, 'Exchange reference lists a final trading date')

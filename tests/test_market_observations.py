@@ -31,6 +31,12 @@ class ObservationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'future'):
             read_listings(LISTINGS.replace(b'02.12.2026', b'03.12.2026'), NOW)
 
+    def test_preserves_exchange_cum_ex_indicator(self):
+        payload = ('Market:;XETR\nDate Last Update:;02.12.2026\n' +
+                   HEADER.rstrip('\n') + ';CUM/EX Indicator\n' + ROW.rstrip('\n') + ';C\n').encode()
+        _, listings = read_listings(payload, NOW)
+        self.assertEqual(listings[ISIN]['cum_ex_indicator'], 'C')
+
     def test_archive_preserves_first_observation_for_a_session(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'state.sqlite3'

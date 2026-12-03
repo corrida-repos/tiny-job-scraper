@@ -62,7 +62,8 @@ def read_listings(payload, observed_at):
         reference.append({'isin': row['ISIN'], 'ticker': row['Mnemonic'], 'name': row['Instrument'],
                           'active': active, 'first_trading_day': row['First Trading Date'],
                           'last_trading_day': row['Last Trading Date'], 'segment': row['Reporting Market'],
-                          'primary_mic': row['Primary Market MIC Code'], 'instrument_type': row['Instrument Type']})
+                          'primary_mic': row['Primary Market MIC Code'], 'instrument_type': row['Instrument Type'],
+                          'cum_ex_indicator': row.get('CUM/EX Indicator', '').strip()})
     counts = Counter(row['isin'] for row in reference)
     tickers = Counter(row['ticker'] for row in reference)
     return effective, {row['isin']: row for row in reference if counts[row['isin']] == tickers[row['ticker']] == 1}
