@@ -372,6 +372,14 @@ income tax. Special distributions and different domicile require review.
 [FINRA phased fee table](https://www.finra.org/sites/default/files/2024-11/NOF-IMM-EFF-FINRA-2024-019.pdf)
 [IRS dividend withholding](https://www.irs.gov/publications/p515)
 
+The registration run recorded the strategy plan digest before any
+historical outcome was calculated. The data lock binds the eventual
+scoring commit and the encrypted price, listing, action, execution,
+settlement, eligibility and FX packets. The plan registration covers
+the predeclared method. Independent review and the encrypted evaluation
+must still verify the actual input fingerprints.
+[US research plan registration](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47229905487)
+
 The ECB reference adapter verified 264 dated USD-per-EUR observations from
 20 October 2025 through 30 October 2026. A dated rate becomes eligible
 from 17:00 Frankfurt time under the model, with the previous published
