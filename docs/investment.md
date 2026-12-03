@@ -271,6 +271,13 @@ amounts and event dates. A separate review needs to resolve ticker changes,
 mergers, delistings and missing settlement terms. Do not apply a cumulative
 price-adjustment factor that incorporates later corporate actions.
 
+Run **Massive private research audit** with the price and listing archive
+run IDs before using the packets. It downloads ciphertext and checks
+the authenticated archive domains, manifest digests, exact price calendar
+and complete weekly listing page chains in runner memory. Its output is
+a coverage count. It rejects missing and overlapping sessions and does
+not calculate returns or write decrypted files.
+
 **J-Quants Free was ruled out as a standalone source.** Its two years of
 delayed data include a dated security master. A 12-week delay makes the
 free prices stale for daily screening, and cash-dividend history is a
