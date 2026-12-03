@@ -1,0 +1,30 @@
+name: Register US stock research plan
+run-name: Register US holdout plan ${{ inputs.plan_sha256 }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan_sha256:
+        description: Canonical SHA-256 digest of the declared US research plan
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  register:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Record the plan without loading research data
+        env:
+          PLAN_SHA256: ${{ inputs.plan_sha256 }}
+          PYTHONPATH: src
+        run: |
+          python3 -m pm_scraper.investment.us_holdout_lock \
+            --plan config/us-weekly-reversal.json --expected="$PLAN_SHA256"
