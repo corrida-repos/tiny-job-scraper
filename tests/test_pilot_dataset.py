@@ -55,8 +55,9 @@ class XetraPilotDatasetTests(unittest.TestCase):
             raw_price = '100' if day < EXIT else '55'
             factor = '1' if day < EXIT else '2'
             self.snapshots.append({'schema_version': 2, 'exchange': 'XETR', 'price_session': day,
-                                   'benchmark': {'isin': BENCHMARK_ISIN, 'observed_price_bar': {'open_price_eur': '200'}},
-                                   'prices': {SYMBOL: {'open_price_eur': raw_price, 'opened_at': day + 'T08:01:00Z'}},
+                                   'benchmark': {'isin': BENCHMARK_ISIN, 'listing': {'segment': 'XETA'},
+                                                 'observed_price_bar': {'open_price_eur': '200', 'venue': 'XETA'}},
+                                   'prices': {SYMBOL: {'open_price_eur': raw_price, 'opened_at': day + 'T08:01:00Z', 'venue': 'XETA'}},
                                    'price_cutoff': day + 'T18:00:00Z',
                                    'listings': {SYMBOL: {'segment': 'XETA'}},
                                    'execution_evidence': {'order_book': {'opening': {

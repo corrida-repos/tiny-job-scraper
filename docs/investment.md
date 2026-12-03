@@ -148,7 +148,12 @@ The daily workflow also joins
 [Xetra's dated instrument reference](https://www.cashmarket.deutsche-boerse.com/cash-en/trading/Tradable-Instruments-Xetra/)
 to the exchange's completed delayed trade file by ISIN. It captures the EUR
 share listings and their statuses, first and last eligible trades and volume.
-Listings with missing prices remain in the snapshot. The workflow retains
+New research bars match both the ISIN and the exact Xetra on-book segment.
+Cancellations apply only within the trade's segment. Conflicting records
+for one trade ID and conflicting prices at an opening or closing timestamp
+are excluded from the relevant observation. The opening volume records the
+size printed at that opening timestamp. Listings with missing prices remain
+in the snapshot. The workflow retains
 source links, content digests, the quote cutoff and the actual listing
 observation time. Today's reference file cannot establish past listing
 membership. The first snapshot of each session is immutable.
@@ -205,8 +210,8 @@ New snapshots store the regular-session prices and a separate price
 observation for the accumulating iShares Core DAX UCITS ETF
 (`DE0005933931`). The ETF is a large-cap proxy for the German-market pilot.
 Archive observations are raw prices. Verify any splits or other events
-before using the series as a EUR total-return benchmark. Older snapshots
-stay readable and do not count as complete sessions for this pilot. The daily
+before using the series as a EUR total-return benchmark. Older snapshots stay readable. Bars without a verified segment do
+not count toward Xetra momentum warm-up or frozen execution evidence. The daily
 buy section shows progress toward 127 consecutive sessions, the endpoints
 needed for a 126-session return.
 
@@ -314,7 +319,7 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 8 is required for promotion. Promotion still requires independent
+version 9 is required for promotion. Promotion still requires independent
 review.
 
 The public newsboard is a rolling capture and may omit earlier notices. Its

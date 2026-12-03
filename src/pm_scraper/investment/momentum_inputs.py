@@ -74,7 +74,10 @@ def build_signals(snapshots, reviews):
                     archived = sessions[session]
                     if timestamp(archived['recorded_at']) > cutoff:
                         raise ValueError('An archive row was observed after the signal cutoff')
-                    levels.append(reviewed_observation(history[session.isoformat()], archived['prices'][isin], cutoff))
+                    raw = archived['prices'][isin]
+                    if not raw.get('venue') or raw['venue'] != archived['listings'][isin]['segment']:
+                        raise ValueError('Momentum close does not match the listing segment')
+                    levels.append(reviewed_observation(history[session.isoformat()], raw, cutoff))
                 minimum = number(classification['minimum_notional_eur'], above_zero=True)
             except (KeyError, ValueError, TypeError, ArithmeticError, AttributeError):
                 continue

@@ -122,11 +122,12 @@ def archive_session(path, cutoff):
     day, price_source, payload = session_file(cutoff)
     if day != expected:
         raise ValueError('The latest regular Xetra session file is unavailable')
-    eligible = set(listings)
+    segments = {isin: listing['segment'] for isin, listing in listings.items()}
     if benchmark and benchmark['active']:
-        eligible.add(BENCHMARK_ISIN)
+        segments[BENCHMARK_ISIN] = benchmark['segment']
     market_hours = session_bounds('XETR', day)
-    prices = parse_trades(payload, day, cutoff, eligible, session_bars=True, regular_session=market_hours)
+    prices = parse_trades(payload, day, cutoff, segments, session_bars=True,
+                          regular_session=market_hours, segments=segments)
     benchmark_price = prices.pop(BENCHMARK_ISIN, None)
     if not prices:
         raise ValueError('No Xetra prices matched the listing file')
@@ -186,7 +187,10 @@ def research_progress(path, before):
         if stored_day != day.isoformat():
             break
         snapshot = json.loads(zlib.decompress(payload))
-        if snapshot.get('schema_version') != 2 or not (snapshot.get('benchmark') or {}).get('observed_price_bar'):
+        benchmark = snapshot.get('benchmark') or {}
+        bar = benchmark.get('observed_price_bar') or {}
+        listing = benchmark.get('listing') or {}
+        if snapshot.get('schema_version') != 2 or not bar.get('venue') or bar['venue'] != listing.get('segment'):
             break
         streak += 1
     return streak

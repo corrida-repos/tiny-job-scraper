@@ -33,8 +33,8 @@ class BenchmarkWorkbookTests(unittest.TestCase):
     def test_only_same_session_nav_and_fund_returns_enter_formula(self):
         series = read_benchmark_workbook(XML)
         self.assertEqual(series, {'2026-07-31': (Decimal('200'), Decimal('40000'))})
-        snapshot = {'benchmark': {'isin': BENCHMARK_ISIN, 'observed_price_bar': {
-            'open_price_eur': '202', 'opened_at': '2026-07-31T07:01:00Z'}}}
+        snapshot = {'benchmark': {'isin': BENCHMARK_ISIN, 'listing': {'segment': 'XETA'}, 'observed_price_bar': {
+            'open_price_eur': '202', 'venue': 'XETA', 'opened_at': '2026-07-31T07:01:00Z'}}}
         self.assertEqual(Decimal(issuer_benchmark_level(snapshot, date(2026, 7, 31), series)), Decimal('40400'))
         snapshot['benchmark']['observed_price_bar']['opened_at'] = '2026-07-31T07:06:00Z'
         with self.assertRaisesRegex(ValueError, 'regular opening'):

@@ -48,7 +48,7 @@ def daily_file(index, cutoff):
     return day, f'DETR-posttrade-daily-{day}.json.gz'
 
 
-def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_session=None):
+def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_session=None, segments=None):
     trades = defaultdict(dict)
     corrections = defaultdict(set)
     read_bytes = 0
@@ -60,7 +60,8 @@ def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_ses
                 raise ValueError('Xetra file exceeds extraction limits')
             row = json.loads(raw, parse_float=Decimal)
             isin = row.get('instrumentIdentificationCode')
-            if isin not in isins or row.get('venueOfExecution') not in ON_BOOK:
+            venue = row.get('venueOfExecution')
+            if isin not in isins or venue not in ON_BOOK or (segments is not None and segments.get(isin) != venue):
                 continue
             if (row.get('priceCurrency') != 'EUR' or row.get('priceNotation') != 'MONE'
                     or row.get('tradingSystem') != 'CLOB'):
@@ -68,8 +69,8 @@ def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_ses
             trade_id = row.get('transactionIdentificationCode')
             if not isinstance(trade_id, str) or not trade_id:
                 continue
-            quote_time = row['tradingDateAndTime']
-            publish_time = row['publicationDateAndTime']
+            quote_time = row.get('tradingDateAndTime')
+            publish_time = row.get('publicationDateAndTime')
             try:
                 traded = timestamp(quote_time)
                 published = timestamp(publish_time)
@@ -79,8 +80,9 @@ def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_ses
                     and traded.date() == day and traded <= published <= published_by):
                 continue
             flags = set((row.get('flags') or '').replace(',', ' ').split())
+            key = venue, trade_id
             if flags & {'CANC', 'AMND'}:
-                corrections[isin].add(trade_id)
+                corrections[isin].add(key)
             if flags - TRADE_FLAGS:
                 continue
             if regular_session and not regular_session[0] <= traded <= regular_session[1]:
@@ -90,17 +92,27 @@ def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_ses
                 quantity = number(row['quantity'], above_zero=True)
             except (KeyError, ValueError, TypeError, ArithmeticError):
                 continue
-            trades[isin][trade_id] = traded, quote_time, price, quantity
+            trade = traded, quote_time, price, quantity, venue
+            if key in trades[isin] and trades[isin][key] != trade:
+                corrections[isin].add(key)
+            trades[isin][key] = trade
     latest = {}
     for isin, rows in trades.items():
         remaining = rows.keys() - corrections[isin]
         if remaining:
             executions = [rows[trade_id] for trade_id in remaining]
-            _, quoted_at, price, _ = max(executions)
+            close_time, quoted_at, price, _, venue = max(executions)
+            if session_bars and any(trade[0] == close_time and trade[2] != price for trade in executions):
+                continue
             latest[isin] = {'price_eur': price, 'quoted_at': quoted_at}
             if session_bars:
-                _, opened_at, opening_price, _ = min(executions)
-                latest[isin].update(open_price_eur=opening_price, opened_at=opened_at,
+                open_time, opened_at, opening_price, _, _ = min(executions)
+                opening_trades = [trade for trade in executions if trade[0] == open_time]
+                if any(trade[2] != opening_price for trade in opening_trades):
+                    del latest[isin]
+                    continue
+                latest[isin].update(open_price_eur=opening_price, opened_at=opened_at, venue=venue,
+                                    opening_volume=sum(trade[3] for trade in opening_trades),
                                     volume=sum(trade[3] for trade in executions))
     return latest
 

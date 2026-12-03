@@ -59,3 +59,20 @@ class XetraTests(unittest.TestCase):
             self.assertIn(ISIN, fetch_references(CUTOFF, {ISIN}))
         self.assertEqual(read.call_args.args[0],
                          'https://mfs.deutsche-boerse.com/api/download/DETR-posttrade-daily-2026-12-01.json.gz')
+
+    def test_exact_segment_keeps_other_venues_and_cancellations_out_of_session_bars(self):
+        earlier = dict(ROW, venueOfExecution='XETB', price='99',
+                       tradingDateAndTime='2026-12-01T08:00:00Z',
+                       publicationDateAndTime='2026-12-01T08:00:00Z')
+        cancelled_elsewhere = dict(ROW, venueOfExecution='XETB', flags='CANC')
+        rows = parse_trades(trades(earlier, ROW, cancelled_elsewhere, ROW), DAY, CUTOFF, {ISIN},
+                            session_bars=True, segments={ISIN: 'XETA'})
+        self.assertEqual(rows[ISIN]['open_price_eur'], Decimal('120.5'))
+        self.assertEqual(rows[ISIN]['venue'], 'XETA')
+        self.assertEqual(rows[ISIN]['opening_volume'], 10)
+
+    def test_disagreeing_trades_at_same_open_timestamp_are_unresolved(self):
+        same_open = dict(ROW, price='105', transactionIdentificationCode='other')
+        rows = parse_trades(trades(ROW, same_open), DAY, CUTOFF, {ISIN},
+                            session_bars=True, segments={ISIN: 'XETA'})
+        self.assertNotIn(ISIN, rows)

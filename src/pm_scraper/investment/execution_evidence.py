@@ -183,7 +183,8 @@ def opening_quote(snapshot, symbol, day):
             or quoted > timestamp(snapshot['price_cutoff']) - timedelta(minutes=15)):
         raise ValueError('Opening book does not match the archived session and segment')
     raw = snapshot['prices'][symbol]
-    if not regular_open <= timestamp(raw['opened_at']) <= opening_limit:
+    if (raw.get('venue') != book['venue']
+            or not regular_open <= timestamp(raw['opened_at']) <= opening_limit):
         raise ValueError('Opening print is outside the regular opening window')
     price = number(raw['open_price_eur'], above_zero=True)
     bid = number(book['bid_eur'], above_zero=True)

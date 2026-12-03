@@ -25,7 +25,7 @@ class MomentumInputsTests(unittest.TestCase):
                 'recorded_at': recorded.isoformat(), 'listing_observed_at': recorded.isoformat(),
                 'listings': {isin: {'active': True, 'instrument_type': 'CS', 'ticker': 'SAP', 'segment': 'XETA'}},
                 'execution_evidence': {'classifications': classification_fixture(isin, recorded.isoformat(), day_key)},
-                'prices': {isin: {'price_eur': '100', 'quoted_at': close.isoformat()}},
+                'prices': {isin: {'price_eur': '100', 'venue': 'XETA', 'quoted_at': close.isoformat()}},
             })
             reviews[isin][day_key] = {
                 'source': 'https://example.test/review', 'available_at': recorded.isoformat(), 'close_eur': '100',

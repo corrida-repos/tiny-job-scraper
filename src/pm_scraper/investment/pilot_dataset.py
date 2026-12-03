@@ -27,12 +27,19 @@ def cited_source(value):
     return value
 
 
+def benchmark_segment(raw):
+    bar = raw['observed_price_bar']
+    if not bar.get('venue') or bar['venue'] != raw['listing']['segment']:
+        raise ValueError('Benchmark print does not match the exchange listing segment')
+    return bar
+
+
 def benchmark_level(row, snapshot):
     raw = snapshot['benchmark']
     cited_source(row['source'])
     if (raw['isin'] != BENCHMARK_ISIN or row['isin'] != BENCHMARK_ISIN
             or number(row['raw_open_eur'], above_zero=True)
-            != number(raw['observed_price_bar']['open_price_eur'], above_zero=True)):
+            != number(benchmark_segment(raw)['open_price_eur'], above_zero=True)):
         raise ValueError('Reviewed benchmark must match the archived opening observation')
     return str(number(row['total_return_level_eur'], above_zero=True))
 
@@ -140,7 +147,7 @@ def review_decision_days(signals, evidence, sessions):
 
 def issuer_benchmark_level(snapshot, day, observations):
     raw = snapshot['benchmark']
-    bar = raw['observed_price_bar']
+    bar = benchmark_segment(raw)
     opened = timestamp(bar['opened_at'])
     regular_open, regular_close = session_bounds('XETR', day)
     if raw['isin'] != BENCHMARK_ISIN or not regular_open <= opened <= min(
@@ -218,6 +225,7 @@ def compile_dataset(snapshots, reviews, evidence, *, benchmark_workbook=None):
     dataset = {'universe': 'market', 'dataset_scope': XETRA_PILOT_SCOPE, 'research_through': str(through),
                'coverage_start': str(start), 'coverage_end': str(end), 'evidence_issues': issues,
                'corporate_action_leads': leads, 'equity_reference': 'esma-firds',
+               'trade_reference': 'xetra-exact-segment',
                'benchmark': {'name': 'iShares Core DAX EUR accumulating fund proxy',
                              'total_return_eur': True, 'levels': levels, 'sources': benchmark_sources},
                'signals': signals, 'decision_days': decisions, 'bars': bars, 'fees': evidence['fees']}

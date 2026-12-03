@@ -81,7 +81,7 @@ class ExecutionEvidenceTests(unittest.TestCase):
             snapshots[day] = {
                 'recorded_at': closed.isoformat(), 'price_cutoff': closed.isoformat(),
                 'listings': {ISIN: {'segment': 'XETA'}},
-                'prices': {ISIN: {'open_price_eur': '100', 'opened_at': opened.isoformat()}},
+                'prices': {ISIN: {'open_price_eur': '100', 'venue': 'XETA', 'opened_at': opened.isoformat()}},
                 'execution_evidence': {'order_book': {'opening': {'source': 'https://example.test/quote',
                                         'minute': quote, 'books': {ISIN: {
                                             'quoted_at': quote, 'venue': 'XETA', 'bid_eur': '99',

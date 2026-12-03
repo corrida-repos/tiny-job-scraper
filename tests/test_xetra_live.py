@@ -59,7 +59,7 @@ class LocalXetraScreenTests(unittest.TestCase):
                                            'bid_quantity': '10', 'ask_quantity': '10'},
                                 }}},
                             },
-                            'prices': {ISIN: {'price_eur': price, 'quoted_at': close,
+                            'prices': {ISIN: {'price_eur': price, 'quoted_at': close, 'venue': 'XETA',
                                              'open_price_eur': price, 'opened_at': opened.isoformat()}}}
                 db.execute('INSERT INTO research_market_observations VALUES (?, ?, ?)',
                            ('XETR', str(day), zlib.compress(json.dumps(snapshot).encode())))
