@@ -304,7 +304,8 @@ running that period. Keep incomplete November 2025 boundary weeks out.
   prior week's close. Match dated codes to share-class identities. Rank
   the 100 highest by median daily USD turnover across the 20 most recent
   completed sessions, with a price and positive volume required on each
-  session. The turnover filter is a liquidity proxy for the study's
+  session and the same share-class identity in each dated weekly snapshot.
+  The turnover filter is a liquidity proxy for the study's
   large-cap restriction. Resolve ties by share-class identifier.
 - Rank that universe by the lowest corporate-action-adjusted return from
   the close one trading week earlier to the prior week's close.
