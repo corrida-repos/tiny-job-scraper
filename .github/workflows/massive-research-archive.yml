@@ -19,6 +19,10 @@ on:
         description: Split a long range into encrypted packets (weekly when archiving listings)
         type: boolean
         default: false
+      corporate:
+        description: Archive split and cash distribution records for the date range
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,8 +53,15 @@ jobs:
           END: ${{ inputs.end }}
           LISTINGS: ${{ inputs.listings }}
           BACKFILL: ${{ inputs.backfill }}
+          CORPORATE: ${{ inputs.corporate }}
           PYTHONPATH: src
         run: |
+          if [[ "$CORPORATE" == "true" ]]; then
+            [[ "$LISTINGS" == "false" && "$BACKFILL" == "false" ]]
+            python -m pm_scraper.investment.massive_actions \
+              --start="$START" --end="$END" --output "$RUNNER_TEMP/massive-actions.enc"
+            exit
+          fi
           options=()
           if [[ "$LISTINGS" == "true" ]]; then
             options+=(--listings)
@@ -68,6 +79,7 @@ jobs:
           name: encrypted-massive-research-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/massive-sessions.enc
+            ${{ runner.temp }}/massive-actions.enc
             ${{ runner.temp }}/massive-packets/*.enc
           if-no-files-found: warn
           retention-days: 30

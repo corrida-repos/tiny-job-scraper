@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from pm_scraper.investment.envelope import decrypt_payload
 from pm_scraper.investment.massive_archive import (
-    DOMAIN, MAX_PACKET_BYTES, collect, collect_range, listing_cursor, listing_pages, validate_session,
+    DOMAIN, LISTINGS_PATH, MAX_PACKET_BYTES, collect, collect_range, listing_pages, page_cursor, validate_session,
 )
 from pm_scraper.investment.massive_check import NEW_YORK
 
@@ -53,11 +53,11 @@ class ArchiveTests(unittest.TestCase):
 
     def test_only_accepts_a_cursor_for_the_authenticated_listing_endpoint(self):
         prefix = 'https://api.massive.com/v3/reference/tickers'
-        self.assertEqual(listing_cursor(prefix + '?cursor=fixture'), 'fixture')
+        self.assertEqual(page_cursor(prefix + '?cursor=fixture', LISTINGS_PATH), 'fixture')
         for url in (prefix + '?cursor=fixture&apiKey=other', prefix + '?cursor=a&cursor=b',
                     'https://different.example/v3/reference/tickers?cursor=fixture'):
             with self.subTest(url=url), self.assertRaises(ValueError):
-                listing_cursor(url)
+                page_cursor(url, LISTINGS_PATH)
 
     @patch('pm_scraper.investment.massive_archive.sleep')
     @patch('pm_scraper.investment.massive_archive.fetch_session')

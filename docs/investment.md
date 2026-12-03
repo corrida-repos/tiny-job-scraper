@@ -265,6 +265,11 @@ the final session of each week in four-snapshot packets. It spaces requests
 to stay below the free API rate limit. A failed run can still publish fully
 sealed packets so a retry can start after the last completed packet. The
 data compiler must check every required session before scoring.
+Enable **corporate** to capture the split and cash distribution endpoints
+over the requested date range. The packet preserves original ratios, cash
+amounts and event dates. A separate review needs to resolve ticker changes,
+mergers, delistings and missing settlement terms. Do not apply a cumulative
+price-adjustment factor that incorporates later corporate actions.
 
 **J-Quants Free was ruled out as a standalone source.** Its two years of
 delayed data include a dated security master. A 12-week delay makes the

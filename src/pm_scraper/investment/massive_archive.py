@@ -59,13 +59,13 @@ def fetch_session(api_key: str, path: str, params: dict = PARAMS) -> bytes:
     return request_payload(api_key, path, params, limit=MAX_SESSION_BYTES)
 
 
-def listing_cursor(url: str) -> str:
+def page_cursor(url: str, path: str) -> str:
     parsed = urlsplit(url)
     query = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=4)
-    if (parsed.scheme != 'https' or parsed.netloc != HOST or parsed.path != LISTINGS_PATH
+    if (parsed.scheme != 'https' or parsed.netloc != HOST or parsed.path != path
             or parsed.fragment or set(query) != {'cursor'} or len(query['cursor']) != 1
             or not query['cursor'][0] or len(query['cursor'][0]) > 4096):
-        raise ValueError('Unsafe Massive listing continuation')
+        raise ValueError('Unsafe Massive continuation')
     return query['cursor'][0]
 
 
@@ -89,7 +89,7 @@ def listing_pages(api_key: str, session: date):
         yield f'{session}-listings-{page:02d}.json', LISTINGS_PATH, payload
         if not response.get('next_url'):
             return
-        cursor = listing_cursor(response['next_url'])
+        cursor = page_cursor(response['next_url'], LISTINGS_PATH)
         if cursor in seen_cursors:
             raise ValueError('Repeated Massive listing continuation')
         seen_cursors.add(cursor)
@@ -155,12 +155,15 @@ def seal_sessions(api_key: str, key: bytes, sessions: list[date], output: Path, 
                 if packet.tell() > MAX_PACKET_BYTES:
                     raise ValueError('Research packet is too large')
         archive.writestr('manifest.json', json.dumps(manifest, sort_keys=True))
-    domain = LISTINGS_DOMAIN if listings else DOMAIN
+    write_encrypted_packet(packet.getvalue(), key, LISTINGS_DOMAIN if listings else DOMAIN, output)
+    return len(sessions)
+
+
+def write_encrypted_packet(packet: bytes, key: bytes, domain: bytes, output: Path) -> None:
     temporary = output.with_name(output.name + '.tmp')
-    write_private(temporary, encrypt_payload(packet.getvalue(), key, domain, MAX_PACKET_BYTES))
+    write_private(temporary, encrypt_payload(packet, key, domain, MAX_PACKET_BYTES))
     os.link(temporary, output)
     temporary.unlink()
-    return len(sessions)
 
 
 def main() -> int:
