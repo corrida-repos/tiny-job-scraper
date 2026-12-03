@@ -7,6 +7,10 @@ on:
         description: Completed US trading date (YYYY-MM-DD)
         type: string
         required: true
+      history:
+        description: Check historical prices, listings, and corporate actions
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,5 +28,11 @@ jobs:
         env:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           MASSIVE_SESSION: ${{ inputs.session }}
+          MASSIVE_HISTORY: ${{ inputs.history }}
           PYTHONPATH: src
-        run: python3 -m pm_scraper.investment.massive_check -- "$MASSIVE_SESSION"
+        run: |
+          options=()
+          if [[ "$MASSIVE_HISTORY" == "true" ]]; then
+            options+=(--history)
+          fi
+          python3 -m pm_scraper.investment.massive_check "${options[@]}" -- "$MASSIVE_SESSION"
