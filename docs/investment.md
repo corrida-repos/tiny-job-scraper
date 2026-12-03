@@ -247,6 +247,41 @@ provide dated reference evidence. The daily Xetra listing and issuer review
 still cover more recent changes. [ISO classification examples](https://committee.iso.org/sites/tc68/home/news/content-left-area/news-and-updates/add-a-post-5.html)
 
 
+### Build adjusted returns from reviewed corporate actions
+
+The return compiler can replace manually supplied daily total-return levels.
+Each symbol has `start`, `through`, a dated and sourced `classification`
+with the same issuer, security and sector fields used by the signal builder,
+and a `coverage` list of nonoverlapping review intervals. A coverage interval
+has `start`, `through`, HTTPS `source`, and `available_at` at or after the
+session close. Record the evidence that supports coverage on dates without
+an action.
+
+For an effective session with a verified distribution or split, use
+`actions[YYYY-MM-DD]` with `share_multiplier`, `cash_eur_per_prior_share`,
+`available_at`, and HTTPS `source`. Use documented EUR cash per share held
+before the event. When several events share a date, provide reviewed
+combined terms in those same units. The compiler links each prior level by
+`(share_multiplier × close + cash) / previous_close`. It keeps the actual
+availability times of the price, evidence and previous adjustments.
+
+Resolve each exchange lead in the covering interval's `resolved_leads` by
+ID, with an HTTPS `source`, `available_at`, and `outcome` of
+`no_position_effect` or `reflected_in_execution`. The latter requires
+documented action terms. Use the existing settlement process for delistings.
+Supply any dated `order_terms` by session. Missing archive sessions or
+unresolved actions stop the build.
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.adjusted_returns /private/xetra.jsonl \
+  --series /private/reviewed-actions.json --output /private/returns.json
+```
+
+For the encrypted Actions build, pass `--return-series /private/reviewed-actions.json`
+to `research_build pack` in place of `--reviews`. The workflow then calculates
+the levels from its encrypted checkpoint. Corporate-action source coverage
+and the actual payouts still require verified inputs.
+
 ### Compile reviewed execution evidence
 
 To freeze a test for the existing evaluator, compile the same observations and

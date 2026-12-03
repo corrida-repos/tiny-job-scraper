@@ -11,8 +11,9 @@ import zlib
 from .calendar import last_sessions, next_session
 from .momentum_inputs import build_signals, decision_date
 from .observations import MOMENTUM_LOOKBACK
-from .pilot_dataset import cited_source, review_decision_days
+from .pilot_dataset import review_decision_days
 from .research import timestamp, trading_cost
+from .transport import cited_source
 
 MAX_REVIEW_BYTES = 16_000_000
 

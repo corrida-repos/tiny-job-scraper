@@ -5,7 +5,6 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from .benchmark_workbook import (BENCHMARK_ISIN, BENCHMARK_SOURCE, MAX_WORKBOOK, adjusted_open,
                         read_benchmark_workbook)
@@ -16,15 +15,9 @@ from .execution_evidence import opening_quote
 from .momentum_inputs import build_signals, decision_date
 from .portfolio import number
 from .research import XETRA_PILOT_SCOPE, timestamp, trading_cost
+from .transport import cited_source
 
 COST_FIELDS = ('half_spread', 'slippage', 'transaction_tax', 'exchange_fee_eur')
-
-
-def cited_source(value):
-    parsed = urlsplit(value)
-    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
-        raise ValueError('A reviewed HTTPS evidence source is required')
-    return value
 
 
 def benchmark_segment(raw):

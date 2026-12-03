@@ -4,6 +4,13 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+def cited_source(value):
+    parsed = urlsplit(value)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError('A reviewed HTTPS evidence source is required')
+    return value
+
+
 def read_url(url, *, hosts, limit=4_000_000, headers=None, timeout=8, payload=None, prefix=False):
     def validate(target):
         parsed = urlsplit(target)
