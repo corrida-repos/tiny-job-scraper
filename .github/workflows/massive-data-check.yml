@@ -23,11 +23,17 @@ jobs:
   daily-bar:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        if: inputs.execution
+        with:
+          python-version: '3.12'
+      - if: inputs.execution
+        run: python -m pip install -r requirements-actions.txt
       - name: Verify the free stock API
         env:
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
