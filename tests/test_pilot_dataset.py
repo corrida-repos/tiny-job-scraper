@@ -109,6 +109,15 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertEqual(result['issues'], [])
         self.assertEqual(result['metrics']['observations'], 1)
         self.assertAlmostEqual(result['metrics']['annualised_return'], ((1.08 - .0084 / 250) ** (365 / 11)) - 1)
+        trade, = result['execution_ledger']
+        self.assertEqual((trade['entry_quantity'], trade['exit_quantity']), ('2', '4'))
+        self.assertEqual((trade['scheduled_exit'], trade['outcome']), (EXIT, 'scheduled_sale'))
+        self.assertEqual(Decimal(trade['net_pnl_eur']), Decimal('19.9916'))
+        self.assertEqual(Decimal(trade['idle_cash_eur']), Decimal('49.996'))
+        self.assertEqual(trade['benchmark_return'], '0')
+        expected_digest = sha256(json.dumps(result['execution_ledger'], sort_keys=True,
+                                            separators=(',', ':')).encode()).hexdigest()
+        self.assertEqual(result['execution_ledger_sha256'], expected_digest)
         self.assertFalse(result['eligible_for_promotion'])
 
     def test_missing_intended_open_and_wrong_benchmark_do_not_pass(self):
@@ -134,14 +143,14 @@ class XetraPilotDatasetTests(unittest.TestCase):
         return model, top
 
     def test_frozen_forecast_requires_costs_known_at_decision_moment(self):
-        from pm_scraper.investment.research import forecast_digest
+        from pm_scraper.investment.research import research_digest
 
         model, top = self.set_forecast()
         terms = top.pop('order_terms')
         self.assertTrue(self.evaluate()['issues'])
         top['order_terms'] = terms
         result = self.evaluate()
-        self.assertEqual(result['forecast_sha256'], forecast_digest(model))
+        self.assertEqual(result['forecast_sha256'], research_digest(model))
         self.assertEqual(result['issues'], [])
         self.assertEqual(result['metrics']['observations'], 1)
         top['order_terms']['available_at'] = ENTRY + 'T09:00:00Z'
@@ -164,6 +173,10 @@ class XetraPilotDatasetTests(unittest.TestCase):
         self.assertEqual(result['issues'], [])
         self.assertEqual(result['metrics']['observations'], 1)
         self.assertAlmostEqual(result['metrics']['annualised_return'], ((.2 - .004 / 250) ** (365 / 11)) - 1)
+        trade, = result['execution_ledger']
+        self.assertEqual(trade['outcome'], 'delisting_settlement')
+        self.assertIsNone(trade['raw_exit_price'])
+        self.assertEqual(Decimal(trade['net_exit_proceeds_eur']), 0)
 
     def test_scoped_notice_requires_resolution_and_keeps_market_wide_lead(self):
         news = f'https://{NEWS_HOST}/cash-en/Stay-Informed/newsroom/Xetra-Frankfurt-Newsboard'

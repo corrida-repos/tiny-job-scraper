@@ -10,7 +10,7 @@ from unittest.mock import patch
 from pm_scraper.investment.backtest import fit_xetra_forecast
 from pm_scraper.investment.report import BUY_XETRA_REVIEW_MISSING, collect, markdown
 from pm_scraper.investment.research import (
-    EVALUATION_VERSION, XETRA_PILOT_SCOPE, forecast_digest, market_recommendations,
+    EVALUATION_VERSION, XETRA_PILOT_SCOPE, research_digest, market_recommendations,
     promotion_valid, timestamp,
 )
 
@@ -26,13 +26,13 @@ class XetraForecastTests(unittest.TestCase):
     def setUp(self):
         dates = {'research_cutoff': '2026-05-15T21:00:00Z', 'holdout_start': '2026-06-01T00:00:00Z',
                  'holdout_end': '2026-11-30T00:00:00Z'}
-        self.evaluation = {'dataset_scope': XETRA_PILOT_SCOPE, 'forecast_sha256': forecast_digest(FORECAST),
+        self.evaluation = {'dataset_scope': XETRA_PILOT_SCOPE, 'forecast_sha256': research_digest(FORECAST),
                            'dataset_sha256': 'c' * 64, 'evaluator_commit': 'b' * 40, 'version': 'momentum-v1',
                            'universe': 'market', 'mode': 'frozen_holdout', 'evaluation_version': EVALUATION_VERSION,
                            'horizon_days': 7, 'budget_eur': '250', 'minimum_score': '0.5',
                            'test_start': '2026-06-01', 'test_end': '2026-11-30',
                            'issues': [], 'metrics': {'observations': 20, 'excess_return': '.03'}}
-        self.evaluation.update(holdout_plan_sha256='e' * 64, registration={
+        self.evaluation.update(holdout_plan_sha256='e' * 64, execution_ledger_sha256='d' * 64, registration={
             'run_id': '123', 'plan_sha256': 'e' * 64, 'registered_at': '2026-05-20T08:30:00Z',
         })
         self.promotion = {
@@ -65,7 +65,7 @@ class XetraForecastTests(unittest.TestCase):
         self.promotion['forecast']['gross_price_return'] = '.13'
         self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
         self.promotion['forecast']['training_end'] = '2026-06-01'
-        self.evaluation['forecast_sha256'] = forecast_digest(self.promotion['forecast'])
+        self.evaluation['forecast_sha256'] = research_digest(self.promotion['forecast'])
         self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
 
     def test_promotion_rejects_mismatched_or_retrospective_plan_registration(self):
@@ -74,6 +74,9 @@ class XetraForecastTests(unittest.TestCase):
         self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
         registration['registered_at'] = '2026-05-20T08:30:00Z'
         registration['plan_sha256'] = 'f' * 64
+        self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
+        registration['plan_sha256'] = self.evaluation['holdout_plan_sha256']
+        del self.evaluation['execution_ledger_sha256']
         self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
 
     @staticmethod

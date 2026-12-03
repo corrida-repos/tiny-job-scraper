@@ -11,7 +11,7 @@ from .calendar import next_session, session_bounds
 from .portfolio import number
 
 VERSION = 'quality-value-momentum-v1'
-EVALUATION_VERSION = 11
+EVALUATION_VERSION = 12
 XETRA_PILOT_SCOPE = 'xetra-momentum-v1'
 HORIZONS = (7, 30, 90, 180, 365)
 FACTORS = ('fcf_yield', 'roic', 'momentum_126', 'revenue_growth', 'interest_coverage')
@@ -137,8 +137,8 @@ def xetra_forecast_quantity(reference, forecast, budget, terms, fee, minimum):
     return quantity if net > 0 else Decimal(0)
 
 
-def forecast_digest(forecast):
-    return sha256(json.dumps(forecast, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+def research_digest(payload):
+    return sha256(json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
 def validate_xetra_forecast(forecast, evaluation, research_cutoff, holdout_start):
@@ -152,7 +152,7 @@ def validate_xetra_forecast(forecast, evaluation, research_cutoff, holdout_start
             and number(forecast['budget_eur'], above_zero=True) == number(evaluation['budget_eur'], above_zero=True)
             and number(forecast['minimum_score']) == number(evaluation['minimum_score'])
             and number(forecast['gross_price_return'], above_zero=True) > 0
-            and forecast_digest(forecast) == evaluation['forecast_sha256'])
+            and research_digest(forecast) == evaluation['forecast_sha256'])
 
 
 def promotion_valid(promotion, cutoff, order_size_eur, *, universe='xtb'):
@@ -180,6 +180,7 @@ def promotion_valid(promotion, cutoff, order_size_eur, *, universe='xtb'):
             if (not validate_xetra_forecast(promotion['forecast'], evaluation, research_cutoff, holdout_start)
                     or registration['plan_sha256'] != evaluation['holdout_plan_sha256']
                     or not re.fullmatch(r'[a-f0-9]{64}', registration['plan_sha256'])
+                    or not re.fullmatch(r'[a-f0-9]{64}', evaluation['execution_ledger_sha256'])
                     or not re.fullmatch(r'[1-9]\d*', registration['run_id'])
                     or not research_cutoff <= timestamp(registration['registered_at']) < holdout_start):
                 return False

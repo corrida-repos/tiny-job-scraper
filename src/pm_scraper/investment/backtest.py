@@ -14,7 +14,7 @@ from .momentum_inputs import decision_date
 from .portfolio import number
 from .research import (
     CHALLENGERS, EVALUATION_VERSION, HORIZONS, VERSION, XETRA_PILOT_SCOPE,
-    cash_equity, cash_quantity, entry_price_range, forecast_digest, scores, timestamp, trading_cost,
+    cash_equity, cash_quantity, entry_price_range, research_digest, scores, timestamp, trading_cost,
     validate_xetra_forecast, xetra_forecast_quantity,
 )
 
@@ -98,7 +98,7 @@ def xetra_decisions(data, start, end):
 
 
 def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, minimum_score=Decimal(0),
-             forecast=None):
+             forecast=None, audit=False):
     if horizon not in HORIZONS or start <= date.fromisoformat(data['research_through']) or end <= start:
         raise ValueError('Test window overlaps strategy research or is invalid')
     if not data['benchmark']['total_return_eur']:
@@ -118,6 +118,7 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         bars[symbol] = ordered
     costs = data['fees']
     output = []
+    ledger = []
     issues = []
     xetra_pilot = data.get('dataset_scope') == XETRA_PILOT_SCOPE
     if xetra_pilot:
@@ -163,7 +164,7 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
         ranked = scores(candidates, CHALLENGERS[version])
         if not ranked or ranked[0][0] < threshold:
             continue
-        _, row = ranked[0]
+        score, row = ranked[0]
         planned_quantity = None
         if forecast is not None:
             try:
@@ -266,7 +267,8 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
             distributions = number(exit_bar['cumulative_net_cash_eur']) - number(entry['cumulative_net_cash_eur'])
             if exit_value < 0 or distributions < 0:
                 raise ValueError('Execution would require additional cash')
-            pnl = exit_value + distributions * quantity / entry_factor - invested
+            dividend_cash = distributions * quantity / entry_factor
+            pnl = exit_value + dividend_cash - invested
             market_start = number(levels[str(opened)], above_zero=True)
             market_end = number(levels[str(closed)], above_zero=True)
         except (ValueError, KeyError, TypeError, ArithmeticError):
@@ -279,14 +281,32 @@ def evaluate(data, *, horizon, start, end, size=Decimal(250), version=VERSION, m
                        'turnover': float((entry_gross + gross_exit) / size), 'cost_eur': float(entry_cost + exit_cost),
                        'benchmark': float(market_end / market_start - 1),
                        'gross_price_return': (exit_value + exit_cost) / entry_gross - 1})
+        if audit:
+            ledger.append({
+                'instrument': row['provider_symbol'], 'symbol': row.get('market_symbol'),
+                'decision_at': cutoff.isoformat(), 'score': str(score), 'currency': row['currency'],
+                'entry_at': entry_time.isoformat(), 'exit_at': closed_time.isoformat(),
+                'scheduled_exit': str(scheduled_exit) if scheduled_exit else None,
+                'entry_quantity': str(quantity), 'exit_quantity': str(exit_quantity),
+                'raw_entry_price': str(price), 'raw_exit_price': None if settlement else str(exit_bar['open']),
+                'entry_fx_eur': str(entry_fx), 'exit_fx_eur': None if settlement else str(exit_bar['fx_eur']),
+                'entry_cost_eur': str(entry_cost), 'exit_cost_eur': str(exit_cost),
+                'entry_notional_eur': str(entry_gross), 'idle_cash_eur': str(size - invested),
+                'net_exit_proceeds_eur': str(exit_value), 'net_dividend_eur': str(dividend_cash),
+                'outcome': 'delisting_settlement' if settlement else 'scheduled_sale',
+                'net_pnl_eur': str(pnl), 'benchmark_return': str(market_end / market_start - 1),
+                'entry_evidence_source': entry.get('source'), 'exit_evidence_source': exit_bar.get('source'),
+            })
         free_after = closed_time
     metrics = statistics(output, data['benchmark']['name'], (end - start).days, benchmark_wealth)
     if xetra_pilot and output:
         metrics['median_gross_price_return'] = str(median(row['gross_price_return'] for row in output))
-    return {'version': version, 'horizon_days': horizon, 'test_start': start.isoformat(),
-            'test_end': end.isoformat(), 'issues': issues,
-            'metrics': metrics,
-            'eligible_for_promotion': False}
+    result = {'version': version, 'horizon_days': horizon, 'test_start': start.isoformat(),
+              'test_end': end.isoformat(), 'issues': issues, 'metrics': metrics,
+              'eligible_for_promotion': False}
+    if audit:
+        result.update(execution_ledger=ledger, execution_ledger_sha256=research_digest(ledger))
+    return result
 
 
 def fit_xetra_forecast(raw, *, expected_sha256, start, end, horizon, budget, minimum_score):
@@ -335,7 +355,7 @@ def evaluate_frozen(raw, *, expected_sha256, start, end):
                                  research_through=data['research_through'])
     if data.get('dataset_scope') == XETRA_PILOT_SCOPE and 'forecast' in plan:
         forecast = plan['forecast']
-        forecast_metadata['forecast_sha256'] = forecast_digest(forecast)
+        forecast_metadata['forecast_sha256'] = research_digest(forecast)
         evaluation = {**forecast_metadata, 'horizon_days': plan['horizon_days'],
                       'budget_eur': str(budget), 'minimum_score': str(threshold)}
         research_end = timestamp(data['research_through'] + 'T23:59:59Z')
@@ -343,7 +363,8 @@ def evaluate_frozen(raw, *, expected_sha256, start, end):
                                       timestamp(start.isoformat() + 'T00:00:00Z')):
             raise ValueError('Forecast evidence differs from the frozen holdout plan')
     result = evaluate(data, horizon=plan['horizon_days'], start=start, end=end,
-                      size=budget, version=plan['version'], minimum_score=threshold, forecast=forecast)
+                      size=budget, version=plan['version'], minimum_score=threshold, forecast=forecast,
+                      audit=data.get('dataset_scope') == XETRA_PILOT_SCOPE)
     return {
         'mode': 'frozen_holdout', 'dataset_sha256': digest, 'evaluation_version': EVALUATION_VERSION,
         'budget_eur': str(budget), 'minimum_score': str(threshold), 'universe': universe,

@@ -354,7 +354,7 @@ the declared window. The evaluator makes that decision before inspecting
 future executions or settlements. When an eligible order lacks entry or exit
 evidence, the result records the gap and stops scoring subsequent cohorts
 whose eligibility depends on the cash released by that trade. Evaluation
-version 11 is required for promotion. Promotion still requires independent
+version 12 is required for promotion. Promotion still requires independent
 review. For a frozen forecast, the evaluator fixes the order's whole-share
 quantity using the decision-time fee estimates. It checks the opening print
 plus modeled spread and slippage against the recommended entry range.
@@ -808,11 +808,22 @@ digest** printed by the compiler, `INVESTMENT_HOLDOUT_START`,
 recipient above. Enable with `INVESTMENT_BACKTESTS_ENABLED` only after a real
 holdout is ready. The runner authenticates the envelope and verifies the
 digest of the dataset in memory. It uploads only the age-encrypted result.
+
+The encrypted Xetra result includes an `execution_ledger` covering each
+counted cohort. Review the decision, entry and exit timestamps to check
+non-overlap. Check the security, whole-share quantities, modeled costs,
+idle cash, cash distributions, net proceeds, benchmark return and evidence
+links against the pinned source dataset. The ledger records a delisting
+settlement separately from an ordinary sale, including a documented zero.
+The public promotion configuration can retain the result's
+`execution_ledger_sha256` for the reviewer to verify. Keep the detailed
+`execution_ledger` out of the public configuration, commits and logs.
 To reproduce this one run locally, pass `--frozen-sha256 HASH` to the CLI.
 Keep the encrypted workflow result and review the dataset’s independence,
 point-in-time coverage, survivorship and execution assumptions. If promoting
 a strategy manually, record the reviewed workflow result as
-`promotion.evidence.evaluation` and the report reference as
+`promotion.evidence.evaluation` after removing the private ledger rows.
+Record the report reference as
 `promotion.independent_test_report`. For broker-independent buys set `universe: "market"` in both the dataset and
 the predeclared holdout plan. The promotion checks reject an XTB-scoped
 result, research runs, reported execution issues, and changes to the strategy,
