@@ -14,6 +14,10 @@ on:
         description: 'Capture a dated Xetra research session in encrypted state without sending email'
         type: boolean
         default: false
+      xetra_review_sha256:
+        description: 'Import only the encrypted Xetra screen with this SHA-256'
+        type: string
+        required: false
   schedule:
     # Prepare at 04:33 Lisbon and hold delivery until 06:00.
     - cron: '33 4 * * *'
@@ -72,6 +76,9 @@ jobs:
           SEND_EMAIL: ${{ github.event_name == 'schedule' || inputs.send_email }}
           PURGE_DAILY_AUDIT: ${{ inputs.purge_daily_audit }}
           CAPTURE_MARKET_ONLY: ${{ inputs.capture_market_only }}
+          XETRA_REVIEW_SHA256: ${{ inputs.xetra_review_sha256 }}
+          INVESTMENT_XETRA_REVIEW_URL: ${{ secrets.INVESTMENT_XETRA_REVIEW_URL }}
+          INVESTMENT_XETRA_REVIEW_TOKEN: ${{ secrets.INVESTMENT_XETRA_REVIEW_TOKEN }}
           PYTHONPATH: src
         run: |
           git -C ../encrypted-state config user.name github-actions[bot]
@@ -80,6 +87,7 @@ jobs:
           if [ "$SEND_EMAIL" = true ]; then args+=(--send); fi
           if [ "$PURGE_DAILY_AUDIT" = true ]; then args+=(--purge-daily-audit); fi
           if [ "$CAPTURE_MARKET_ONLY" = true ]; then args+=(--capture-market-only); fi
+          if [ -n "$XETRA_REVIEW_SHA256" ]; then args+=(--xetra-review-digest "$XETRA_REVIEW_SHA256"); fi
           python -m pm_scraper.actions_runner --state-checkout ../encrypted-state "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: always()

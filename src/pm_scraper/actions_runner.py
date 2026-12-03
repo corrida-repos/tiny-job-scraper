@@ -218,9 +218,11 @@ def announce_coverage(folder):
 
 
 def execute(checkout, source, output, send=False, freshness_days=None, *, purge_daily_audit=False,
-            capture_market_only=False):
+            capture_market_only=False, xetra_review_digest=None):
     if capture_market_only and (send or purge_daily_audit):
         raise ValueError('Market-only capture cannot send email or alter saved audits')
+    if xetra_review_digest is not None and (send or purge_daily_audit or capture_market_only):
+        raise ValueError('Xetra review intake cannot be combined with other report modes')
     from .criteria import freshness_days as configured_freshness
     freshness_days = configured_freshness(source, freshness_days)
     key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
@@ -249,6 +251,25 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
                 'evidence': sorted(evidence), 'checkpoint_updated': changed,
             })+'\n')
             print(f'Encrypted market archive contains {sessions} dated sessions. No email sent.')
+            return 0
+        if xetra_review_digest is not None:
+            from .investment.review_transport import fetch_review
+            from .investment.xetra_live import store_review
+
+            database = folder/'state.sqlite3'
+            payload = fetch_review(xetra_review_digest, key)
+            policy = json.loads((Path(source)/'config/investment.json').read_text())
+            with database.open('rb') as stream:
+                before = hashlib.file_digest(stream, 'sha256').digest()
+            store_review(database, payload, order_size=policy['order_size_eur'])
+            with database.open('rb') as stream:
+                changed = hashlib.file_digest(stream, 'sha256').digest() != before
+            if changed:
+                persist(folder, checkout, key, 'Stage reviewed Xetra screening evidence '+marker)
+            (output/'summary.json').write_text(json.dumps({
+                'mode': 'xetra_review', 'delivery': 'not_sent', 'checkpoint_updated': changed,
+            })+'\n')
+            print('Reviewed Xetra screening evidence checked. No email sent.')
             return 0
         if purge_daily_audit:
             if remove_daily_audit(folder):
@@ -408,14 +429,19 @@ def main():
     mode.add_argument('--purge-daily-audit', action='store_true', help='Clean the encrypted checkpoint without scraping or sending email')
     mode.add_argument('--capture-market-only', action='store_true',
                       help='Capture Xetra research data into encrypted state without sending email')
+    mode.add_argument('--xetra-review-digest', help='Stage a pinned encrypted Xetra review without sending email')
     p.add_argument('--freshness-days',type=int,choices=range(1,31),default=None,help='One-run override; otherwise use saved criteria')
     args=p.parse_args()
     try:
         return execute(Path(args.state_checkout).resolve(),Path(args.source).resolve(),Path(args.output).resolve(),args.send,args.freshness_days,purge_daily_audit=args.purge_daily_audit,
-                       capture_market_only=args.capture_market_only)
+                       capture_market_only=args.capture_market_only, xetra_review_digest=args.xetra_review_digest)
     except Exception as error:
-        # SMTP/IMAP exceptions can contain account details; never dump them.
-        print('::error::'+safe_error(error),file=sys.stderr)
+        # Provider errors can contain private addresses and tokens.
+        message = safe_error(error)
+        if args.xetra_review_digest is not None and not message.startswith('Missing Actions secret:'):
+            message = ('Xetra review intake failed. Check the encrypted file, digest, '
+                       'screening evidence and cutoff before retrying.')
+        print('::error::'+message,file=sys.stderr)
         return 1
 
 

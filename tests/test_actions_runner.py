@@ -106,6 +106,33 @@ class ActionsRunnerTests(unittest.TestCase):
   with sqlite3.connect(restored/'state.sqlite3') as db:
    self.assertIsNotNone(db.execute("SELECT 1 FROM sqlite_schema WHERE name='research_fixture'").fetchone())
   self.assertEqual(json.loads((self.root/'output/summary.json').read_text())['delivery'],'not_sent')
+ def test_xetra_review_intake_respects_immutable_report_and_never_touches_gmail(self):
+  checkout,source,_=self.run_fixture(attempt={'status':'prepared','message_id':'receipt-fixture'})
+  (source/'config/investment.json').write_text('{"order_size_eur":"250"}')
+  environment={'STATE_ENCRYPTION_KEY':base64.b64encode(self.key).decode(),'GITHUB_RUN_ID':'234'}
+  payload=b'{"private":"review fixture"}'
+  def store(database, actual, *, order_size):
+   self.assertEqual((actual,order_size),(payload,'250'))
+   with sqlite3.connect(database) as db:
+    db.execute('CREATE TABLE IF NOT EXISTS research_fixture (v TEXT)')
+  def checkpoint(folder, _checkout, key, _label):
+   (checkout/'state.enc').write_bytes(seal(folder,key))
+  with patch.dict(os.environ,environment),patch.object(Gmail,'find') as find,patch.object(Gmail,'send') as send, \
+       patch('pm_scraper.investment.review_transport.fetch_review',return_value=payload) as fetch, \
+       patch('pm_scraper.investment.xetra_live.store_review',side_effect=store), \
+       patch('pm_scraper.actions_runner.persist',side_effect=checkpoint) as save:
+   with self.assertRaisesRegex(ValueError,'cannot be combined'):
+    execute(checkout,source,self.root/'output',send=True,xetra_review_digest='a'*64)
+   fetch.assert_not_called()
+   self.assertEqual(execute(checkout,source,self.root/'output',xetra_review_digest='a'*64),0)
+   self.assertEqual(execute(checkout,source,self.root/'retry',xetra_review_digest='a'*64),0)
+  find.assert_not_called();send.assert_not_called();save.assert_called_once()
+  self.assertEqual(json.loads((self.root/'retry/summary.json').read_text()),
+                   {'mode':'xetra_review','delivery':'not_sent','checkpoint_updated':False})
+  self.assertNotIn(payload,(checkout/'state.enc').read_bytes())
+  restored=self.root/'restored-review'
+  unseal((checkout/'state.enc').read_bytes(),restored,self.key)
+  self.assertEqual((restored/'meta.json').read_bytes(),(self.data/'meta.json').read_bytes())
  def run_fixture(self,send=False,attempt=None):
   if attempt:
    (self.data/'meta.json').write_text(json.dumps({'recipient':'test@example.org','attempts':{'123':attempt}}))

@@ -59,14 +59,14 @@ class LocalXetraScreenTests(unittest.TestCase):
                 'common_stock': True, 'issuer_country': 'DE', 'fully_paid_cash_equity': True,
                 'additional_liability': False, 'sector': 'Technology', 'minimum_notional_eur': '1'}
 
-    def store(self, receipt=OBSERVED):
+    def store(self, receipt=OBSERVED, *, checked=False):
         with patch('pm_scraper.investment.xetra_live.datetime', wraps=datetime) as clock:
             clock.now.return_value = datetime.fromisoformat(receipt)
-            store_review(self.database, json.dumps(self.evidence).encode())
+            store_review(self.database, json.dumps(self.evidence).encode(), order_size="250" if checked else None)
 
     def test_builds_actionable_rows_from_archive_and_dated_review(self):
         self.assertIsNone(reviewed_market_rows(self.database, NOW, '250'))
-        self.store()
+        self.store(checked=True)
         [row] = reviewed_market_rows(self.database, NOW, '250')
         self.assertEqual((row['ticker'], row['momentum_126'], row['price']), ('SAP', '1.26', '226'))
         self.assertEqual(row['signal_available_at'], '2026-12-03T04:30:00+00:00')
@@ -83,3 +83,12 @@ class LocalXetraScreenTests(unittest.TestCase):
             db.execute('DELETE FROM research_market_observations WHERE session_date = ?', ('2026-12-02',))
         with self.assertRaisesRegex(ValueError, 'missing consecutive'):
             reviewed_market_rows(self.database, datetime.fromisoformat('2026-12-03T05:50:00Z'), '250')
+
+    def test_checked_intake_leaves_no_review_on_unmatched_rows_or_late_arrival(self):
+        self.evidence['decision']['eligible_isins'] = []
+        with self.assertRaisesRegex(ValueError, 'differs from the reviewed candidates'):
+            self.store(checked=True)
+        self.evidence['decision']['eligible_isins'] = [ISIN]
+        with self.assertRaisesRegex(ValueError, 'report deadline'):
+            self.store(receipt='2026-12-03T06:01:00Z', checked=True)
+        self.assertIsNone(reviewed_market_rows(self.database, NOW, '250'))

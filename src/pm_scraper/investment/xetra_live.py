@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import zlib
 
-from .calendar import last_sessions
+from .calendar import last_sessions, next_session
 from .momentum_inputs import build_signals, decision_date
 from .observations import MOMENTUM_LOOKBACK
 from .pilot_dataset import cited_source, review_decision_days
@@ -17,7 +17,7 @@ from .research import timestamp, trading_cost
 MAX_REVIEW_BYTES = 16_000_000
 
 
-def store_review(database, payload):
+def store_review(database, payload, *, order_size=None):
     if not payload or len(payload) > MAX_REVIEW_BYTES:
         raise ValueError('Xetra screen review exceeds its size limit')
     evidence = json.loads(payload)
@@ -41,6 +41,10 @@ def store_review(database, payload):
             if prior != (digest,):
                 raise ValueError('A different review is already recorded for this Xetra decision date')
             return day
+        if order_size is not None:
+            if day != decision_date(saved):
+                raise ValueError('Xetra review must arrive on its decision date by the report deadline')
+            build_market_rows(read_market_history(db, day), evidence, saved, order_size)
         db.execute('INSERT INTO research_xetra_screens VALUES (?, ?, ?, ?)',
                    (str(day), digest, saved.isoformat(), zlib.compress(payload)))
     return day
@@ -48,8 +52,8 @@ def store_review(database, payload):
 
 def build_market_rows(snapshots, evidence, cutoff, order_size):
     day = decision_date(cutoff)
-    if day is None:
-        raise ValueError('The Xetra decision deadline has passed')
+    if day is None or next_session('XETR', day) != day:
+        raise ValueError('No Xetra report decision is scheduled at this cutoff')
     review = evidence['decision']
     reviewed_at = timestamp(review['cutoff'])
     if reviewed_at > cutoff:
@@ -98,6 +102,17 @@ def build_market_rows(snapshots, evidence, cutoff, order_size):
     return result
 
 
+def read_market_history(db, day):
+    rows = db.execute(
+        "SELECT payload FROM research_market_observations WHERE exchange = 'XETR' AND session_date < ? "
+        "ORDER BY session_date DESC LIMIT ?", (str(day), MOMENTUM_LOOKBACK + 1)
+    ).fetchall()
+    try:
+        return [json.loads(zlib.decompress(row[0])) for row in reversed(rows)]
+    except zlib.error:
+        raise ValueError('Stored Xetra market observations could not be decoded') from None
+
+
 def reviewed_market_rows(database, cutoff, order_size):
     day = decision_date(cutoff)
     if day is None:
@@ -109,16 +124,11 @@ def reviewed_market_rows(database, cutoff, order_size):
                             (str(day),)).fetchone()
         if stored is None or timestamp(stored[1]) > cutoff:
             return None
-        payload = stored[0]
-        rows = db.execute(
-            "SELECT payload FROM research_market_observations WHERE exchange = 'XETR' AND session_date < ? "
-            "ORDER BY session_date DESC LIMIT ?", (str(day), MOMENTUM_LOOKBACK + 1)
-        ).fetchall()
-    try:
-        evidence = json.loads(zlib.decompress(payload))
-        snapshots = [json.loads(zlib.decompress(row[0])) for row in reversed(rows)]
-    except zlib.error:
-        raise ValueError('Stored Xetra screen or observation could not be decoded') from None
+        try:
+            evidence = json.loads(zlib.decompress(stored[0]))
+        except zlib.error:
+            raise ValueError('Stored Xetra screen could not be decoded') from None
+        snapshots = read_market_history(db, day)
     return build_market_rows(snapshots, evidence, cutoff, order_size)
 
 
