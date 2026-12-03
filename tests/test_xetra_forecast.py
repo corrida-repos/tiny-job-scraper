@@ -2,10 +2,13 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from pm_scraper.investment.backtest import fit_xetra_forecast
+from pm_scraper.investment.report import BUY_XETRA_REVIEW_MISSING, collect, markdown
 from pm_scraper.investment.research import (
     EVALUATION_VERSION, XETRA_PILOT_SCOPE, forecast_digest, market_recommendations,
     promotion_valid, timestamp,
@@ -62,7 +65,8 @@ class XetraForecastTests(unittest.TestCase):
         self.evaluation['forecast_sha256'] = forecast_digest(self.promotion['forecast'])
         self.assertFalse(promotion_valid(self.promotion, NOW, '250', universe='market'))
 
-    def test_qualified_forecast_outputs_top_xetra_signal_and_no_other_exchange(self):
+    @staticmethod
+    def fixture_rows():
         fee = {'zero_turnover_eur': '0', 'commission': '0', 'minimum_eur': '0',
                'conversion': '0', 'commission_basis': 'full_order',
                'source': 'https://example.test/costs', 'effective': '2026-01-01'}
@@ -78,8 +82,40 @@ class XetraForecastTests(unittest.TestCase):
                      thesis='Fixture thesis', early_exit='Fixture condition', downside='Fixture downside',
                      risks='Fixture risk') for i in range(6)]
         rows.append(dict(rows[-1], exchange='XNYS', momentum_126=100))
+        return rows
+
+    def test_qualified_forecast_outputs_top_xetra_signal_and_no_other_exchange(self):
+        rows = self.fixture_rows()
         policy = {'order_size_eur': '250', 'promotion': self.promotion}
         [pick] = market_recommendations(rows, NOW, policy)
         self.assertTrue(pick['forecast_only'])
         self.assertEqual((pick['symbol'], Decimal(pick['target'])), ('XETR:T5', Decimal('112')))
         self.assertFalse(market_recommendations(rows, timestamp('2026-12-01T09:00:00Z'), policy))
+
+    def test_report_uses_reviewed_local_screen_and_never_falls_back_to_external_buy_rows(self):
+        with TemporaryDirectory() as folder:
+            config = Path(folder) / 'config'
+            config.mkdir()
+            (config / 'investment.json').write_text(json.dumps({
+                'order_size_eur': '250', 'promotion': self.promotion, 'max_buys': 10, 'reconciliation_days': 7,
+            }))
+            archive = Path(folder) / 'state.sqlite3'
+            rows = self.fixture_rows()
+            with (patch('pm_scraper.investment.report.fetch_catalog', return_value=None),
+                  patch('pm_scraper.investment.report.confirmed_terms', return_value=None),
+                  patch('pm_scraper.investment.report.private_portfolio', return_value=([], [], 7, [], None)),
+                  patch('pm_scraper.investment.report.market_rows', return_value={'rows': rows}) as feed,
+                  patch('pm_scraper.investment.report.archive_session', return_value=(127, set())),
+                  patch('pm_scraper.investment.report.research_progress', return_value=127),
+                  patch('pm_scraper.investment.report.reviewed_market_rows', return_value=None) as local):
+                empty = collect(folder, NOW.isoformat(), market_archive=archive)
+                self.assertEqual(empty[0], [])
+                self.assertIn(BUY_XETRA_REVIEW_MISSING, markdown(empty))
+                local.return_value = rows[:-1]
+                feed.return_value = None
+                qualified = collect(folder, NOW.isoformat(), market_archive=archive)
+                self.assertEqual(len(qualified[0]), 1)
+                report_body = markdown(qualified)
+                self.assertIn('XETR:T5', report_body)
+                self.assertIn('Entry range', report_body)
+                self.assertIn('Planned exit', report_body)

@@ -21,17 +21,21 @@ from .calendar import next_session
 from .catalog import catalogue_changes, fetch_catalog, listings
 from .fees import confirmed_terms
 from .observations import MOMENTUM_LOOKBACK, archive_session, research_progress
+from .momentum_inputs import decision_date
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
 from .portfolio import number, ZERO
-from .research import broker_status, market_recommendations, promotion_valid, quote, timestamp, trading_cost
+from .research import XETRA_PILOT_SCOPE, broker_status, market_recommendations, promotion_valid, quote, timestamp, trading_cost
 from .transport import read_url
 from .xetra import fetch_references
+from .xetra_live import reviewed_market_rows
 
 BUY_STRATEGY_PENDING = 'Buy strategy is in research. Independent validation and promotion are pending.'
 BUY_FEED_MISSING = 'No market data feed for buy recommendations is configured.'
 BUY_OPEN_COHORT = 'The pilot is waiting for its prior signal to reach the planned exit.'
 BUY_HISTORY_MISSING = 'The pilot could not confirm whether a prior signal is still open.'
+BUY_XETRA_REVIEW_MISSING = 'The prior Xetra session or the reviewed screen and trading costs are unavailable.'
+BUY_XETRA_CLOSED = 'There is no eligible pre-open Xetra decision for this report.'
 BUY_NO_MATCH = 'No listed common stock met the strategy, data quality and net-upside requirements.'
 
 PORTFOLIO_ACCESS = {
@@ -225,7 +229,23 @@ def collect(source, started, *, market_archive=None):
             marks[symbol] = quote(row, instrument, cutoff, allow_close_only=True)
         except (KeyError, ValueError, TypeError, ArithmeticError):
             continue
-    buys = market_recommendations(rows, cutoff, policy, policy['max_buys'])
+    strategy_ready = promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur'), universe='market')
+    xetra_pilot = strategy_ready and (
+        policy['promotion']['evidence']['evaluation'].get('dataset_scope') == XETRA_PILOT_SCOPE)
+    buy_rows = rows
+    if xetra_pilot:
+        buy_rows = None
+        if next_session('XETR', today) != today or decision_date(cutoff) is None:
+            messages.append(BUY_XETRA_CLOSED)
+        else:
+            if market_archive is not None:
+                try:
+                    buy_rows = reviewed_market_rows(market_archive, cutoff, policy['order_size_eur'])
+                except (KeyError, ValueError, TypeError, ArithmeticError, OSError, sqlite3.Error):
+                    pass
+            if buy_rows is None:
+                messages.append(BUY_XETRA_REVIEW_MISSING)
+    buys = market_recommendations(buy_rows or [], cutoff, policy, policy['max_buys'])
     buy_history_issue = None
     if buys and buys[0].get('forecast_only'):
         if private is None or private[-1]:
@@ -242,7 +262,6 @@ def collect(source, started, *, market_archive=None):
         if buy_history_issue:
             buys = []
             messages.append(buy_history_issue)
-    strategy_ready = promotion_valid(policy['promotion'], cutoff, policy.get('order_size_eur'), universe='market')
     print('strategy-ready' if strategy_ready else 'strategy-pending', file=sys.stderr)
     if not strategy_ready:
         messages.append(BUY_STRATEGY_PENDING)
@@ -253,7 +272,10 @@ def collect(source, started, *, market_archive=None):
     else:
         feed_status = 'feed-ok' if rows else 'feed-empty'
     print(feed_status, file=sys.stderr)
-    if feed_status == 'feed-unconfigured':
+    if xetra_pilot:
+        if buy_rows is not None and not buys and not buy_history_issue:
+            messages.append(BUY_NO_MATCH)
+    elif feed_status == 'feed-unconfigured':
         messages.append(BUY_FEED_MISSING)
     elif feed_status != 'feed-ok':
         messages.append(INPUT_STATUS[feed_status])
@@ -410,6 +432,7 @@ def markdown(snapshot):
     if not buys:
         lines.append('No verified buy recommendations.')
         buy_reasons = {BUY_STRATEGY_PENDING, BUY_FEED_MISSING, BUY_NO_MATCH, BUY_OPEN_COHORT, BUY_HISTORY_MISSING,
+                       BUY_XETRA_REVIEW_MISSING, BUY_XETRA_CLOSED,
                        INPUT_STATUS['feed-unavailable'], INPUT_STATUS['feed-empty']}
         buy_notes = [note for note in messages if note in buy_reasons or note.startswith('Momentum data warm-up · ')]
         if buy_notes:

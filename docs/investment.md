@@ -331,6 +331,34 @@ commits, Pages and Actions artifacts.
 - [Issuer fund page](https://www.ishares.com/de/privatanleger/de/produkte/251464/ishares-dax-ucits-etf-de-fund)
 - [Issuer website terms](https://www.ishares.com/de/privatanleger/de/nutzungsbedingungen)
 
+### Use a reviewed screen in the daily report
+
+After independent promotion, the Xetra buy path uses the encrypted runtime
+checkpoint for screening inputs. The optional market feed still supplies
+portfolio marks and inputs for other strategy scopes. A missing, late, or
+inconsistent Xetra screen produces a no-pick explanation in the email.
+
+A private daily review contains `decision` (the day's `decision_days` row
+described above), `returns` (reviewed observations keyed by ISIN and session),
+and `fees` (the dated schedules used by `order_terms`). Each order-terms row
+also cites an HTTPS `source` for the spread, slippage and costs. On a private
+decrypted working copy of the runtime checkpoint, import it with:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.xetra_live /private/state.sqlite3 \
+  --review /private/review.json
+```
+
+This command updates only the private working copy. Keep the reviewed file
+private and use the existing checkpoint encryption and guarded state
+persistence for production. The importer records the real receipt timestamp
+and refuses to overwrite a decision with different evidence. The report
+requires receipt and all signal observations by the report cutoff, the exact
+prior 127 Xetra sessions, a reconstruction matching the reviewed ISIN set,
+and dated execution costs. This path is ready for staged review inputs.
+Generating and staging a complete daily review automatically is still
+pending until the underlying evidence is available.
+
 ### Fit and freeze a momentum price forecast
 
 After walk-forward research selects an eligible horizon and threshold, fit
@@ -424,8 +452,9 @@ evaluation using the current evaluation version.
 
 No independent historical dataset has been supplied and no out-of-sample
 performance has been established. The committed production promotion is
-disabled. A licensed data provider remains necessary for valuation and buy
-validation. Trades, portfolio values and research results are absent from
+disabled. Valuation strategies still need suitable point-in-time financial inputs.
+The separate Xetra momentum pilot uses the archived market observations and
+reviewed inputs described above. Trades, portfolio values and research results are absent from
 public Pages output.
 
 ## Software evaluation
