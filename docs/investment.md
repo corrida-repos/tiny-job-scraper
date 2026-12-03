@@ -352,6 +352,21 @@ recent session or seed the production archive. It writes the encrypted
 checkpoint through the existing concurrency guard. Email and saved delivery
 metadata are untouched. Leave the input false for an ordinary dry run.
 
+The buy section reports consecutive verified benchmark opens and names the
+missing sources for the latest expected Xetra session. The capture-only
+summary records the same public-data coverage, without securities or
+portfolio details. Reviewers can inspect dates and gaps in a private local
+copy of the archive:
+
+```sh
+PYTHONPATH=src python -m pm_scraper.investment.observations /private/state.sqlite3 \
+  --coverage-as-of YYYY-MM-DD --output /private/xetra-coverage.json
+```
+
+Archive coverage describes observed inputs. Benchmark adjustment, complete
+costs, corporate-action treatment and holdout performance still require
+validation.
+
 ### Register the frozen Xetra plan before the holdout
 
 Once the training analysis is finished, save the exact prospective

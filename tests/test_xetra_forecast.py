@@ -117,7 +117,10 @@ class XetraForecastTests(unittest.TestCase):
                   patch('pm_scraper.investment.report.private_portfolio', return_value=([], [], 7, [], None)),
                   patch('pm_scraper.investment.report.market_rows', return_value={'rows': rows}) as feed,
                   patch('pm_scraper.investment.report.archive_session', return_value=(127, set())),
-                  patch('pm_scraper.investment.report.research_progress', return_value=127),
+                  patch('pm_scraper.investment.report.archive_coverage', return_value={
+                      'consecutive_benchmark_opens': 127, 'required_sessions': 127,
+                      'latest_expected': '2026-11-30', 'gaps': {},
+                  }),
                   patch('pm_scraper.investment.report.reviewed_market_rows', return_value=None) as local):
                 empty = collect(folder, NOW.isoformat(), market_archive=archive)
                 self.assertEqual(empty[0], [])

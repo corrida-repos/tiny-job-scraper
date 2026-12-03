@@ -174,27 +174,53 @@ def archive_session(path, cutoff):
         return count, {label for label, item in evidence.items() if item is not None}
 
 
-def research_progress(path, before):
-    """Count consecutive regular sessions with a raw benchmark observation."""
-    with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)) as database:
-        rows = database.execute(
-            "SELECT session_date, payload FROM research_market_observations "
-            "WHERE exchange = 'XETR' AND session_date < ? ORDER BY session_date DESC LIMIT ?",
-            (before.isoformat(), MOMENTUM_LOOKBACK + 1)).fetchall()
+def archive_coverage(path, before):
+    """Report which dated exchange inputs are present before a report date."""
     expected = last_sessions('XETR', before - timedelta(days=1), MOMENTUM_LOOKBACK + 1)
+    first, last = expected[0], expected[-1]
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)) as database:
+        rows = {}
+        if database.execute("SELECT 1 FROM sqlite_schema WHERE name = 'research_market_observations'").fetchone():
+            rows = dict(database.execute(
+                "SELECT session_date, payload FROM research_market_observations "
+                "WHERE exchange = 'XETR' AND session_date BETWEEN ? AND ?",
+                (str(first), str(last))))
     streak = 0
-    for (stored_day, payload), day in zip(rows, reversed(expected)):
-        if stored_day != day.isoformat():
-            break
-        snapshot = json.loads(zlib.decompress(payload))
+    streak_open = True
+    gaps = {}
+    counts = dict.fromkeys(('benchmark_open', 'opening_book', 'commission', 'notices', 'classifications'), 0)
+    for day in reversed(expected):
+        key = str(day)
+        if key not in rows:
+            gaps[key] = ['missing_session']
+            streak_open = False
+            continue
+        snapshot = json.loads(zlib.decompress(rows[key]))
         benchmark = snapshot.get('benchmark') or {}
         bar = benchmark.get('observed_price_bar') or {}
         listing = benchmark.get('listing') or {}
-        if snapshot.get('schema_version') != 2 or not bar.get('venue') or bar['venue'] != listing.get('segment'):
-            break
-        streak += 1
-    return streak
-
+        evidence = snapshot.get('execution_evidence') or {}
+        benchmark_open = False
+        if snapshot.get('schema_version') == 2 and bar.get('venue') and bar['venue'] == listing.get('segment'):
+            regular_open, close = session_bounds('XETR', day)
+            try:
+                opened = datetime.fromisoformat(bar['opened_at'])
+                benchmark_open = regular_open <= opened <= min(close, regular_open + timedelta(minutes=5))
+            except (KeyError, TypeError, ValueError):
+                pass
+        available = {'benchmark_open': benchmark_open,
+                     'opening_book': bool((evidence.get('order_book') or {}).get('opening')),
+                     **{field: bool(evidence.get(field)) for field in ('commission', 'notices', 'classifications')}}
+        missing = [field for field, present in available.items() if not present]
+        if missing:
+            gaps[key] = missing
+        for field in available:
+            counts[field] += int(available[field])
+        streak_open = streak_open and benchmark_open
+        if streak_open:
+            streak += 1
+    return {'latest_expected': str(last), 'required_sessions': len(expected), 'archived_sessions': len(rows),
+            'consecutive_benchmark_opens': streak, 'available': counts, 'gaps': gaps}
 
 
 def read_market_archive(path):
@@ -207,12 +233,16 @@ def read_market_archive(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('database', type=Path, help='Private, decrypted runtime-state SQLite file')
-    parser.add_argument('--output', type=Path, required=True, help='Private JSONL export')
+    parser.add_argument('--output', type=Path, required=True, help='Private JSONL export or coverage JSON')
+    parser.add_argument('--coverage-as-of', type=date.fromisoformat, help='YYYY-MM-DD report date for archive coverage')
     args = parser.parse_args()
     descriptor = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(descriptor, 'wb') as stream:
-        for payload in read_market_archive(args.database):
-            stream.write(payload + b'\n')
+        if args.coverage_as_of:
+            stream.write((json.dumps(archive_coverage(args.database, args.coverage_as_of), indent=2) + '\n').encode())
+        else:
+            for payload in read_market_archive(args.database):
+                stream.write(payload + b'\n')
 
 
 if __name__ == '__main__':

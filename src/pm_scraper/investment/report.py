@@ -20,7 +20,7 @@ from pm_scraper.daily import clean
 from .calendar import next_session
 from .catalog import catalogue_changes, fetch_catalog, listings
 from .fees import confirmed_terms
-from .observations import MOMENTUM_LOOKBACK, archive_session, research_progress
+from .observations import archive_coverage, archive_session
 from .momentum_inputs import decision_date
 from .paper import simulate
 from .holdings import MEMBERS, keep_open_price_alerts, review, totals
@@ -193,14 +193,25 @@ def collect(source, started, *, market_archive=None):
                 else:
                     print('research-execution-partial', file=sys.stderr)
                     messages.append(INPUT_STATUS['research-execution-partial'])
-                try:
-                    streak = research_progress(market_archive, cutoff.date())
-                except (OSError, ValueError, RuntimeError, sqlite3.Error):
-                    messages.append('Momentum archive coverage could not be calculated.')
-                else:
-                    if streak <= MOMENTUM_LOOKBACK:
-                        messages.append(f'Momentum data warm-up · {streak} of {MOMENTUM_LOOKBACK + 1} consecutive '
-                                        'Xetra sessions with benchmark observations. Corporate-action review is separate.')
+            try:
+                research = archive_coverage(market_archive, today)
+                streak = research['consecutive_benchmark_opens']
+                target = research['required_sessions']
+                latest = research['latest_expected']
+                gap = research['gaps'].get(latest, [])
+            except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                messages.append('Momentum archive coverage could not be calculated.')
+            else:
+                if streak < target:
+                    messages.append(f'Momentum data warm-up · {streak} of {target} consecutive Xetra benchmark openings.')
+                if 'missing_session' in gap:
+                    messages.append(f'Momentum data warm-up · The latest Xetra session ({latest}) is missing.')
+                elif gap:
+                    descriptions = {'benchmark_open': 'benchmark opening price', 'opening_book': 'opening quotes',
+                                    'commission': 'commission evidence', 'notices': 'corporate-action notices',
+                                    'classifications': 'share classifications'}
+                    missing = ', '.join(descriptions[field] for field in gap)
+                    messages.append(f'Momentum data warm-up · Xetra data missing for {latest}: {missing}.')
     catalog, private, market, verified_fees = results
     print('catalogue-ok' if catalog else 'catalogue-unavailable', file=sys.stderr)
     print('fees-ok' if verified_fees else 'fees-unavailable', file=sys.stderr)

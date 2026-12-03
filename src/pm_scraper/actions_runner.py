@@ -237,11 +237,14 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
         unseal((Path(checkout)/'state.enc').read_bytes(), folder, key)
         print(f"Restored encrypted checkpoint (SQLite: {(folder/'state.sqlite3').stat().st_size:,} bytes).")
         if capture_market_only:
-            from .investment.observations import archive_session
+            from .investment.observations import archive_coverage, archive_session
             database = folder/'state.sqlite3'
             with database.open('rb') as stream:
                 before = hashlib.file_digest(stream, 'sha256').digest()
-            sessions, evidence = archive_session(database, datetime.now(timezone.utc))
+            now = datetime.now(timezone.utc)
+            sessions, evidence = archive_session(database, now)
+            coverage = archive_coverage(database, now.date())
+            latest = coverage['latest_expected']
             with database.open('rb') as stream:
                 changed = hashlib.file_digest(stream, 'sha256').digest() != before
             if changed:
@@ -249,8 +252,13 @@ def execute(checkout, source, output, send=False, freshness_days=None, *, purge_
             (output/'summary.json').write_text(json.dumps({
                 'mode': 'market_capture', 'delivery': 'not_sent', 'sessions': sessions,
                 'evidence': sorted(evidence), 'checkpoint_updated': changed,
+                'latest_expected_session': latest,
+                'benchmark_opening_streak': coverage['consecutive_benchmark_opens'],
+                'latest_session_gaps': coverage['gaps'].get(latest, []),
             })+'\n')
             print(f'Encrypted market archive contains {sessions} dated sessions. No email sent.')
+            print(f"Latest expected Xetra session {latest}. Consecutive benchmark opens: "
+                  f"{coverage['consecutive_benchmark_opens']} of {coverage['required_sessions']}.")
             return 0
         if xetra_review_digest is not None:
             from .investment.review_transport import fetch_review

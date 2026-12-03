@@ -10,7 +10,7 @@ import zlib
 
 from test_xetra import ROW as TRADE, trades
 
-from pm_scraper.investment.observations import BENCHMARK_ISIN, archive_session, read_listings, research_progress
+from pm_scraper.investment.observations import BENCHMARK_ISIN, archive_coverage, archive_session, read_listings
 
 NOW = datetime(2026, 12, 2, 4, 33, tzinfo=timezone.utc)
 ISIN = 'DE0007164600'
@@ -80,7 +80,8 @@ class ObservationTests(unittest.TestCase):
                          .replace(';TEST;CS;', ';DAXEX;ETF;').encode())
         market = dict(TRADE, instrumentIdentificationCode=ISIN,
                       tradingDateAndTime='2026-12-01T16:20:00Z', publicationDateAndTime='2026-12-01T16:20:01Z')
-        benchmark = dict(market, instrumentIdentificationCode=BENCHMARK_ISIN, price=210)
+        benchmark = dict(market, instrumentIdentificationCode=BENCHMARK_ISIN, price=210,
+                         tradingDateAndTime='2026-12-01T08:02:00Z', publicationDateAndTime='2026-12-01T08:02:01Z')
         late = dict(benchmark, price=219, tradingDateAndTime='2026-12-01T17:10:00Z',
                     publicationDateAndTime='2026-12-01T17:10:01Z', transactionIdentificationCode='extended')
         with TemporaryDirectory() as folder:
@@ -101,5 +102,22 @@ class ObservationTests(unittest.TestCase):
             self.assertNotIn(BENCHMARK_ISIN, observed['listings'])
             self.assertNotIn(BENCHMARK_ISIN, observed['prices'])
             self.assertEqual(observed['benchmark']['observed_price_bar']['price_eur'], '210')
-            self.assertEqual(research_progress(path, NOW.date()), 1)
-            self.assertEqual(research_progress(path, date(2026, 12, 3)), 0)
+            coverage = archive_coverage(path, NOW.date())
+            self.assertEqual(coverage['consecutive_benchmark_opens'], 1)
+            self.assertEqual(coverage['available']['benchmark_open'], 1)
+            self.assertIn('opening_book', coverage['gaps']['2026-12-01'])
+            later = archive_coverage(path, date(2026, 12, 3))
+            self.assertEqual(later['consecutive_benchmark_opens'], 0)
+            self.assertEqual(later['latest_expected'], '2026-12-02')
+            self.assertEqual(later['gaps']['2026-12-02'], ['missing_session'])
+            self.assertEqual(later['available']['benchmark_open'], 1)
+
+    def test_existing_database_without_research_table_has_explicit_missing_sessions(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'state.sqlite3'
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('CREATE TABLE unrelated (id INTEGER)')
+            coverage = archive_coverage(path, NOW.date())
+            self.assertEqual(coverage['archived_sessions'], 0)
+            self.assertEqual(coverage['consecutive_benchmark_opens'], 0)
+            self.assertEqual(coverage['gaps'][coverage['latest_expected']], ['missing_session'])
