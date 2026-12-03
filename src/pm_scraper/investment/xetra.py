@@ -17,6 +17,7 @@ HOSTS = {'mfs.deutsche-boerse.com'}
 DOWNLOAD_HOSTS = HOSTS | {'storage.googleapis.com'}
 INDEX = ORIGIN + '/api/DETR-posttrade'
 DAILY = re.compile(r'DETR-posttrade-daily-(\d{4}-\d{2}-\d{2})\.json\.gz')
+DAILY_INDEX = re.compile(r'DETR-posttrade-(\d{4})-daily-(\d{2}-\d{2})\.json\.gz')
 ON_BOOK = {'XETA', 'XETB', 'XETS'}
 # Keep ordinary and algorithmic on-book trades.
 TRADE_FLAGS = {'ALGO'}
@@ -28,14 +29,23 @@ def daily_file(index, cutoff):
         raise ValueError('Unexpected Xetra file index')
     choices = []
     for name in names:
-        match = DAILY.fullmatch(name) if isinstance(name, str) else None
-        if match:
-            day = date.fromisoformat(match[1])
-            if cutoff.date() - timedelta(days=4) <= day < cutoff.date():
-                choices.append((day, name))
+        if not isinstance(name, str):
+            continue
+        canonical = DAILY.fullmatch(name)
+        indexed = DAILY_INDEX.fullmatch(name)
+        if not (canonical or indexed):
+            continue
+        try:
+            day = date.fromisoformat(canonical[1] if canonical else f'{indexed[1]}-{indexed[2]}')
+        except ValueError:
+            continue
+        if cutoff.date() - timedelta(days=4) <= day < cutoff.date():
+            # The index also publishes year-first names, but the download route expects daily-first.
+            choices.append(day)
     if not choices:
         raise ValueError('No recent completed Xetra trading file')
-    return max(choices)
+    day = max(choices)
+    return day, f'DETR-posttrade-daily-{day}.json.gz'
 
 
 def parse_trades(payload, day, cutoff, isins, *, session_bars=False, regular_session=None):

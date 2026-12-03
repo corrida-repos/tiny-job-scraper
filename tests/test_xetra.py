@@ -47,3 +47,15 @@ class XetraTests(unittest.TestCase):
             self.assertIn(ISIN, fetch_references(CUTOFF, {ISIN}))
         self.assertEqual(read.call_args.args[0],
                          'https://mfs.deutsche-boerse.com/api/download/DETR-posttrade-daily-2026-12-01.json.gz')
+
+    def test_year_first_index_filename_is_translated_for_the_download_endpoint(self):
+        index = json.dumps({
+            'SourcePrefix': 'DETR-posttrade',
+            'CurrentFiles': ['DETR-posttrade-2026-daily-12-01.json.gz',
+                             'DETR-posttrade-2026-daily-13-01.json.gz',
+                             'DETR-posttrade-daily-2026-11-30.json.gz'],
+        }).encode()
+        with patch('pm_scraper.investment.xetra.read_url', side_effect=[index, trades(ROW)]) as read:
+            self.assertIn(ISIN, fetch_references(CUTOFF, {ISIN}))
+        self.assertEqual(read.call_args.args[0],
+                         'https://mfs.deutsche-boerse.com/api/download/DETR-posttrade-daily-2026-12-01.json.gz')
