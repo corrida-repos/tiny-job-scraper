@@ -392,6 +392,14 @@ must remain an evidence gap. Keep the registered holdout dates in place.
 [NYSE historical halts](https://www.nyse.com/trade/trading-halts)
 [Nasdaq Trader halt history](https://nasdaqtrader.com/Trader.aspx?id=TradingHaltSearch)
 
+The SEC suspension archive has dated orders that cross the first holdout
+decision. It covers Commission suspensions. A separate public repository
+offers historical exchange-halt CSVs, but publishes no recognized license
+and cautions that some symbols reflect later renames. The holdout does not
+use those CSVs as historical eligibility evidence.
+[SEC suspension covering 1 December 2025](https://www.sec.gov/files/litigation/suspensions/2025/34-104180.pdf)
+[Public halt archive documentation](https://github.com/Quant-Lodge/ticker-reference-data/blob/main/README.md)
+
 The **US stock research holdout** workflow uses a successful plan
 registration run and a JSON object of archive run IDs. Run **inventory**
 with `prices`, `listings`, `corporate` and `fx` to prepare an encrypted
