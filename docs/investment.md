@@ -400,6 +400,10 @@ use those CSVs as historical eligibility evidence.
 [SEC suspension covering 1 December 2025](https://www.sec.gov/files/litigation/suspensions/2025/34-104180.pdf)
 [Public halt archive documentation](https://github.com/Quant-Lodge/ticker-reference-data/blob/main/README.md)
 
+The Cboe annual 2025 CSV was available directly, but its market scope is
+Cboe listed issues. It cannot certify the Nasdaq or NYSE opening cohort.
+[Cboe historical downloads](https://www.cboe.com/us/equities/notices/halts/)
+
 The **US stock research holdout** workflow uses a successful plan
 registration run and a JSON object of archive run IDs. Run **inventory**
 with `prices`, `listings`, `corporate` and `fx` to prepare an encrypted
