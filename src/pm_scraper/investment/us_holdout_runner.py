@@ -27,6 +27,7 @@ from .research import research_digest
 
 
 RESULT_DOMAIN = b'corrida-us-weekly-reversal-results-v1'
+INVENTORY_DOMAIN = b'corrida-us-weekly-reversal-review-inventory-v1'
 MAX_RESULT_BYTES = 16_000_000
 
 
@@ -36,17 +37,38 @@ def only_packet(files: list[Path]) -> Path:
     return files[0]
 
 
-def prepare_inputs(plan, files: dict[str, list[Path]], key: bytes):
+def prepare_market(plan, files: dict[str, list[Path]], key: bytes):
     sessions = tuple(sessions_between('XNYS', plan.warmup, plan.end))
     listing_days = set({day.isocalendar()[:2]: day for day in sessions}.values())
     inputs = load_inputs(files['prices'], files['listings'], key, set(sessions), listing_days)
     actions = load_actions(only_packet(files['corporate']), key, plan.warmup, plan.end)
     references = load_fx(plan, key, only_packet(files['fx']))
-    reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
-    eligibility = EligibilityReview.from_rows(reviews)
     weeks = list(decision_weeks(plan.start, plan.end))
     ranked = {week.entry: inputs.candidates(week, actions) for week in weeks}
+    return inputs, actions, references, weeks, ranked
+
+
+def prepare_inputs(plan, files: dict[str, list[Path]], key: bytes):
+    inputs, actions, references, weeks, ranked = prepare_market(plan, files, key)
+    reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
+    eligibility = EligibilityReview.from_rows(reviews)
     return inputs, actions, references, eligibility, weeks, ranked
+
+
+def eligibility_inventory(plan, inputs, references, weeks, ranked) -> dict:
+    rows = []
+    for week in weeks:
+        fx = references.at(week.cutoff)
+        fees = plan.costs(week.entry, 'buy', 'base')
+        for candidate in ranked[week.entry]:
+            order = choose_order([candidate], {candidate.share_class}, plan.budget_eur, fx, week.entry, fees)
+            if order:
+                listing_day = week.lookback[-1]
+                rows.append({'entry_session': str(week.entry), 'exit_session': str(week.exit),
+                             'cutoff': week.cutoff.isoformat(), 'ticker': candidate.ticker,
+                             'share_class': candidate.share_class,
+                             'cik': inputs.issuers[listing_day].get(candidate.ticker)})
+    return {'plan_sha256': plan.digest, 'rows': rows}
 
 
 def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
@@ -103,7 +125,7 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('prepare', 'collect', 'freeze', 'evaluate'))
+    parser.add_argument('stage', choices=('inventory', 'prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
     parser.add_argument('--inputs', type=Path, required=True)
@@ -123,7 +145,12 @@ def main() -> int:
         if args.output is None:
             raise ValueError('This US research stage requires an encrypted output path')
         key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
-        if args.stage == 'prepare':
+        if args.stage == 'inventory':
+            data, _, references, weeks, ranked = prepare_market(plan, files, key)
+            inventory = eligibility_inventory(plan, data, references, weeks, ranked)
+            payload = json.dumps(inventory).encode()
+            write_private(args.output, encrypt_payload(payload, key, INVENTORY_DOMAIN, MAX_RESULT_BYTES))
+        elif args.stage == 'prepare':
             _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
             seal_order_windows(plan, order_windows(plan, references, eligibility, weeks, ranked), key, args.output)
         elif args.stage == 'collect':

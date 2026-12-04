@@ -20,6 +20,7 @@ class UsResearchInputs:
     closes: dict[date, dict[str, Close]]
     common_shares: dict[date, dict[str, str]]
     benchmark: dict[date, BenchmarkBar]
+    issuers: dict[date, dict[str, str]]
 
     def candidates(self, week: DecisionWeek, actions: ActionHistory) -> list[Candidate]:
         def action_between(previous, current, ticker, _share_class):
@@ -66,15 +67,18 @@ def load_inputs(
     closes = {}
     shares = {}
     benchmark = {}
+    issuers = {}
 
     def store_prices(session, body):
         closes[session] = read_closes(body, benchmark=benchmark, session=session)
 
     def store_listings(session, rows):
         shares[session] = read_common_shares(rows)
+        issuers[session] = {row['ticker']: row['cik'] for row in rows
+                            if row['ticker'] in shares[session] and re.fullmatch(r'[0-9]{10}', str(row.get('cik')))}
 
     verify_coverage(prices, key, required_prices, listings=False, consume=store_prices)
     verify_coverage(listings, key, required_listings, listings=True, consume=store_listings)
     if set(benchmark) != required_prices:
         raise ValueError('US benchmark daily prices do not cover the requested sessions')
-    return UsResearchInputs(closes, shares, benchmark)
+    return UsResearchInputs(closes, shares, benchmark, issuers)
