@@ -13,16 +13,17 @@ from .envelope import encrypt_payload, write_private
 from .portfolio import number
 from .us_action_history import load_actions
 from .us_benchmark import total_return_factor
-from .us_execution_archive import Window, load_execution, seal_order_windows
+from .us_execution_archive import Window, archive_execution, load_execution, seal_order_windows
 from .us_exit_ledger import ordinary_exit
 from .us_fx_archive import load_fx
-from .us_holdout_lock import INPUT_ROLES, verify_lock
+from .us_holdout_lock import INPUT_ROLES, describe_holdout, verify_lock
 from .us_research_inputs import load_inputs
 from .us_review_evidence import EligibilityReview, SettlementReview, load_review
 from .us_weekly_evaluation import simulate_week, summarize_holdout
 from .us_weekly_execution import choose_order
 from .us_weekly_plan import load_plan
 from .us_weekly_reversal import decision_weeks
+from .research import research_digest
 
 
 RESULT_DOMAIN = b'corrida-us-weekly-reversal-results-v1'
@@ -102,11 +103,11 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('prepare', 'evaluate'))
+    parser.add_argument('stage', choices=('prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
     parser.add_argument('--inputs', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--output', type=Path)
     parser.add_argument('--revision')
     parser.add_argument('--input-lock')
     args = parser.parse_args()
@@ -114,11 +115,21 @@ def main() -> int:
         plan = load_plan(args.plan)
         if plan.digest != args.registered_plan:
             raise ValueError('US plan has changed since registration')
-        key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
         files = {role: sorted((args.inputs / role).rglob('*.enc')) for role in INPUT_ROLES}
+        if args.stage == 'freeze':
+            lock = research_digest(describe_holdout(plan, args.revision, files))
+            print(f'US evidence lock SHA-256 {lock}.')
+            return 0
+        if args.output is None:
+            raise ValueError('This US research stage requires an encrypted output path')
+        key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
         if args.stage == 'prepare':
             _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
             seal_order_windows(plan, order_windows(plan, references, eligibility, weeks, ranked), key, args.output)
+        elif args.stage == 'collect':
+            request = only_packet(sorted((args.inputs / 'orders').rglob('*.enc')))
+            archive_execution(plan, request, key, os.environ['MASSIVE_API_KEY'], args.output)
+            load_execution(plan, args.output, key)
         else:
             verify_lock(args.input_lock, plan, args.revision, files)
             results = evaluate(plan, files, key)

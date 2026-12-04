@@ -1,0 +1,96 @@
+name: US stock research holdout
+run-name: US holdout ${{ inputs.stage }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Private research stage
+        type: choice
+        required: true
+        options: [prepare, collect, freeze, evaluate]
+      registration_run:
+        description: Successful plan registration workflow run ID
+        type: string
+        required: true
+      archives:
+        description: JSON object mapping required evidence roles to workflow run IDs
+        type: string
+        required: true
+      input_lock:
+        description: SHA-256 from the freeze stage, required to evaluate
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: ${{ inputs.stage == 'collect' && 'massive-private-research-archive' || 'us-private-holdout' }}
+  cancel-in-progress: false
+
+jobs:
+  private-holdout:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-actions.txt
+      - name: Fetch the registration and sealed inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGISTRATION_RUN: ${{ inputs.registration_run }}
+          ARCHIVES: ${{ inputs.archives }}
+          STAGE: ${{ inputs.stage }}
+        run: |
+          [[ "$REGISTRATION_RUN" =~ ^[0-9]{1,20}$ ]]
+          title=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REGISTRATION_RUN" --jq +            'select(.path == ".github/workflows/us-holdout-registration.yml" and .head_branch == "main" and .conclusion == "success" and .event == "workflow_dispatch") | .display_title')
+          [[ "$title" =~ ^Register\ US\ holdout\ plan\ ([0-9a-f]{64})$ ]]
+          printf 'REGISTERED_PLAN=%s\n' "${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          specs=$(python - <<'PY'
+          import json, os, re
+          prefixes = {role: 'encrypted-massive-research' for role in ('prices', 'listings', 'corporate')}
+          prefixes.update(fx='encrypted-us-holdout-fx', eligibility='encrypted-us-holdout-eligibility',
+                          settlements='encrypted-us-holdout-settlements', execution='encrypted-us-holdout-collect',
+                          orders='encrypted-us-holdout-prepare')
+          core = {'prices', 'listings', 'corporate', 'fx', 'eligibility'}
+          required = {'prepare': core, 'collect': {'orders'},
+                      'freeze': core | {'settlements', 'execution'}, 'evaluate': core | {'settlements', 'execution'}}
+          sources = json.loads(os.environ['ARCHIVES'])
+          if not isinstance(sources, dict) or set(sources) != required[os.environ['STAGE']]:
+              raise SystemExit('Missing or unexpected archive roles')
+          for role, value in sources.items():
+              if not re.fullmatch(r'[0-9]{1,20}', str(value)):
+                  raise SystemExit('Expected numeric workflow run IDs')
+              print(role, value, f'{prefixes[role]}-{value}')
+          PY
+          )
+          while read -r role run artifact; do
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$artifact" \
+              --dir "$RUNNER_TEMP/holdout-inputs/$role"
+          done <<< "$specs"
+      - name: Run the private research stage
+        env:
+          STAGE: ${{ inputs.stage }}
+          INPUT_LOCK: ${{ inputs.input_lock }}
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
+          PYTHONPATH: src
+        run: |
+          python -m pm_scraper.investment.us_holdout_runner "$STAGE" \
+            --plan config/us-weekly-reversal.json --registered-plan "$REGISTERED_PLAN" \
+            --inputs "$RUNNER_TEMP/holdout-inputs" --revision "$GITHUB_SHA" \
+            --input-lock "$INPUT_LOCK" --output "$RUNNER_TEMP/us-holdout.enc"
+      - uses: actions/upload-artifact@v4
+        if: inputs.stage != 'freeze'
+        with:
+          name: encrypted-us-holdout-${{ inputs.stage }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/us-holdout.enc
+          if-no-files-found: error
+          retention-days: 30
