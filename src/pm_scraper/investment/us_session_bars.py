@@ -42,10 +42,16 @@ def conservative_print(report: dict, ticker: str, expected: datetime, side: str)
     return ExecutionPrint(high if side == 'buy' else low, number(bar['v'], above_zero=True))
 
 
-def read_boundary(api_key: str, ticker: str, day: date, side: str) -> ExecutionPrint:
+def boundary_path(ticker: str, day: date, side: str) -> str:
     expected = boundary_start(day, side)
     start = floor(expected.timestamp()) * 1000
     ticker_path = quote(ticker, safe='')
-    report = request_json(api_key, f'/v2/aggs/ticker/{ticker_path}/range/1/minute/{start}/{start + 59_999}',
-                          {'adjusted': 'false', 'limit': '10'})
-    return conservative_print(report, ticker, expected, side)
+    return f'/v2/aggs/ticker/{ticker_path}/range/1/minute/{start}/{start + 59_999}'
+
+
+PARAMS = {'adjusted': 'false', 'limit': '10'}
+
+
+def read_boundary(api_key: str, ticker: str, day: date, side: str) -> ExecutionPrint:
+    report = request_json(api_key, boundary_path(ticker, day, side), PARAMS)
+    return conservative_print(report, ticker, boundary_start(day, side), side)
