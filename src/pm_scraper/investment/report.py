@@ -32,6 +32,7 @@ from .xetra import fetch_references
 from .xetra_live import reviewed_market_rows
 
 BUY_STRATEGY_PENDING = 'Buy strategy is in research. Independent validation and promotion are pending.'
+BUY_ELIGIBILITY_PENDING = 'No buy picks today. Historical trading eligibility is unverified, so the strategy has not passed its held-out test.'
 BUY_FEED_MISSING = 'No market data feed for buy recommendations is configured.'
 BUY_OPEN_COHORT = 'The pilot is waiting for its prior signal to reach the planned exit.'
 BUY_HISTORY_MISSING = 'The pilot could not confirm whether a prior signal is still open.'
@@ -283,7 +284,8 @@ def collect(source, started, *, market_archive=None):
             messages.append(buy_history_issue)
     print('strategy-ready' if strategy_ready else 'strategy-pending', file=sys.stderr)
     if not strategy_ready:
-        messages.append(BUY_STRATEGY_PENDING)
+        messages.append(BUY_ELIGIBILITY_PENDING if policy.get('buy_validation_status') == 'historical_eligibility_unverified'
+                        else BUY_STRATEGY_PENDING)
     if feed_failed:
         feed_status = 'feed-unavailable'
     elif market is None:
@@ -450,7 +452,7 @@ def markdown(snapshot):
     buy_notes = []
     if not buys:
         lines.append('No verified buy recommendations.')
-        buy_reasons = {BUY_STRATEGY_PENDING, BUY_FEED_MISSING, BUY_NO_MATCH, BUY_OPEN_COHORT, BUY_HISTORY_MISSING,
+        buy_reasons = {BUY_STRATEGY_PENDING, BUY_ELIGIBILITY_PENDING, BUY_FEED_MISSING, BUY_NO_MATCH, BUY_OPEN_COHORT, BUY_HISTORY_MISSING,
                        BUY_XETRA_REVIEW_MISSING, BUY_XETRA_CLOSED, PREVIEW_FAILED,
                        INPUT_STATUS['feed-unavailable'], INPUT_STATUS['feed-empty']}
         buy_notes = [note for note in messages if note in buy_reasons or note.startswith('Momentum data warm-up · ')]

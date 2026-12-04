@@ -1,5 +1,6 @@
 {
   "promotion": null,
+  "buy_validation_status": "historical_eligibility_unverified",
   "max_buys": 3,
   "reconciliation_days": 7,
   "order_size_eur": "250"
