@@ -1,18 +1,22 @@
 """Use dated private evidence for cash-share eligibility and historical exits."""
 
+import argparse
 from dataclasses import dataclass
 from datetime import date
 import json
+import os
 from pathlib import Path
 
 from .calendar import session_bounds
-from .envelope import decrypt_payload, envelope_limit
+from pm_scraper.actions_runner import key_bytes
+from .envelope import decrypt_payload, encrypt_payload, envelope_limit, write_private
 from .portfolio import number
 from .research import cash_equity, timestamp
 from .transport import cited_source
 from .us_weekly_evaluation import ExitTerms
 from .us_weekly_execution import BuyOrder
 from .us_weekly_reversal import Candidate, DecisionWeek
+from .us_weekly_plan import load_plan
 
 
 DOMAINS = {
@@ -98,3 +102,36 @@ class SettlementReview:
             raise ValueError('US successor or terminal settlement needs separate review')
         return ExitTerms(shares_per_original * order.quantity, cash_value * order.quantity,
                          row['source'], terminal)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description='Seal a reviewed US research packet')
+    parser.add_argument('role', choices=DOMAINS)
+    parser.add_argument('--plan', type=Path, required=True)
+    parser.add_argument('--review', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
+        plan = load_plan(args.plan)
+        with args.review.open('rb') as stream:
+            body = stream.read(MAX_REVIEW_BYTES + 1)
+        if len(body) > MAX_REVIEW_BYTES:
+            raise ValueError('US review packet is too large')
+        review = json.loads(body)
+        if review['plan_sha256'] != plan.digest or not isinstance(review['rows'], list):
+            raise ValueError('US review packet does not match the plan')
+        validate = EligibilityReview if args.role == 'eligibility' else SettlementReview
+        records = validate.from_rows(review['rows']).rows
+        if any(not plan.start <= day <= plan.end for day, _ in records):
+            raise ValueError('US review record falls outside the holdout')
+        write_private(args.output, encrypt_payload(body, key, DOMAINS[args.role], MAX_REVIEW_BYTES))
+    except (ArithmeticError, KeyError, OSError, TypeError, ValueError):
+        print('Could not validate or seal the US review packet.')
+        return 1
+    print('Sealed the US review packet.')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
