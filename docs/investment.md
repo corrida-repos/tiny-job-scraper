@@ -380,6 +380,21 @@ the predeclared method. Independent review and the encrypted evaluation
 must still verify the actual input fingerprints.
 [US research plan registration](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47229905487)
 
+The full price and listing audit verified all 255 US sessions and 53
+weekly snapshots from 27 October 2025 through 30 October 2026.
+[Historical coverage audit](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47326676705)
+
+The **US stock research holdout** workflow uses a successful plan
+registration run and a JSON object of archive run IDs. Run **inventory**
+with `prices`, `listings`, `corporate` and `fx` to prepare an encrypted
+list of affordable candidates for issuer and venue review. Add the
+`eligibility` archive for **prepare**. **Collect** reads the resulting
+`orders` archive and seals execution minutes. **Freeze** takes the four
+market archives plus `eligibility`, `settlements` and `execution` and
+prints the lock digest. **Evaluate** uses those same archived files, the
+same commit, and the returned lock digest. It saves results encrypted and
+leaves promotion and the production report subject to independent review.
+
 The ECB reference adapter verified 264 dated USD-per-EUR observations from
 20 October 2025 through 30 October 2026. A dated rate becomes eligible
 from 17:00 Frankfurt time under the model, with the previous published
