@@ -384,6 +384,14 @@ The full price and listing audit verified all 255 US sessions and 53
 weekly snapshots from 27 October 2025 through 30 October 2026.
 [Historical coverage audit](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47326676705)
 
+The exchange halt history pages advertise a rolling year of coverage for
+the relevant records. On 4 December 2026 that does not cover the first
+holdout decision on 1 December 2025. Verify the opening cohort using
+dated archival notices or another authorized source. Missing halt history
+must remain an evidence gap. Keep the registered holdout dates in place.
+[NYSE historical halts](https://www.nyse.com/trade/trading-halts)
+[Nasdaq Trader halt history](https://nasdaqtrader.com/Trader.aspx?id=TradingHaltSearch)
+
 The **US stock research holdout** workflow uses a successful plan
 registration run and a JSON object of archive run IDs. Run **inventory**
 with `prices`, `listings`, `corporate` and `fx` to prepare an encrypted
