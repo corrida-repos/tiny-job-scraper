@@ -414,6 +414,15 @@ while pursuing a complete authorized halt source.
 [FINRA OTC halt history](https://otce.finra.org/otce/tradingHalts)
 [Encrypted SEC filing leads run](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47327651706)
 
+A separate study could use 5 January through 30 October 2026. This interval
+has 43 complete trading weeks in the NYSE calendar and falls within the
+exchanges' advertised rolling halt history as of 4 December 2026. This is
+a feasibility check only. Verify an authorized dated export and confirm
+that it covers halts already open at the first cutoff before registering
+a replacement plan. The original holdout remains unscored.
+[Nasdaq dated halt search](https://classic.nasdaqtrader.com/Trader.aspx?id=TradingHaltSearch)
+[NYSE halt history](https://www.nyse.com/trade/trading-halts)
+
 The **US stock research holdout** workflow uses a successful plan
 registration run and a JSON object of archive run IDs. Run **inventory**
 with `prices`, `listings`, `corporate` and `fx` to prepare an encrypted
