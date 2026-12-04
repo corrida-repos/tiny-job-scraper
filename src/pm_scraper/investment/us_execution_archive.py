@@ -55,7 +55,7 @@ def window_from(row):
 
 def seal_order_windows(plan, windows: set[Window], key: bytes, output: Path) -> None:
     rows = [window.as_record() for window in sorted(windows)]
-    if not 1 <= len(rows) <= MAX_REQUESTS or any(not plan.start <= item.date <= plan.end for item in windows):
+    if len(rows) > MAX_REQUESTS or any(not plan.start <= item.date <= plan.end for item in windows):
         raise ValueError('US execution windows exceed the holdout or quota range')
     packet = json.dumps({'plan_sha256': plan.digest, 'rows': rows}).encode()
     write_private(output, encrypt_payload(packet, key, REQUESTS, MAX_PACKET_BYTES))
@@ -73,7 +73,7 @@ def observation(window: Window, raw: bytes) -> ExecutionPrint | None:
 def archive_execution(plan, request: Path, key: bytes, api_key: str, output: Path) -> int:
     packet = read_private_packet(request, key, REQUESTS, plan.digest)
     windows = [window_from(row) for row in packet['rows']]
-    if (not 1 <= len(windows) <= MAX_REQUESTS or sorted(set(windows)) != windows
+    if (len(windows) > MAX_REQUESTS or sorted(set(windows)) != windows
             or any(not plan.start <= item.date <= plan.end for item in windows)):
         raise ValueError('US execution request windows must be unique, sorted and inside the holdout')
     rows = []
@@ -95,7 +95,7 @@ def archive_execution(plan, request: Path, key: bytes, api_key: str, output: Pat
 def load_execution(plan, path: Path, key: bytes) -> dict[Window, ExecutionPrint | None]:
     packet = read_private_packet(path, key, EXECUTIONS, plan.digest)
     result = {}
-    if not 1 <= len(packet['rows']) <= MAX_REQUESTS:
+    if len(packet['rows']) > MAX_REQUESTS:
         raise ValueError('US archived executions exceed packet limits')
     for row in packet['rows']:
         window = window_from(row)

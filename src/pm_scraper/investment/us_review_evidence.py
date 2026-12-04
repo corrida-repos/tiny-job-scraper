@@ -44,6 +44,8 @@ class EligibilityReview:
             day = date.fromisoformat(row['entry_session'])
             identity = (day, row['share_class'])
             if (identity in reviews or not row.get('ticker') or not row['share_class']
+                    or not row.get('execution_type') or not row.get('security_type') or not row.get('currency')
+                    or type(row.get('additional_liability')) is not bool
                     or row.get('listing_status') not in LISTING_STATES):
                 raise ValueError('Conflicting or incomplete US share eligibility review')
             cited_source(row['source'])
@@ -57,6 +59,9 @@ class EligibilityReview:
             raise ValueError('No matching US cash-share evidence available at the decision cutoff')
         return (cash_equity(row) and row['listing_status'] == 'active'
                 and row.get('security_type') == 'common_stock' and row.get('currency') == 'USD')
+
+    def ordinary_us_source(self, week: DecisionWeek, candidate: Candidate) -> bool:
+        return self.rows[(week.entry, candidate.share_class)].get('ordinary_us_source_dividends') is True
 
 
 @dataclass(frozen=True)

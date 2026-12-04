@@ -45,7 +45,7 @@ ONE = Decimal(1)
 def simulate_week(
     week: DecisionWeek, ranked: list[Candidate], eligible: set[str] | Callable[[Candidate], bool], budget_eur: Decimal,
     references: UsdEurReferences, buy_costs: LegCosts, sell_costs: LegCosts, participation: Decimal,
-    execution: Callable[[str, date, str], ExecutionPrint],
+    execution: Callable[[str, date, str], ExecutionPrint | None],
     covered_exit: Callable[[BuyOrder, DecisionWeek], ExitTerms],
 ) -> WeekResult:
     budget = number(budget_eur, above_zero=True)
@@ -54,6 +54,8 @@ def simulate_week(
         return WeekResult(week.entry, week.exit, 'no_candidate', None, ZERO, ZERO, ZERO)
 
     opening = execution(order.candidate.ticker, week.entry, 'buy')
+    if opening is None:
+        return WeekResult(week.entry, week.exit, 'no_fill', order, ZERO, ZERO, ZERO)
     fx = references.at(session_bounds('XNYS', week.entry)[0])
     outlay = buy_outlay(order, opening, budget, fx, week.entry, buy_costs, participation)
     if outlay is None:
@@ -70,6 +72,8 @@ def simulate_week(
     proceeds = ZERO
     if shares:
         closing = execution(order.candidate.ticker, week.exit, 'sell')
+        if closing is None:
+            raise ValueError('US exit lacks a qualifying final regular-session minute')
         fx = references.at(session_bounds('XNYS', week.exit)[1])
         proceeds = sale_proceeds(shares, closing, fx, week.exit, sell_costs, participation)
     return WeekResult(week.entry, week.exit, 'closed', order, outlay, proceeds, cash)

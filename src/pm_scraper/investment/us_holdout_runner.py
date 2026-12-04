@@ -1,0 +1,136 @@
+"""Prepare or evaluate the registered US candidate using only private evidence."""
+
+import argparse
+from dataclasses import asdict
+from pathlib import Path
+import json
+import os
+from zipfile import BadZipFile
+
+from pm_scraper.actions_runner import key_bytes
+from .calendar import sessions_between
+from .envelope import encrypt_payload, write_private
+from .portfolio import number
+from .us_action_history import load_actions
+from .us_benchmark import total_return_factor
+from .us_execution_archive import Window, load_execution, seal_order_windows
+from .us_exit_ledger import ordinary_exit
+from .us_fx_archive import load_fx
+from .us_holdout_lock import INPUT_ROLES, verify_lock
+from .us_research_inputs import load_inputs
+from .us_review_evidence import EligibilityReview, SettlementReview, load_review
+from .us_weekly_evaluation import simulate_week, summarize_holdout
+from .us_weekly_execution import choose_order
+from .us_weekly_plan import load_plan
+from .us_weekly_reversal import decision_weeks
+
+
+RESULT_DOMAIN = b'corrida-us-weekly-reversal-results-v1'
+MAX_RESULT_BYTES = 16_000_000
+
+
+def only_packet(files: list[Path]) -> Path:
+    if len(files) != 1:
+        raise ValueError('Expected exactly one private US evidence packet in this category')
+    return files[0]
+
+
+def prepare_inputs(plan, files: dict[str, list[Path]], key: bytes):
+    sessions = tuple(sessions_between('XNYS', plan.warmup, plan.end))
+    listing_days = set({day.isocalendar()[:2]: day for day in sessions}.values())
+    inputs = load_inputs(files['prices'], files['listings'], key, set(sessions), listing_days)
+    actions = load_actions(only_packet(files['corporate']), key, plan.warmup, plan.end)
+    references = load_fx(plan, key, only_packet(files['fx']))
+    reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
+    eligibility = EligibilityReview.from_rows(reviews)
+    weeks = list(decision_weeks(plan.start, plan.end))
+    ranked = {week.entry: inputs.candidates(week, actions) for week in weeks}
+    return inputs, actions, references, eligibility, weeks, ranked
+
+
+def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
+    windows = set()
+    for week in weeks:
+        order = choose_order(
+            ranked[week.entry], lambda candidate: eligibility.can_buy(week, candidate), plan.budget_eur,
+            references.at(week.cutoff), week.entry, plan.costs(week.entry, 'buy', 'base'),
+        )
+        if order:
+            ticker = order.candidate.ticker
+            windows.update((Window(week.entry, ticker, 'buy'), Window(week.exit, ticker, 'sell')))
+    return windows
+
+
+def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
+    inputs, actions, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
+    executions = load_execution(plan, only_packet(files['execution']), key)
+    if set(executions) != order_windows(plan, references, eligibility, weeks, ranked):
+        raise ValueError('US execution archive does not match the preselected order windows')
+    reviews = load_review(only_packet(files['settlements']), key, plan.digest, 'settlements')
+    settlements = SettlementReview.from_rows(reviews)
+    withholding = number(plan.config['execution']['dividend_withholding'])
+    benchmark = {week.entry: total_return_factor(inputs.benchmark, actions, references, week.entry, week.exit)
+                 for week in weeks}
+    continuous = total_return_factor(inputs.benchmark, actions, references, plan.start, plan.end)
+
+    def execution(ticker, day, side):
+        return executions[Window(day, ticker, side)]
+
+    def covered_exit(order, week):
+        candidate = order.candidate
+        if (week.entry, candidate.share_class) in settlements.rows:
+            return settlements.resolved_exit(week, order)
+        return ordinary_exit(order, week, inputs.common_shares[week.exit], actions, references, withholding,
+                             ordinary_us_source=eligibility.ordinary_us_source(week, candidate))
+
+    cases = {}
+    for scenario in ('base', 'stress'):
+        ledger = [
+            simulate_week(
+                week, ranked[week.entry], lambda candidate: eligibility.can_buy(week, candidate),
+                plan.budget_eur, references, plan.costs(week.entry, 'buy', scenario),
+                plan.costs(week.exit, 'sell', scenario), plan.participation, execution, covered_exit,
+            )
+            for week in weeks
+        ]
+        cases[scenario] = {
+            'metrics': summarize_holdout(plan.start, plan.end, ledger, plan.budget_eur, benchmark, continuous),
+            'ledger': [asdict(row) for row in ledger],
+        }
+    return {'version': plan.config['version'], 'plan_sha256': plan.digest, 'scenarios': cases}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stage', choices=('prepare', 'evaluate'))
+    parser.add_argument('--plan', type=Path, required=True)
+    parser.add_argument('--registered-plan', required=True)
+    parser.add_argument('--inputs', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--revision')
+    parser.add_argument('--input-lock')
+    args = parser.parse_args()
+    try:
+        plan = load_plan(args.plan)
+        if plan.digest != args.registered_plan:
+            raise ValueError('US plan has changed since registration')
+        key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
+        files = {role: sorted((args.inputs / role).rglob('*.enc')) for role in INPUT_ROLES}
+        if args.stage == 'prepare':
+            _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
+            seal_order_windows(plan, order_windows(plan, references, eligibility, weeks, ranked), key, args.output)
+        else:
+            verify_lock(args.input_lock, plan, args.revision, files)
+            results = evaluate(plan, files, key)
+            results.update({'input_lock_sha256': args.input_lock, 'revision': args.revision})
+            plaintext = json.dumps(results, default=str, allow_nan=False).encode()
+            write_private(args.output, encrypt_payload(plaintext, key, RESULT_DOMAIN, MAX_RESULT_BYTES))
+    except (ArithmeticError, AttributeError, BadZipFile, KeyError, OSError, TypeError, ValueError):
+        print('The private US holdout stage could not verify all required evidence.')
+        return 1
+    print('The private US holdout stage wrote an encrypted research packet.')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

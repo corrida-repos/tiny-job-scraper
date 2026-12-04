@@ -11,6 +11,7 @@ import re
 from .massive_audit import verify_coverage
 from .portfolio import number
 from .us_action_history import ActionHistory
+from .us_benchmark import BenchmarkBar
 from .us_weekly_reversal import Candidate, Close, DecisionWeek, rank_candidates
 
 
@@ -18,6 +19,7 @@ from .us_weekly_reversal import Candidate, Close, DecisionWeek, rank_candidates
 class UsResearchInputs:
     closes: dict[date, dict[str, Close]]
     common_shares: dict[date, dict[str, str]]
+    benchmark: dict[date, BenchmarkBar]
 
     def candidates(self, week: DecisionWeek, actions: ActionHistory) -> list[Candidate]:
         def action_between(previous, current, ticker, _share_class):
@@ -26,9 +28,11 @@ class UsResearchInputs:
         return rank_candidates(week, self.closes, self.common_shares, action_between)
 
 
-def read_closes(body: bytes) -> dict[str, Close]:
+def read_closes(body: bytes, *, benchmark: dict | None = None, session: date | None = None) -> dict[str, Close]:
     result = {}
     for row in json.loads(body, parse_float=Decimal)['results']:
+        if benchmark is not None and row['T'] == 'SPY':
+            benchmark[session] = BenchmarkBar(number(row['o'], above_zero=True), number(row['c'], above_zero=True))
         if not {'vw', 'v', 'c'} <= row.keys():
             continue
         volume = number(row['v'])
@@ -61,13 +65,16 @@ def load_inputs(
 ) -> UsResearchInputs:
     closes = {}
     shares = {}
+    benchmark = {}
 
     def store_prices(session, body):
-        closes[session] = read_closes(body)
+        closes[session] = read_closes(body, benchmark=benchmark, session=session)
 
     def store_listings(session, rows):
         shares[session] = read_common_shares(rows)
 
     verify_coverage(prices, key, required_prices, listings=False, consume=store_prices)
     verify_coverage(listings, key, required_listings, listings=True, consume=store_listings)
-    return UsResearchInputs(closes, shares)
+    if set(benchmark) != required_prices:
+        raise ValueError('US benchmark daily prices do not cover the requested sessions')
+    return UsResearchInputs(closes, shares, benchmark)
