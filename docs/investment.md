@@ -404,6 +404,16 @@ The Cboe annual 2025 CSV was available directly, but its market scope is
 Cboe listed issues. It cannot certify the Nasdaq or NYSE opening cohort.
 [Cboe historical downloads](https://www.cboe.com/us/equities/notices/halts/)
 
+**Decision on 4 December 2026: no-go for production promotion.** The
+encrypted price, listing, currency and action inputs are available and the
+issuer review leads have been collected. Point-in-time trading eligibility
+still lacks a verified source for the opening cohort. FINRA's public historic
+halt listing is an OTC dataset, outside this exchange-listed universe. The
+holdout outcome has not been measured. Keep the candidate out of the report
+while pursuing a complete authorized halt source.
+[FINRA OTC halt history](https://otce.finra.org/otce/tradingHalts)
+[Encrypted SEC filing leads run](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47327651706)
+
 The **US stock research holdout** workflow uses a successful plan
 registration run and a JSON object of archive run IDs. Run **inventory**
 with `prices`, `listings`, `corporate` and `fx` to prepare an encrypted
