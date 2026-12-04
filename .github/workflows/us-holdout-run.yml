@@ -8,7 +8,7 @@ on:
         description: Private research stage
         type: choice
         required: true
-        options: [inventory, prepare, collect, freeze, evaluate]
+        options: [inventory, issuer-leads, prepare, collect, freeze, evaluate]
       registration_run:
         description: Successful plan registration workflow run ID
         type: string
@@ -59,10 +59,10 @@ jobs:
           prefixes = {role: 'encrypted-massive-research' for role in ('prices', 'listings', 'corporate')}
           prefixes.update(fx='encrypted-us-holdout-fx', eligibility='encrypted-us-holdout-eligibility',
                           settlements='encrypted-us-holdout-settlements', execution='encrypted-us-holdout-collect',
-                          orders='encrypted-us-holdout-prepare')
+                          orders='encrypted-us-holdout-prepare', inventory='encrypted-us-holdout-inventory')
           market = {'prices', 'listings', 'corporate', 'fx'}
           core = market | {'eligibility'}
-          required = {'inventory': market, 'prepare': core, 'collect': {'orders'},
+          required = {'inventory': market, 'issuer-leads': {'inventory'}, 'prepare': core, 'collect': {'orders'},
                       'freeze': core | {'settlements', 'execution'}, 'evaluate': core | {'settlements', 'execution'}}
           sources = json.loads(os.environ['ARCHIVES'])
           if not isinstance(sources, dict) or set(sources) != required[os.environ['STAGE']]:

@@ -13,7 +13,7 @@ from .envelope import encrypt_payload, write_private
 from .portfolio import number
 from .us_action_history import load_actions
 from .us_benchmark import total_return_factor
-from .us_execution_archive import Window, archive_execution, load_execution, seal_order_windows
+from .us_execution_archive import Window, archive_execution, load_execution, seal_order_windows, read_private_packet
 from .us_exit_ledger import ordinary_exit
 from .us_fx_archive import load_fx
 from .us_holdout_lock import INPUT_ROLES, describe_holdout, verify_lock
@@ -23,11 +23,12 @@ from .us_weekly_evaluation import simulate_week, summarize_holdout
 from .us_weekly_execution import choose_order
 from .us_weekly_plan import load_plan
 from .us_weekly_reversal import decision_weeks
-from .research import research_digest
+from .research import research_digest, timestamp
 
 
 RESULT_DOMAIN = b'corrida-us-weekly-reversal-results-v1'
 INVENTORY_DOMAIN = b'corrida-us-weekly-reversal-review-inventory-v1'
+LEADS_DOMAIN = b'corrida-us-weekly-reversal-sec-leads-v1'
 MAX_RESULT_BYTES = 16_000_000
 
 
@@ -69,6 +70,26 @@ def eligibility_inventory(plan, inputs, references, weeks, ranked) -> dict:
                              'share_class': candidate.share_class,
                              'cik': inputs.issuers[listing_day].get(candidate.ticker)})
     return {'plan_sha256': plan.digest, 'rows': rows}
+
+
+def issuer_leads(rows: list[dict]) -> list[dict]:
+    from urllib.error import URLError
+    from .sec_us_share import find_share_filing
+
+    leads = []
+    for row in rows:
+        updates = {'filing_status': 'missing'}
+        if row.get('cik'):
+            try:
+                filing = find_share_filing(row['cik'], row['ticker'], timestamp(row['cutoff']))
+            except (URLError, TimeoutError, ValueError, KeyError):
+                updates['filing_status'] = 'unavailable'
+            else:
+                if filing:
+                    updates = {'filing_status': 'lead', 'source': filing.source,
+                               'available_at': filing.available_at.isoformat()}
+        leads.append(row | updates)
+    return leads
 
 
 def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
@@ -125,7 +146,7 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('inventory', 'prepare', 'collect', 'freeze', 'evaluate'))
+    parser.add_argument('stage', choices=('inventory', 'issuer-leads', 'prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
     parser.add_argument('--inputs', type=Path, required=True)
@@ -150,6 +171,11 @@ def main() -> int:
             inventory = eligibility_inventory(plan, data, references, weeks, ranked)
             payload = json.dumps(inventory).encode()
             write_private(args.output, encrypt_payload(payload, key, INVENTORY_DOMAIN, MAX_RESULT_BYTES))
+        elif args.stage == 'issuer-leads':
+            source = only_packet(sorted((args.inputs / 'inventory').rglob('*.enc')))
+            inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)
+            payload = json.dumps({'plan_sha256': plan.digest, 'rows': issuer_leads(inventory['rows'])}).encode()
+            write_private(args.output, encrypt_payload(payload, key, LEADS_DOMAIN, MAX_RESULT_BYTES))
         elif args.stage == 'prepare':
             _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
             seal_order_windows(plan, order_windows(plan, references, eligibility, weeks, ranked), key, args.output)

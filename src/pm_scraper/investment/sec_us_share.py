@@ -2,9 +2,11 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 import json
 import re
 from urllib.parse import urlsplit
+from time import sleep
 
 from lxml import html
 
@@ -28,7 +30,9 @@ class ShareFiling:
     source: str
 
 
+@lru_cache(maxsize=256)
 def _read(url: str, host: str, limit: int) -> bytes:
+    sleep(0.25)
     return read_url(url, hosts={host}, limit=limit, headers={'User-Agent': USER_AGENT})
 
 
