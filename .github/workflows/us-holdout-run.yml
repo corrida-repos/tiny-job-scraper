@@ -50,7 +50,8 @@ jobs:
           STAGE: ${{ inputs.stage }}
         run: |
           [[ "$REGISTRATION_RUN" =~ ^[0-9]{1,20}$ ]]
-          title=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REGISTRATION_RUN" --jq +            'select(.path == ".github/workflows/us-holdout-registration.yml" and .head_branch == "main" and .conclusion == "success" and .event == "workflow_dispatch") | .display_title')
+          filter='select(.path == ".github/workflows/us-holdout-registration.yml" and .head_branch == "main" and .conclusion == "success" and .event == "workflow_dispatch") | .display_title'
+          title=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REGISTRATION_RUN" --jq "$filter")
           [[ "$title" =~ ^Register\ US\ holdout\ plan\ ([0-9a-f]{64})$ ]]
           printf 'REGISTERED_PLAN=%s\n' "${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
           specs=$(python - <<'PY'
