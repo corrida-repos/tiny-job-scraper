@@ -18,7 +18,7 @@ from .portfolio import number
 from .us_action_history import load_actions
 from .us_benchmark import total_return_factor
 from .us_execution_archive import Window, archive_execution, load_execution, seal_order_windows, read_private_packet
-from .us_exit_ledger import ordinary_exit
+from .us_exit_ledger import ExitEvidenceRequired, ordinary_exit
 from .us_fx_archive import load_fx
 from .us_holdout_lock import INPUT_ROLES, describe_holdout, verify_lock
 from .us_research_inputs import load_inputs
@@ -441,7 +441,7 @@ def main() -> int:
             results.update({'input_lock_sha256': args.input_lock, 'revision': args.revision})
             plaintext = json.dumps(results, default=str, allow_nan=False).encode()
             write_private(args.output, encrypt_payload(plaintext, key, RESULT_DOMAIN, MAX_RESULT_BYTES))
-    except MissingEligibilityEvidence as error:
+    except (MissingEligibilityEvidence, ExitEvidenceRequired) as error:
         print(str(error))
         return 1
     except (ArithmeticError, AttributeError, BadZipFile, KeyError, OSError, TimeoutExpired, TypeError, ValueError):

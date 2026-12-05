@@ -4,7 +4,7 @@ import unittest
 
 from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_action_history import ActionHistory
-from pm_scraper.investment.us_exit_ledger import ordinary_exit
+from pm_scraper.investment.us_exit_ledger import ExitEvidenceRequired, ordinary_exit
 from pm_scraper.investment.us_weekly_execution import BuyOrder
 from pm_scraper.investment.us_weekly_reversal import Candidate, decision_weeks
 
@@ -31,9 +31,9 @@ class UsExitLedgerTests(unittest.TestCase):
         self.assertEqual(terms.shares, Decimal(4))
         self.assertEqual(terms.cash_value_eur, Decimal(1))
 
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ExitEvidenceRequired, 'identity changed or delisted'):
             ordinary_exit(order, week, {'FIXTURE': 'successor'}, history, refs,
                           Decimal('.30'), ordinary_us_source=True)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ExitEvidenceRequired, 'dividend source or special distribution'):
             ordinary_exit(order, week, {'FIXTURE': 'fixture-id'}, history, refs,
                           Decimal('.30'), ordinary_us_source=False)

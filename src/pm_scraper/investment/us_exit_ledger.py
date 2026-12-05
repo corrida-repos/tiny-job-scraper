@@ -14,17 +14,21 @@ from .us_weekly_reversal import DecisionWeek
 SOURCE = 'https://massive.com/docs/rest/stocks/corporate-actions/dividends'
 
 
+class ExitEvidenceRequired(ValueError):
+    """A modeled position requires documented exit or corporate-action terms."""
+
+
 def ordinary_exit(
     order: BuyOrder, week: DecisionWeek, end_listings: dict[str, str], actions: ActionHistory,
     references: UsdEurReferences, dividend_withholding: Decimal, *, ordinary_us_source: bool,
 ) -> ExitTerms:
     ticker = order.candidate.ticker
     if end_listings.get(ticker) != order.candidate.share_class:
-        raise ValueError('US exit identity changed or delisted and needs verified settlement')
+        raise ExitEvidenceRequired('US exit identity changed or delisted and needs verified settlement.')
     if not actions.start <= week.entry <= week.exit <= actions.end:
-        raise ValueError('US holding interval lacks corporate action coverage')
+        raise ExitEvidenceRequired('US holding interval lacks corporate action coverage.')
     if any('execution_date' in row for row in actions.events.get((week.entry, ticker), [])):
-        raise ValueError('Entry session split requires an explicit order and identity review')
+        raise ExitEvidenceRequired('Entry session split requires an explicit order and identity review.')
 
     withholding = number(dividend_withholding)
     if withholding > 1:
@@ -38,12 +42,12 @@ def ordinary_exit(
         if effect.cash_usd_per_prior_share:
             rows = actions.events[(day, ticker)]
             if not ordinary_us_source or any(row.get('distribution_type') != 'recurring' for row in rows):
-                raise ValueError('US dividend source or special distribution requires settlement review')
+                raise ExitEvidenceRequired('US dividend source or special distribution requires settlement review.')
             cash += shares * effect.cash_usd_per_prior_share * (1 - withholding)
         shares *= effect.new_shares_per_prior_share
         previous_day = day
     if shares != shares.to_integral_value():
-        raise ValueError('Fractional US exit shares need a verified cash-in-lieu settlement')
+        raise ExitEvidenceRequired('Fractional US exit shares need a verified cash-in-lieu settlement.')
     if not cash:
         return ExitTerms(shares, cash, SOURCE)
     closing = session_bounds('XNYS', week.exit)[1]
