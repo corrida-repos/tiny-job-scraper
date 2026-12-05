@@ -44,3 +44,16 @@ class UsReviewEvidenceTests(unittest.TestCase):
         successor = dict(terminal, terminal=False, shares_remaining_per_original='1', remaining_ticker='OTHER')
         with self.assertRaises(ValueError):
             SettlementReview.from_rows([successor]).resolved_exit(self.week, order)
+
+    def test_opening_minute_variant_distinguishes_unknown_from_known_restriction(self):
+        unknown = dict(self.eligible, listing_status='unknown')
+        with self.assertRaises(ValueError):
+            EligibilityReview.from_rows([unknown])
+        self.assertTrue(EligibilityReview.from_rows([unknown], opening_minute=True).can_buy(
+            self.week, self.candidate))
+        suspended = dict(unknown, listing_status='suspended')
+        self.assertFalse(EligibilityReview.from_rows([suspended], opening_minute=True).can_buy(
+            self.week, self.candidate))
+        unsupported_share = dict(unknown, additional_liability=True)
+        self.assertFalse(EligibilityReview.from_rows([unsupported_share], opening_minute=True).can_buy(
+            self.week, self.candidate))
