@@ -27,6 +27,10 @@ DOMAINS = {
 LISTING_STATES = {'active', 'close_only', 'suspended', 'delisted'}
 
 
+class MissingEligibilityEvidence(ValueError):
+    """A candidate cannot be classified at the decision cutoff."""
+
+
 def load_review(path: Path, key: bytes, plan_digest: str, role: str) -> list:
     domain = DOMAINS[role]
     with path.open('rb') as stream:
@@ -62,7 +66,7 @@ class EligibilityReview:
     def can_buy(self, week: DecisionWeek, candidate: Candidate) -> bool:
         row = self.rows.get((week.entry, candidate.share_class))
         if row is None or row['ticker'] != candidate.ticker or timestamp(row['available_at']) > week.cutoff:
-            raise ValueError('No matching US cash-share evidence available at the decision cutoff')
+            raise MissingEligibilityEvidence('No matching US cash-share evidence available at the decision cutoff')
         modeled_status = row['listing_status'] == 'active' or (
             self.opening_minute and row['listing_status'] == 'unknown')
         return (cash_equity(row) and modeled_status

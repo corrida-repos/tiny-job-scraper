@@ -21,7 +21,7 @@ from .us_exit_ledger import ordinary_exit
 from .us_fx_archive import load_fx
 from .us_holdout_lock import INPUT_ROLES, describe_holdout, verify_lock
 from .us_research_inputs import load_inputs
-from .us_review_evidence import EligibilityReview, SettlementReview, load_review, seal_review
+from .us_review_evidence import EligibilityReview, MissingEligibilityEvidence, SettlementReview, load_review, seal_review
 from .us_review_handoff import open_from_dispatch, recipient_public
 from .us_weekly_evaluation import simulate_week, summarize_holdout
 from .us_weekly_execution import choose_order
@@ -150,14 +150,21 @@ def annotate_issuer_covers(rows: list[dict]) -> list[dict]:
 
 def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
     windows = set()
+    unresolved = 0
     for week in weeks:
-        order = choose_order(
-            ranked[week.entry], lambda candidate: eligibility.can_buy(week, candidate), plan.budget_eur,
-            references.at(week.cutoff), week.entry, plan.costs(week.entry, 'buy', 'base'),
-        )
+        try:
+            order = choose_order(
+                ranked[week.entry], lambda candidate: eligibility.can_buy(week, candidate), plan.budget_eur,
+                references.at(week.cutoff), week.entry, plan.costs(week.entry, 'buy', 'base'),
+            )
+        except MissingEligibilityEvidence:
+            unresolved += 1
+            continue
         if order:
             ticker = order.candidate.ticker
             windows.update((Window(week.entry, ticker, 'buy'), Window(week.exit, ticker, 'sell')))
+    if unresolved:
+        raise MissingEligibilityEvidence(f'Unresolved share eligibility in {unresolved} of {len(weeks)} decision weeks.')
     return windows
 
 
@@ -288,6 +295,9 @@ def main() -> int:
             results.update({'input_lock_sha256': args.input_lock, 'revision': args.revision})
             plaintext = json.dumps(results, default=str, allow_nan=False).encode()
             write_private(args.output, encrypt_payload(plaintext, key, RESULT_DOMAIN, MAX_RESULT_BYTES))
+    except MissingEligibilityEvidence as error:
+        print(str(error))
+        return 1
     except (ArithmeticError, AttributeError, BadZipFile, KeyError, OSError, TimeoutExpired, TypeError, ValueError):
         print('The private US holdout stage could not verify all required evidence.')
         return 1

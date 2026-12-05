@@ -9,7 +9,7 @@ from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
     annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, order_windows,
 )
-from pm_scraper.investment.us_review_evidence import EligibilityReview
+from pm_scraper.investment.us_review_evidence import EligibilityReview, MissingEligibilityEvidence
 from pm_scraper.investment.us_weekly_plan import load_plan
 from pm_scraper.investment.us_weekly_reversal import Candidate, decision_weeks
 
@@ -18,6 +18,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_missing_eligibility_counts_blocked_weeks_without_selecting_orders(self):
+        plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
+        weeks = tuple(decision_weeks(date(2025, 12, 1), date(2025, 12, 12)))
+        refs = UsdEurReferences((date(2025, 11, 28), date(2025, 12, 5)), (Decimal('1.10'), Decimal('1.10')))
+        candidate = Candidate('FIXTURE', 'fixture-id', Decimal(90), Decimal('-.08'))
+        ranked = {week.entry: [candidate] for week in weeks}
+        with self.assertRaisesRegex(MissingEligibilityEvidence, '2 of 2 decision weeks'):
+            order_windows(plan, refs, EligibilityReview.from_rows([]), weeks, ranked)
+
     def test_cover_review_preserves_exhibit_and_rejects_late_evidence(self):
         from unittest.mock import patch
 
