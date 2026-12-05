@@ -147,7 +147,8 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('inventory', 'issuer-leads', 'prepare', 'collect', 'freeze', 'evaluate'))
+    parser.add_argument('stage', choices=('inventory', 'issuer-leads', 'open-issuer-leads',
+                                          'prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
     parser.add_argument('--inputs', type=Path, required=True)
@@ -165,7 +166,7 @@ def main() -> int:
             print(f'US evidence lock SHA-256 {lock}.')
             return 0
         if args.output is None:
-            raise ValueError('This US research stage requires an encrypted output path')
+            raise ValueError('This US research stage requires a private output path')
         key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
         if args.stage == 'inventory':
             data, _, references, weeks, ranked = prepare_market(plan, files, key)
@@ -177,6 +178,10 @@ def main() -> int:
             inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)
             payload = json.dumps({'plan_sha256': plan.digest, 'rows': issuer_leads(inventory['rows'])}).encode()
             write_private(args.output, encrypt_payload(payload, key, LEADS_DOMAIN, MAX_RESULT_BYTES))
+        elif args.stage == 'open-issuer-leads':
+            source = only_packet(sorted((args.inputs / 'issuer-leads').rglob('*.enc')))
+            leads = read_private_packet(source, key, LEADS_DOMAIN, plan.digest)
+            write_private(args.output, json.dumps(leads, indent=2).encode())
         elif args.stage == 'prepare':
             _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
             seal_order_windows(plan, order_windows(plan, references, eligibility, weeks, ranked), key, args.output)
@@ -193,7 +198,10 @@ def main() -> int:
     except (ArithmeticError, AttributeError, BadZipFile, KeyError, OSError, TypeError, ValueError):
         print('The private US holdout stage could not verify all required evidence.')
         return 1
-    print('The private US holdout stage wrote an encrypted research packet.')
+    if args.stage == 'open-issuer-leads':
+        print('Wrote issuer leads to the private review file.')
+    else:
+        print('The private US holdout stage wrote an encrypted research packet.')
     return 0
 
 

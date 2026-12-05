@@ -495,6 +495,16 @@ index timestamp is after the cutoff, retain the order for execution review.
 Exchange-level halt coverage remains incomplete.
 [SEC trading suspensions](https://www.sec.gov/enforcement-litigation/trading-suspensions)
 
+For private issuer review, download the encrypted `issuer-leads` artifact
+into an `issuer-leads` subdirectory of a protected directory outside the
+checkout. With the existing encryption key loaded privately, use
+`python -m pm_scraper.investment.us_holdout_runner open-issuer-leads`
+with `--plan`, `--registered-plan` (the registered SHA-256), `--inputs`
+(the protected directory), and `--output` (a new private file). This is
+a local review command. It writes the file with owner-only permissions.
+Verify the filing, exact listed share class, and decision cutoff before
+sealing eligibility records. The leads alone do not establish eligibility.
+
 ### Prospective exchange research
 
 The daily workflow also joins

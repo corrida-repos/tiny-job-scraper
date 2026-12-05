@@ -41,3 +41,36 @@ class UsHoldoutRunnerTests(unittest.TestCase):
         inventory = eligibility_inventory(plan, inputs, refs, [week], {week.entry: [a, b]})
         row, = inventory['rows']
         self.assertEqual((row['ticker'], row['cik'], row['entry_session']), ('A', '0000012345', str(week.entry)))
+
+    def test_open_issuer_leads_writes_private_file_without_replacing_existing_output(self):
+        import base64
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        from pm_scraper.investment.envelope import encrypt_payload
+        from pm_scraper.investment.us_holdout_runner import LEADS_DOMAIN, MAX_RESULT_BYTES, main
+
+        config = ROOT / 'config' / 'us-weekly-reversal-opening-minute.json'
+        digest = load_plan(config).digest
+        key = bytes(32)
+        packet = {'plan_sha256': digest, 'rows': [{'ticker': 'PRIVATEFIXTURE'}]}
+        with tempfile.TemporaryDirectory() as directory:
+            inputs = Path(directory)
+            archive = inputs / 'issuer-leads' / 'leads.enc'
+            archive.parent.mkdir()
+            archive.write_bytes(encrypt_payload(json.dumps(packet).encode(), key, LEADS_DOMAIN, MAX_RESULT_BYTES))
+            output = inputs / 'review.json'
+            arguments = ['open-issuer-leads', '--plan', str(config), '--registered-plan', digest,
+                         '--inputs', directory, '--output', str(output)]
+            messages = io.StringIO()
+            with (patch('sys.argv', ['runner', *arguments]),
+                  patch.dict('os.environ', {'STATE_ENCRYPTION_KEY': base64.b64encode(key).decode()}),
+                  contextlib.redirect_stdout(messages)):
+                self.assertEqual(main(), 0)
+                self.assertEqual(main(), 1)
+            self.assertEqual(json.loads(output.read_text()), packet)
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn('PRIVATEFIXTURE', messages.getvalue())
