@@ -46,6 +46,32 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-actions.txt
+      - name: Check public SEC source access
+        if: inputs.stage == 'issuer-audit'
+        env:
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          from urllib.error import HTTPError, URLError
+          from pm_scraper.investment.sec_us_share import ARCHIVES, SUBMISSIONS, USER_AGENT
+          from pm_scraper.investment.transport import read_url
+
+          base = f'https://{ARCHIVES}/Archives/edgar/data/320193/000032019325000079'
+          sources = [
+              ('submissions', SUBMISSIONS, f'https://{SUBMISSIONS}/submissions/CIK0000320193.json'),
+              ('filing index', ARCHIVES, f'{base}/0000320193-25-000079-index.htm'),
+              ('exhibit', ARCHIVES, f'{base}/a10-kexhibit4109272025.htm'),
+          ]
+          for name, host, url in sources:
+              try:
+                  read_url(url, hosts={host}, headers={'User-Agent': USER_AGENT})
+              except HTTPError as error:
+                  print(f'SEC {name}: HTTP {error.code}')
+              except (OSError, URLError, ValueError) as error:
+                  print(f'SEC {name}: {type(error).__name__}')
+              else:
+                  print(f'SEC {name}: reachable')
+          PY
       - name: Fetch the registration and sealed inputs
         env:
           GH_TOKEN: ${{ github.token }}
