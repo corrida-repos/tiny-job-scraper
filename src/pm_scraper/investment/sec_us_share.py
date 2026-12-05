@@ -1,7 +1,7 @@
 """Find dated EDGAR descriptions of an issuer's outstanding common shares."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import lru_cache
 import json
 import re
@@ -206,33 +206,48 @@ def prior_registration_documents(cik: str, cutoff: datetime, recent: dict):
     return sorted(results, reverse=True)
 
 
-def find_share_filing(cik: str, ticker: str, cutoff: datetime, *, check_registrations: bool = False) -> ShareFiling | None:
-    if not re.fullmatch(r'[0-9]{10}', cik) or not re.fullmatch(r'[A-Z][A-Z0-9.-]{0,15}', ticker):
-        raise ValueError('Invalid issuer or ticker for SEC source lookup')
+@lru_cache(maxsize=256)
+def _issuer_filing_history(cik: str):
     url = f'https://{SUBMISSIONS}/submissions/CIK{cik}.json'
     submissions = json.loads(_read(url, SUBMISSIONS, 3_000_000))
-    indexes = prior_filing_indexes(cik, cutoff, submissions)
+    latest = datetime.max.replace(tzinfo=timezone.utc)
+    annuals = prior_filing_indexes(cik, latest, submissions)
     recent = submissions['filings']['recent']
     accepted_accessions = {
         accession.replace('-', ''): timestamp(when)
         for accession, when in zip(recent['accessionNumber'], recent['acceptanceDateTime'], strict=True)
+        if when
     }
+    return annuals, prior_registration_documents(cik, latest, recent), accepted_accessions
+
+
+@lru_cache(maxsize=2048)
+def _has_paid_clause(source: str, ticker: str, limit: int) -> bool:
+    return verifies_common_shares(_read(source, ARCHIVES, limit), ticker)
+
+
+def find_share_filing(cik: str, ticker: str, cutoff: datetime, *, check_registrations: bool = False) -> ShareFiling | None:
+    if (not re.fullmatch(r'[0-9]{10}', cik) or not re.fullmatch(r'[A-Z][A-Z0-9.-]{0,15}', ticker)
+            or cutoff.utcoffset() is None):
+        raise ValueError('Invalid issuer or ticker for SEC source lookup')
+    annuals, registrations, accepted_accessions = _issuer_filing_history(cik)
+    indexes = [record for record in annuals if record[0] <= cutoff]
     for accepted, folder, index in indexes[:2]:
         index_body = _read(index, ARCHIVES, 1_000_000)
         for exhibit in securities_exhibits(index_body, folder):
-            if verifies_common_shares(_read(exhibit, ARCHIVES, 1_000_000), ticker):
+            if _has_paid_clause(exhibit, ticker, 1_000_000):
                 return ShareFiling(ticker, accepted, exhibit)
         for cover in filing_documents(index_body, folder, {'10-K', '10-K/A', '20-F', '40-F'}):
             for exhibit in incorporated_share_exhibits(_read(cover, ARCHIVES, 8_000_000), cover, cik):
                 original = accepted_accessions.get(urlsplit(exhibit).path.split('/')[-2])
                 if original is None or original > accepted:
                     continue
-                if verifies_common_shares(_read(exhibit, ARCHIVES, 1_000_000), ticker):
+                if _has_paid_clause(exhibit, ticker, 1_000_000):
                     return ShareFiling(ticker, accepted, exhibit, index)
     if check_registrations and indexes:
         annual_at, _, annual_index = indexes[0]
-        for accepted, source in prior_registration_documents(cik, cutoff, recent)[:3]:
-            if verifies_common_shares(_read(source, ARCHIVES, 8_000_000), ticker):
+        for accepted, source in [record for record in registrations if record[0] <= cutoff][:3]:
+            if _has_paid_clause(source, ticker, 8_000_000):
                 filing = ShareFiling(ticker, max(accepted, annual_at), source, annual_index)
                 if filing_cover_evidence(filing):
                     return filing
