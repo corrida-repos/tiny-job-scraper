@@ -509,6 +509,16 @@ covers SEC orders only and leaves other exchange restrictions unknown.
 Verify the filing, exact listed share class, and decision cutoff before
 sealing eligibility records. The leads alone do not establish eligibility.
 
+GitHub-hosted runners received HTTP 403 from EDGAR submissions, index,
+and exhibit endpoints. To collect filings from an environment where the
+SEC permits access, run the US holdout workflow's `export-inventory`
+stage with the registered plan, the matching inventory run, and a public
+age recipient. Keep the corresponding identity outside the checkout.
+Decrypt the one-day artifact in that private environment, verify its
+registered plan digest, and collect the dated filings there. Actions
+never exports the runtime encryption key.
+[EDGAR access check](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47545952547)
+
 ### Prospective exchange research
 
 The daily workflow also joins
