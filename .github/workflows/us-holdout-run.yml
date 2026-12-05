@@ -12,7 +12,7 @@ on:
         description: Private research stage
         type: choice
         required: true
-        options: [inventory, export-inventory, liquidity-inventory, liquidity-audit, issuer-leads, issuer-audit, review-recipient, import-eligibility, import-settlements, prepare, collect, freeze, evaluate]
+        options: [inventory, export-inventory, liquidity-inventory, liquidity-audit, issuer-leads, issuer-audit, review-recipient, import-eligibility, import-settlements, import-liquidity-coverage, prepare, collect, freeze, evaluate]
       sealed_review:
         description: Encrypted and encoded reviewed research packet for import
         type: string
@@ -99,12 +99,14 @@ jobs:
                           settlements='encrypted-us-holdout-settlements', execution='encrypted-us-holdout-collect',
                           orders='encrypted-us-holdout-prepare', inventory='encrypted-us-holdout-inventory')
           prefixes['issuer-leads'] = 'encrypted-us-holdout-issuer-leads'
+          prefixes['liquidity-coverage'] = 'encrypted-us-holdout-import-liquidity-coverage'
           market = {'prices', 'listings', 'corporate', 'fx'}
           core = market | {'eligibility'}
           required = {'inventory': market, 'export-inventory': {'inventory'}, 'liquidity-inventory': {'prices', 'listings'},
-                      'liquidity-audit': {'prices', 'listings', 'fx', 'eligibility'},
+                      'liquidity-audit': {'prices', 'listings', 'fx', 'liquidity-coverage'},
                       'issuer-leads': {'inventory'}, 'issuer-audit': {'issuer-leads'},
                       'review-recipient': set(), 'import-eligibility': set(), 'import-settlements': set(),
+                      'import-liquidity-coverage': set(),
                       'prepare': core, 'collect': {'orders'},
                       'freeze': core | {'settlements', 'execution'}, 'evaluate': core | {'settlements', 'execution'}}
           sources = json.loads(os.environ['ARCHIVES'])

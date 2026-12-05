@@ -232,6 +232,8 @@ def annotate_issuer_covers(rows: list[dict]) -> list[dict]:
             proof = {'cover_status': 'manual_review'}
             if cover:
                 proof = {'cover_status': 'matched', 'cover_source': cover[0], 'cover_title': cover[1]}
+                if filing.expected_exchange:
+                    proof['cover_exchange'] = filing.expected_exchange
         updated.append(row | proof)
     return updated
 
@@ -301,6 +303,7 @@ def main() -> int:
                                           'scan-exported-issuers',
                                           'issuer-leads', 'issuer-audit',
                                           'open-issuer-leads', 'review-recipient', 'import-eligibility',
+                                          'import-liquidity-coverage',
                                           'import-settlements',
                                           'prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
@@ -378,7 +381,7 @@ def main() -> int:
             return 0
         if args.output is None:
             raise ValueError('This US research stage requires a private output path')
-        if args.stage in {'import-eligibility', 'import-settlements'}:
+        if args.stage in {'import-eligibility', 'import-settlements', 'import-liquidity-coverage'}:
             event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
             review = open_from_dispatch(event['inputs']['sealed_review'], key)
             seal_review(review, plan, args.stage.removeprefix('import-'), key, args.output)
@@ -398,7 +401,8 @@ def main() -> int:
         elif args.stage == 'liquidity-audit':
             data = load_market_inputs(plan, files, key)
             references = load_fx(plan, key, only_packet(files['fx']))
-            reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
+            coverage_files = sorted((args.inputs / 'liquidity-coverage').rglob('*.enc'))
+            reviews = load_review(only_packet(coverage_files), key, plan.digest, 'liquidity-coverage')
             eligibility = EligibilityReview.from_rows(
                 reviews, opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute')
             print(json.dumps(affordable_liquidity_coverage(

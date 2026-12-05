@@ -23,12 +23,36 @@ from .us_review_handoff import MAX_REVIEW_BYTES
 DOMAINS = {
     'eligibility': b'corrida-us-reviewed-eligibility-v1',
     'settlements': b'corrida-us-reviewed-settlements-v1',
+    'liquidity-coverage': b'corrida-us-provisional-liquidity-coverage-v1',
 }
 LISTING_STATES = {'active', 'close_only', 'suspended', 'delisted'}
 
 
 class MissingEligibilityEvidence(ValueError):
     """A candidate cannot be classified at the decision cutoff."""
+
+
+def provisional_liquidity_review(packet: dict, plan_digest: str) -> dict:
+    if packet['plan_sha256'] != plan_digest or packet.get('scope') != 'liquidity-only-coverage':
+        raise ValueError('Coverage evidence must come from the matching liquidity-only inventory')
+    records = []
+    for row in packet['rows']:
+        if (row.get('cover_status') != 'matched' or not row.get('cover_exchange')
+                or row['cover_exchange'] != row.get('primary_exchange')):
+            continue
+        if timestamp(row['available_at']) > timestamp(row['cutoff']):
+            raise ValueError('A matched filing was published after its decision cutoff')
+        restrictions = row['sec_opening_restrictions']
+        if any(item['known_at_cutoff'] for item in restrictions):
+            continue
+        records.append({
+            'entry_session': row['entry_session'], 'ticker': row['ticker'], 'share_class': row['share_class'],
+            'available_at': row['available_at'], 'source': cited_source(row['source']),
+            'cover_source': cited_source(row['cover_source']), 'listing_status': 'unknown',
+            'execution_type': 'fully_paid_cash_equity', 'security_type': 'common_stock',
+            'currency': 'USD', 'additional_liability': False,
+        })
+    return {'plan_sha256': plan_digest, 'purpose': 'liquidity-coverage', 'rows': records}
 
 
 def load_review(path: Path, key: bytes, plan_digest: str, role: str) -> list:
@@ -129,7 +153,10 @@ def seal_review(body: bytes, plan, role: str, key: bytes, output: Path) -> None:
     review = json.loads(body)
     if review['plan_sha256'] != plan.digest or not isinstance(review['rows'], list):
         raise ValueError('US review packet does not match the plan')
-    if role == 'eligibility':
+    expected_purpose = 'liquidity-coverage' if role == 'liquidity-coverage' else None
+    if review.get('purpose') != expected_purpose:
+        raise ValueError('US review packet cannot be used for this purpose')
+    if role in {'eligibility', 'liquidity-coverage'}:
         records = EligibilityReview.from_rows(
             review['rows'], opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute').rows
     else:
