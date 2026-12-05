@@ -481,8 +481,19 @@ Keeping the dates fixed avoids choosing a period based on outcomes.
   status verification. Require the unchanged numeric and independent review
   gates before any promotion.
 
-The runner must register this as a distinct policy and bind its own evidence
-packets before evaluating it. The current report remains in research mode.
+The [opening-minute registration](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47544888037)
+binds this distinct policy. Bind its own evidence packets before evaluating
+it. The current report remains in research mode.
+
+On 5 December 2026 the public SEC index returned 12 orders for 2025 and
+four for 2026. All 16 linked PDFs yielded an explicit symbol and Eastern
+Time suspension interval. Six intervals overlapped the frozen window,
+including MAMK through 1 December 2025 at 23:59 Eastern. For each candidate
+match, verify the issuer identity and whether the order was available at
+the decision cutoff before marking a restriction as known. When the SEC
+index timestamp is after the cutoff, retain the order for execution review.
+Exchange-level halt coverage remains incomplete.
+[SEC trading suspensions](https://www.sec.gov/enforcement-litigation/trading-suspensions)
 
 ### Prospective exchange research
 
