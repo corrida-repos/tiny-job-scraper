@@ -7,6 +7,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 import re
+from typing import Callable
 
 from .massive_audit import verify_coverage
 from .portfolio import number
@@ -23,11 +24,12 @@ class UsResearchInputs:
     issuers: dict[date, dict[str, str]]
     primary_exchanges: dict[date, dict[str, str]]
 
-    def candidates(self, week: DecisionWeek, actions: ActionHistory) -> list[Candidate]:
+    def candidates(self, week: DecisionWeek, actions: ActionHistory,
+                   *, can_rank: Callable[[str, str], bool] | None = None) -> list[Candidate]:
         def action_between(previous, current, ticker, _share_class):
             return actions.close_interval(previous, current, ticker)
 
-        return rank_candidates(week, self.closes, self.common_shares, action_between)
+        return rank_candidates(week, self.closes, self.common_shares, action_between, can_rank=can_rank)
 
 
 def read_closes(body: bytes, *, benchmark: dict | None = None, session: date | None = None) -> dict[str, Close]:

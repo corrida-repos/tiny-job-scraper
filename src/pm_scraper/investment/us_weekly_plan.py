@@ -13,6 +13,7 @@ from .us_weekly_execution import LegCosts
 from .us_weekly_reversal import VERSION
 
 OPENING_MINUTE_VERSION = 'us-weekly-reversal-opening-minute-v1'
+VERIFIED_UNIVERSE_VERSION = 'us-weekly-reversal-verified-universe-v1'
 
 
 @dataclass(frozen=True)
@@ -54,9 +55,14 @@ class UsPlan:
 
 def load_plan(path: Path) -> UsPlan:
     config = json.loads(path.read_bytes())
-    expected_policy = {VERSION: None, OPENING_MINUTE_VERSION: 'observed_opening_minute'}
+    expected_policy = {
+        VERSION: (None, None),
+        OPENING_MINUTE_VERSION: ('observed_opening_minute', None),
+        VERIFIED_UNIVERSE_VERSION: ('observed_opening_minute', 'verified_before_ranking'),
+    }
     version = config.get('version')
-    if (version not in expected_policy or config.get('entry_policy') != expected_policy[version]
+    if (version not in expected_policy
+            or (config.get('entry_policy'), config.get('universe_policy')) != expected_policy[version]
             or config.get('benchmark') != 'SPY'):
         raise ValueError('Unexpected US holdout strategy or benchmark')
     development_start, development_end, warmup, start, end, recorded = (

@@ -37,6 +37,17 @@ class WeeklyReversalTests(unittest.TestCase):
         self.assertEqual([(row.ticker, row.signal_return) for row in candidates],
                          [('A', Decimal('-.20')), ('B', Decimal('-.05'))])
 
+        calls = set()
+
+        def action_between(_, day, ticker, share):
+            calls.add(ticker)
+            return effects.get((day, share))
+
+        candidates = rank_candidates(week, observations, refs, action_between,
+                                     can_rank=lambda ticker, share: ticker == 'B' and share == 'beta')
+        self.assertEqual([row.ticker for row in candidates], ['B'])
+        self.assertEqual(calls, {'B'})
+
     def test_missing_market_session_fails_the_ranking(self):
         week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))
         with self.assertRaises(KeyError):

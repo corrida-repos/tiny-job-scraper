@@ -88,12 +88,16 @@ def rank_candidates(
     closes: dict[date, dict[str, Close]],
     listing_snapshots: dict[date, dict[str, str]],
     effect_for: Callable[[date, date, str, str], ShareEffect | None],
+    *,
+    can_rank: Callable[[str, str], bool] | None = None,
 ) -> list[Candidate]:
     """Rank verified common shares from historical data only."""
     signal_day = week.lookback[-1]
     leaders = []
     signal_sessions = [day for day in week.lookback if week.signal_start < day <= signal_day]
     for ticker, share_class in liquid_universe(week, closes, listing_snapshots):
+        if can_rank is not None and not can_rank(ticker, share_class):
+            continue
         previous_day = week.signal_start
         previous = closes[previous_day][ticker].price_usd
         level = Decimal(1)

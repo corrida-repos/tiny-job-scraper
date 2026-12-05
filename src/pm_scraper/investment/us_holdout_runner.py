@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 import json
 import os
@@ -48,20 +49,24 @@ def load_market_inputs(plan, files: dict[str, list[Path]], key: bytes):
     return load_inputs(files['prices'], files['listings'], key, set(sessions), listing_days)
 
 
-def prepare_market(plan, files: dict[str, list[Path]], key: bytes):
+def prepare_market(plan, files: dict[str, list[Path]], key: bytes, *, eligibility=None):
     inputs = load_market_inputs(plan, files, key)
     actions = load_actions(only_packet(files['corporate']), key, plan.warmup, plan.end)
     references = load_fx(plan, key, only_packet(files['fx']))
     weeks = list(decision_weeks(plan.start, plan.end))
-    ranked = {week.entry: inputs.candidates(week, actions) for week in weeks}
+    ranked = {}
+    for week in weeks:
+        can_rank = partial(eligibility.verified_ticker, week) if eligibility is not None else None
+        ranked[week.entry] = inputs.candidates(week, actions, can_rank=can_rank)
     return inputs, actions, references, weeks, ranked
 
 
 def prepare_inputs(plan, files: dict[str, list[Path]], key: bytes):
-    inputs, actions, references, weeks, ranked = prepare_market(plan, files, key)
     reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
     eligibility = EligibilityReview.from_rows(
         reviews, opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute')
+    early_filter = eligibility if plan.config.get('universe_policy') == 'verified_before_ranking' else None
+    inputs, actions, references, weeks, ranked = prepare_market(plan, files, key, eligibility=early_filter)
     return inputs, actions, references, eligibility, weeks, ranked
 
 
