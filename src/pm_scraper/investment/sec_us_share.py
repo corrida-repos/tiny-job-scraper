@@ -54,11 +54,11 @@ def prior_filing_indexes(cik: str, cutoff: datetime, submissions: dict):
     return sorted(available, reverse=True)
 
 
-def filing_documents(index: bytes, folder: str, forms: set[str]):
+def filing_document_rows(index: bytes, folder: str):
     document = html.fromstring(index)
     for row in document.xpath('//tr[td]'):
         fields = row.xpath('./td')
-        if len(fields) < 4 or fields[3].text_content().strip() not in forms:
+        if len(fields) < 4:
             continue
         links = fields[2].xpath('.//a/@href')
         if not links:
@@ -72,11 +72,19 @@ def filing_documents(index: bytes, folder: str, forms: set[str]):
             path = documents[0]
         filename = path.rsplit('/', 1)[-1]
         if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.html?', filename, re.IGNORECASE):
-            yield f'{folder}/{filename}'
+            yield fields[3].text_content().strip(), fields[1].text_content().strip(), f'{folder}/{filename}'
+
+
+def filing_documents(index: bytes, folder: str, forms: set[str]):
+    return (url for form, _, url in filing_document_rows(index, folder) if form in forms)
 
 
 def securities_exhibits(index: bytes, folder: str):
-    return filing_documents(index, folder, {'EX-4.1'})
+    for form, description, url in filing_document_rows(index, folder):
+        describes_shares = re.search(r'\bdescription of (?:registered )?(?:securities|capital stock|common stock)\b',
+                                     description, re.IGNORECASE)
+        if form == 'EX-4.1' or (re.fullmatch(r'EX-4\.\d+', form) and describes_shares):
+            yield url
 
 
 def listed_common_share_title(cover: bytes, ticker: str) -> str | None:

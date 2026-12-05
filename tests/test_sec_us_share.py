@@ -1,10 +1,22 @@
 from datetime import datetime, timezone
 import unittest
 
-from pm_scraper.investment.sec_us_share import listed_common_share_title, prior_filing_indexes, verifies_common_shares
+from pm_scraper.investment.sec_us_share import (
+    listed_common_share_title, prior_filing_indexes, securities_exhibits, verifies_common_shares,
+)
 
 
 class SecShareTests(unittest.TestCase):
+    def test_finds_stock_description_even_when_not_exhibit_4_1(self):
+        index = b'''<table>
+        <tr><td>2</td><td>DESCRIPTION OF CAPITAL STOCK</td>
+          <td><a href="shares.htm">description</a></td><td>EX-4.9</td></tr>
+        <tr><td>3</td><td>Supplemental indenture</td>
+          <td><a href="debt.htm">indenture</a></td><td>EX-4.10</td></tr>
+        </table>'''
+        self.assertEqual(list(securities_exhibits(index, 'https://www.sec.gov/fixture')),
+                         ['https://www.sec.gov/fixture/shares.htm'])
+
     def test_links_plain_common_class_to_exact_ticker_on_cover(self):
         cover = b'''<ix:nonnumeric name="dei:Security12bTitle" contextRef="c1">Common Stock</ix:nonnumeric>
         <ix:nonnumeric name="dei:TradingSymbol" contextRef="c1">FIXTURE</ix:nonnumeric>
