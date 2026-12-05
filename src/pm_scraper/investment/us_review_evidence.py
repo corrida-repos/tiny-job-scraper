@@ -17,13 +17,13 @@ from .us_weekly_evaluation import ExitTerms
 from .us_weekly_execution import BuyOrder
 from .us_weekly_reversal import Candidate, DecisionWeek
 from .us_weekly_plan import load_plan
+from .us_review_handoff import MAX_REVIEW_BYTES
 
 
 DOMAINS = {
     'eligibility': b'corrida-us-reviewed-eligibility-v1',
     'settlements': b'corrida-us-reviewed-settlements-v1',
 }
-MAX_REVIEW_BYTES = 16_000_000
 LISTING_STATES = {'active', 'close_only', 'suspended', 'delisted'}
 
 
@@ -108,6 +108,22 @@ class SettlementReview:
                          row['source'], terminal)
 
 
+def seal_review(body: bytes, plan, role: str, key: bytes, output: Path) -> None:
+    if len(body) > MAX_REVIEW_BYTES:
+        raise ValueError('US review packet is too large')
+    review = json.loads(body)
+    if review['plan_sha256'] != plan.digest or not isinstance(review['rows'], list):
+        raise ValueError('US review packet does not match the plan')
+    if role == 'eligibility':
+        records = EligibilityReview.from_rows(
+            review['rows'], opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute').rows
+    else:
+        records = SettlementReview.from_rows(review['rows']).rows
+    if any(not plan.start <= day <= plan.end for day, _ in records):
+        raise ValueError('US review record falls outside the holdout')
+    write_private(output, encrypt_payload(body, key, DOMAINS[role], MAX_REVIEW_BYTES))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description='Seal a reviewed US research packet')
     parser.add_argument('role', choices=DOMAINS)
@@ -120,19 +136,7 @@ def main() -> int:
         plan = load_plan(args.plan)
         with args.review.open('rb') as stream:
             body = stream.read(MAX_REVIEW_BYTES + 1)
-        if len(body) > MAX_REVIEW_BYTES:
-            raise ValueError('US review packet is too large')
-        review = json.loads(body)
-        if review['plan_sha256'] != plan.digest or not isinstance(review['rows'], list):
-            raise ValueError('US review packet does not match the plan')
-        if args.role == 'eligibility':
-            records = EligibilityReview.from_rows(
-                review['rows'], opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute').rows
-        else:
-            records = SettlementReview.from_rows(review['rows']).rows
-        if any(not plan.start <= day <= plan.end for day, _ in records):
-            raise ValueError('US review record falls outside the holdout')
-        write_private(args.output, encrypt_payload(body, key, DOMAINS[args.role], MAX_REVIEW_BYTES))
+        seal_review(body, plan, args.role, key, args.output)
     except (ArithmeticError, KeyError, OSError, TypeError, ValueError):
         print('Could not validate or seal the US review packet.')
         return 1
