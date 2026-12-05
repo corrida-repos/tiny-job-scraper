@@ -535,6 +535,15 @@ filing references against a refreshed inventory. Reuse requires the
 same plan, scope, decision dates, and security identities. Cover
 decisions are recalculated against the refreshed exchange data.
 
+The `liquidity-audit` workflow measures weeks with affordable whole shares
+after dated EUR FX and entry costs. Use `--check-sec-covers` and
+`--check-sec-suspensions` on the refreshed inventory, then compile it with
+`provisional_liquidity_review` and seal it to the Actions public recipient.
+Import it with `import-liquidity-coverage` and pass that run under the
+`liquidity-coverage` archive role alongside `prices`, `listings` and
+`fx`. The audit accepts this provisional evidence and logs aggregate counts.
+The evaluation stages require independently reviewed eligibility packets.
+
 The first local pass produced 49 exhibit leads across 37 of the 48
 candidate weeks. The top-ranked affordable stock had an exhibit lead
 in one week. The same-filing cover check matched 21 candidate rows
