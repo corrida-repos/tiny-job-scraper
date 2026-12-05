@@ -581,6 +581,20 @@ keeping the cost of selling or holding USD visible. Verify the fee
 schedule and effective period before modeling that route.
 [IBKR AutoFX pricing and conversion scope](https://www.interactivebrokers.com/support/faq/articles/642225467)
 
+For a separate present-day cost sensitivity, the Trading 212 Invest
+terms for Portugal list no trading commission and a 0.15% currency
+conversion fee. The provider currently lists Portuguese residents under
+Trading 212 EU GmbH. Repricing the same synthetic trades at 0.15% FX
+per leg with no brokerage minimum, and retaining the frozen spread,
+slippage and regulatory charges, gives approximately 0.60% base and
+0.90% stress break-even gains. The 2021 provider announcement establishes
+the fee's introduction for Invest generally. It does not by itself
+establish which legal entity and all costs applied to Portugal throughout
+the historical holdout. This sensitivity leaves the frozen fees intact.
+[Portuguese Invest pricing](https://www.trading212.com/PT/terms/invest)
+[Supported countries and entities](https://helpcentre.trading212.com/hc/en-us/articles/12933782261917-What-are-the-supported-countries)
+[Original pricing announcement](https://community.trading212.com/t/introduction-of-fx-conversion-fee/46787)
+
 ### Prospective exchange research
 
 The daily workflow also joins
