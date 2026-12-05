@@ -21,7 +21,8 @@ from .us_exit_ledger import ordinary_exit
 from .us_fx_archive import load_fx
 from .us_holdout_lock import INPUT_ROLES, describe_holdout, verify_lock
 from .us_research_inputs import load_inputs
-from .us_review_evidence import EligibilityReview, SettlementReview, load_review
+from .us_review_evidence import EligibilityReview, SettlementReview, load_review, seal_review
+from .us_review_handoff import open_from_dispatch, recipient_public
 from .us_weekly_evaluation import simulate_week, summarize_holdout
 from .us_weekly_execution import choose_order
 from .us_weekly_plan import load_plan
@@ -200,7 +201,8 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=('inventory', 'export-inventory', 'issuer-leads', 'issuer-audit',
-                                          'open-issuer-leads',
+                                          'open-issuer-leads', 'review-recipient', 'import-eligibility',
+                                          'import-settlements',
                                           'prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
@@ -224,6 +226,9 @@ def main() -> int:
             print(f'US evidence lock SHA-256 {lock}.')
             return 0
         key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
+        if args.stage == 'review-recipient':
+            print(f'US review recipient public key {recipient_public(key)}')
+            return 0
         if args.stage == 'issuer-audit':
             source = only_packet(sorted((args.inputs / 'issuer-leads').rglob('*.enc')))
             leads = read_private_packet(source, key, LEADS_DOMAIN, plan.digest)
@@ -231,7 +236,11 @@ def main() -> int:
             return 0
         if args.output is None:
             raise ValueError('This US research stage requires a private output path')
-        if args.stage == 'inventory':
+        if args.stage in {'import-eligibility', 'import-settlements'}:
+            event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
+            review = open_from_dispatch(event['inputs']['sealed_review'], key)
+            seal_review(review, plan, args.stage.removeprefix('import-'), key, args.output)
+        elif args.stage == 'inventory':
             data, _, references, weeks, ranked = prepare_market(plan, files, key)
             inventory = eligibility_inventory(plan, data, references, weeks, ranked)
             payload = json.dumps(inventory).encode()

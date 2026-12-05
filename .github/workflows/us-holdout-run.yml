@@ -12,7 +12,10 @@ on:
         description: Private research stage
         type: choice
         required: true
-        options: [inventory, export-inventory, issuer-leads, issuer-audit, prepare, collect, freeze, evaluate]
+        options: [inventory, export-inventory, issuer-leads, issuer-audit, review-recipient, import-eligibility, import-settlements, prepare, collect, freeze, evaluate]
+      sealed_review:
+        description: Encrypted and encoded reviewed research packet for import
+        type: string
       age_recipient:
         description: Public age recipient for an encrypted candidate inventory export
         type: string
@@ -100,6 +103,7 @@ jobs:
           core = market | {'eligibility'}
           required = {'inventory': market, 'export-inventory': {'inventory'},
                       'issuer-leads': {'inventory'}, 'issuer-audit': {'issuer-leads'},
+                      'review-recipient': set(), 'import-eligibility': set(), 'import-settlements': set(),
                       'prepare': core, 'collect': {'orders'},
                       'freeze': core | {'settlements', 'execution'}, 'evaluate': core | {'settlements', 'execution'}}
           sources = json.loads(os.environ['ARCHIVES'])
@@ -112,6 +116,7 @@ jobs:
           PY
           )
           while read -r role run artifact; do
+            [[ -n "$role" ]] || continue
             gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$artifact" \
               --dir "$RUNNER_TEMP/holdout-inputs/$role"
           done <<< "$specs"
@@ -137,9 +142,9 @@ jobs:
             --inputs "$RUNNER_TEMP/holdout-inputs" --revision "$GITHUB_SHA" \
             --input-lock "$INPUT_LOCK" --age-recipient "$AGE_RECIPIENT" --output "$RUNNER_TEMP/us-holdout.enc"
       - uses: actions/upload-artifact@v4
-        if: inputs.stage != 'freeze' && inputs.stage != 'issuer-audit'
+        if: inputs.stage != 'freeze' && inputs.stage != 'issuer-audit' && inputs.stage != 'review-recipient'
         with:
-          name: encrypted-us-holdout-${{ inputs.stage }}-${{ github.run_id }}
+          name: encrypted-us-holdout-${{ inputs.stage == 'import-eligibility' && 'eligibility' || inputs.stage == 'import-settlements' && 'settlements' || inputs.stage }}-${{ github.run_id }}
           path: ${{ runner.temp }}/us-holdout.enc
           if-no-files-found: error
           retention-days: ${{ inputs.stage == 'export-inventory' && 1 || 30 }}
