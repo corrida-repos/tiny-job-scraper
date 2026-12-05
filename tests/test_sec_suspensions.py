@@ -26,12 +26,21 @@ class SecSuspensionTests(unittest.TestCase):
 
         lead = SuspensionLead('34-123', datetime(2025, 11, 14, tzinfo=UTC), 'Issuer', 'https://www.sec.gov')
         body = """Release No. 123 / November 14, 2025
-        Common stock is listed under the symbol “TEST.”
+        Common stock of Issuer (CIK No. 0001234567) is listed under the symbol “TEST.”
         Suspended for the period from 4:00 AM ET on November 17, 2025,
         through 11:59 PM ET on December 1, 2025."""
         order = parse_order_text(lead, body)
         self.assertEqual(order.symbol, 'TEST')
+        self.assertEqual(order.cik, '0001234567')
         self.assertEqual(order.starts_at.astimezone(UTC), datetime(2025, 11, 17, 9, tzinfo=UTC))
         self.assertEqual(order.through.astimezone(UTC), datetime(2025, 12, 2, 4, 59, tzinfo=UTC))
         with self.assertRaisesRegex(ValueError, 'manual'):
             parse_order_text(lead, body.replace('under the symbol', 'with the name'))
+        cutoff = datetime(2025, 11, 17, 6, tzinfo=UTC)
+        opening = datetime(2025, 11, 17, 14, 30, tzinfo=UTC)
+        self.assertTrue(order.known_restriction(symbol='TEST', cik=order.cik, cutoff=cutoff, execution_at=opening))
+        self.assertFalse(order.known_restriction(symbol='TEST', cik='0007654321', cutoff=cutoff, execution_at=opening))
+        self.assertFalse(order.known_restriction(
+            symbol='TEST', cik=order.cik, cutoff=datetime(2025, 11, 13, tzinfo=UTC), execution_at=opening))
+        self.assertFalse(order.known_restriction(
+            symbol='TEST', cik=order.cik, cutoff=cutoff, execution_at=datetime(2025, 12, 2, 14, 30, tzinfo=UTC)))

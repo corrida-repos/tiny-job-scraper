@@ -30,8 +30,16 @@ class SuspensionLead:
 class SuspensionOrder:
     lead: SuspensionLead
     symbol: str
+    cik: str
     starts_at: datetime
     through: datetime
+
+    def known_restriction(self, *, symbol: str, cik: str, cutoff: datetime, execution_at: datetime) -> bool:
+        """Match a known order covering the planned execution time."""
+        if cutoff.utcoffset() is None or execution_at.utcoffset() is None or execution_at < cutoff:
+            raise ValueError('Expected a dated cutoff and execution time at or after the cutoff')
+        return (self.symbol == symbol and self.cik == cik and self.lead.published <= cutoff
+                and self.starts_at <= execution_at <= self.through)
 
 
 def parse_order_text(lead: SuspensionLead, text: str) -> SuspensionOrder:
@@ -41,15 +49,16 @@ def parse_order_text(lead: SuspensionLead, text: str) -> SuspensionOrder:
     if not re.search(rf'Release No\. {re.escape(release)}\s*/', normalized):
         raise ValueError('SEC order release does not match the index')
     symbols = set(re.findall(r'under the symbol [“"]([A-Z](?:[A-Z0-9.\-]*[A-Z0-9])?)\.?[”"]', normalized))
+    ciks = set(re.findall(r'\bCIK No\. (\d{10})\b', normalized))
     ranges = re.findall(rf'period from {ORDER_TIME},? through {ORDER_TIME}', normalized)
-    if len(symbols) != 1 or len(ranges) != 1:
-        raise ValueError('SEC order requires manual ticker or effective-date review')
+    if len(symbols) != 1 or len(ciks) != 1 or len(ranges) != 1:
+        raise ValueError('SEC order requires manual identity or effective-date review')
     start_clock, start_date, end_clock, end_date = ranges[0]
     starts_at = datetime.strptime(f'{start_date} {start_clock}', '%B %d, %Y %I:%M %p').replace(tzinfo=EASTERN)
     through = datetime.strptime(f'{end_date} {end_clock}', '%B %d, %Y %I:%M %p').replace(tzinfo=EASTERN)
     if through <= starts_at:
         raise ValueError('SEC suspension dates are out of sequence')
-    return SuspensionOrder(lead, symbols.pop(), starts_at, through)
+    return SuspensionOrder(lead, symbols.pop(), ciks.pop(), starts_at, through)
 
 
 def parse_index(payload: bytes, year: int) -> list[SuspensionLead]:
