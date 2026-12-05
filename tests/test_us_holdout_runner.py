@@ -7,17 +7,32 @@ import unittest
 from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
-    annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, order_windows,
+    annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, liquidity_inventory, order_windows,
 )
 from pm_scraper.investment.us_review_evidence import EligibilityReview, MissingEligibilityEvidence
 from pm_scraper.investment.us_weekly_plan import load_plan
-from pm_scraper.investment.us_weekly_reversal import Candidate, decision_weeks
+from pm_scraper.investment.us_weekly_reversal import Candidate, Close, decision_weeks
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_liquidity_inventory_includes_stocks_even_without_a_reversal_signal(self):
+        plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
+        week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))
+        flat = Close(Decimal(90), Decimal(100), Decimal(9000))
+        inputs = SimpleNamespace(
+            closes={day: {'A': flat} for day in week.lookback},
+            common_shares={day: {'A': 'class-a'} for day in week.lookback},
+            issuers={week.lookback[-1]: {'A': '0000012345'}},
+        )
+        inventory = liquidity_inventory(plan, inputs, [week])
+        row, = inventory['rows']
+        self.assertEqual(inventory['scope'], 'liquidity-only-coverage')
+        self.assertEqual((row['ticker'], row['share_class'], row['cik']), ('A', 'class-a', '0000012345'))
+        self.assertNotIn('signal_return', row)
+
     def test_missing_eligibility_counts_blocked_weeks_without_selecting_orders(self):
         plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
         weeks = tuple(decision_weeks(date(2025, 12, 1), date(2025, 12, 12)))

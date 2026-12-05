@@ -12,7 +12,7 @@ on:
         description: Private research stage
         type: choice
         required: true
-        options: [inventory, export-inventory, issuer-leads, issuer-audit, review-recipient, import-eligibility, import-settlements, prepare, collect, freeze, evaluate]
+        options: [inventory, export-inventory, liquidity-inventory, issuer-leads, issuer-audit, review-recipient, import-eligibility, import-settlements, prepare, collect, freeze, evaluate]
       sealed_review:
         description: Encrypted and encoded reviewed research packet for import
         type: string
@@ -53,7 +53,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-actions.txt
       - run: sudo apt-get -qq update && sudo apt-get -qq install age
-        if: inputs.stage == 'export-inventory'
+        if: inputs.stage == 'export-inventory' || inputs.stage == 'liquidity-inventory'
       - name: Check public SEC source access
         if: inputs.stage == 'issuer-audit'
         env:
@@ -101,7 +101,7 @@ jobs:
           prefixes['issuer-leads'] = 'encrypted-us-holdout-issuer-leads'
           market = {'prices', 'listings', 'corporate', 'fx'}
           core = market | {'eligibility'}
-          required = {'inventory': market, 'export-inventory': {'inventory'},
+          required = {'inventory': market, 'export-inventory': {'inventory'}, 'liquidity-inventory': {'prices', 'listings'},
                       'issuer-leads': {'inventory'}, 'issuer-audit': {'issuer-leads'},
                       'review-recipient': set(), 'import-eligibility': set(), 'import-settlements': set(),
                       'prepare': core, 'collect': {'orders'},
@@ -134,7 +134,7 @@ jobs:
           if [[ "$OPENING_MINUTE" == "true" ]]; then
             plan=config/us-weekly-reversal-opening-minute.json
           fi
-          if [[ "$STAGE" == "export-inventory" ]]; then
+          if [[ "$STAGE" == "export-inventory" || "$STAGE" == "liquidity-inventory" ]]; then
             [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]
           fi
           python -m pm_scraper.investment.us_holdout_runner "$STAGE" \
@@ -147,4 +147,4 @@ jobs:
           name: encrypted-us-holdout-${{ inputs.stage == 'import-eligibility' && 'eligibility' || inputs.stage == 'import-settlements' && 'settlements' || inputs.stage }}-${{ github.run_id }}
           path: ${{ runner.temp }}/us-holdout.enc
           if-no-files-found: error
-          retention-days: ${{ inputs.stage == 'export-inventory' && 1 || 30 }}
+          retention-days: ${{ (inputs.stage == 'export-inventory' || inputs.stage == 'liquidity-inventory') && 1 || 30 }}

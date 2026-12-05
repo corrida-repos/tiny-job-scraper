@@ -26,7 +26,7 @@ from .us_review_handoff import open_from_dispatch, recipient_public
 from .us_weekly_evaluation import simulate_week, summarize_holdout
 from .us_weekly_execution import choose_order
 from .us_weekly_plan import load_plan
-from .us_weekly_reversal import decision_weeks
+from .us_weekly_reversal import decision_weeks, liquid_universe
 from .research import research_digest, timestamp
 
 
@@ -42,10 +42,14 @@ def only_packet(files: list[Path]) -> Path:
     return files[0]
 
 
-def prepare_market(plan, files: dict[str, list[Path]], key: bytes):
+def load_market_inputs(plan, files: dict[str, list[Path]], key: bytes):
     sessions = tuple(sessions_between('XNYS', plan.warmup, plan.end))
     listing_days = set({day.isocalendar()[:2]: day for day in sessions}.values())
-    inputs = load_inputs(files['prices'], files['listings'], key, set(sessions), listing_days)
+    return load_inputs(files['prices'], files['listings'], key, set(sessions), listing_days)
+
+
+def prepare_market(plan, files: dict[str, list[Path]], key: bytes):
+    inputs = load_market_inputs(plan, files, key)
     actions = load_actions(only_packet(files['corporate']), key, plan.warmup, plan.end)
     references = load_fx(plan, key, only_packet(files['fx']))
     weeks = list(decision_weeks(plan.start, plan.end))
@@ -75,6 +79,27 @@ def eligibility_inventory(plan, inputs, references, weeks, ranked) -> dict:
                              'share_class': candidate.share_class,
                              'cik': inputs.issuers[listing_day].get(candidate.ticker)})
     return {'plan_sha256': plan.digest, 'rows': rows}
+
+
+def liquidity_inventory(plan, inputs, weeks) -> dict:
+    rows = []
+    for week in weeks:
+        listing_day = week.lookback[-1]
+        for ticker, share_class in liquid_universe(week, inputs.closes, inputs.common_shares):
+            rows.append({'entry_session': str(week.entry), 'exit_session': str(week.exit),
+                         'cutoff': week.cutoff.isoformat(), 'ticker': ticker, 'share_class': share_class,
+                         'listing_session': str(listing_day), 'cik': inputs.issuers[listing_day].get(ticker)})
+    return {'plan_sha256': plan.digest, 'scope': 'liquidity-only-coverage', 'rows': rows}
+
+
+def export_inventory(inventory: dict, recipient: str, output: Path) -> None:
+    if not recipient:
+        raise ValueError('Inventory export requires an age recipient')
+    encrypted = run(['age', '-r', recipient], input=json.dumps(inventory).encode(),
+                    capture_output=True, timeout=30, check=False)
+    if encrypted.returncode:
+        raise ValueError('Could not encrypt the candidate inventory for the recipient')
+    write_private(output, encrypted.stdout)
 
 
 def issuer_leads(rows: list[dict], *, check_registrations: bool = False) -> list[dict]:
@@ -211,7 +236,7 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('inventory', 'export-inventory', 'scan-exported-issuers',
+    parser.add_argument('stage', choices=('inventory', 'export-inventory', 'liquidity-inventory', 'scan-exported-issuers',
                                           'issuer-leads', 'issuer-audit',
                                           'open-issuer-leads', 'review-recipient', 'import-eligibility',
                                           'import-settlements',
@@ -262,7 +287,7 @@ def main() -> int:
             leads = issuer_leads(candidates, check_registrations=args.check_registrations)
             if args.check_sec_covers:
                 leads = annotate_issuer_covers(leads)
-            write_private(args.output, json.dumps({'plan_sha256': plan.digest, 'rows': leads}).encode())
+            write_private(args.output, json.dumps(inventory | {'rows': leads}).encode())
             print(json.dumps(issuer_lead_coverage(leads), sort_keys=True))
             return 0
         key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
@@ -288,13 +313,11 @@ def main() -> int:
         elif args.stage == 'export-inventory':
             source = only_packet(sorted((args.inputs / 'inventory').rglob('*.enc')))
             inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)
-            if not args.age_recipient:
-                raise ValueError('Inventory export requires an age recipient')
-            encrypted = run(['age', '-r', args.age_recipient], input=json.dumps(inventory).encode(),
-                            capture_output=True, timeout=30, check=False)
-            if encrypted.returncode:
-                raise ValueError('Could not encrypt the candidate inventory for the recipient')
-            write_private(args.output, encrypted.stdout)
+            export_inventory(inventory, args.age_recipient, args.output)
+        elif args.stage == 'liquidity-inventory':
+            data = load_market_inputs(plan, files, key)
+            inventory = liquidity_inventory(plan, data, decision_weeks(plan.start, plan.end))
+            export_inventory(inventory, args.age_recipient, args.output)
         elif args.stage == 'issuer-leads':
             source = only_packet(sorted((args.inputs / 'inventory').rglob('*.enc')))
             inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)

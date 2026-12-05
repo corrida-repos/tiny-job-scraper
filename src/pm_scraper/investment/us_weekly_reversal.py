@@ -61,17 +61,12 @@ def decision_weeks(start: date, end: date):
         monday += timedelta(days=7)
 
 
-def rank_candidates(
+def liquid_universe(
     week: DecisionWeek,
     closes: dict[date, dict[str, Close]],
     listing_snapshots: dict[date, dict[str, str]],
-    effect_for: Callable[[date, date, str, str], ShareEffect | None],
-) -> list[Candidate]:
-    """Rank verified common shares from historical data only.
-
-    The caller supplies point-in-time common-share identities and a reviewed
-    corporate action lookup. An unresolved interval must raise an error.
-    """
+) -> list[tuple[str, str]]:
+    """Return ticker and share class by median turnover using prior sessions."""
     signal_day = week.lookback[-1]
     market_days = [closes[day] for day in week.lookback]
     current_listings = listing_snapshots[signal_day]
@@ -85,10 +80,20 @@ def rank_candidates(
                         for bar in observations)):
             by_turnover.append((median(bar.turnover_usd for bar in observations), share_class, ticker))
     by_turnover.sort(key=lambda row: (-row[0], row[1]))
+    return [(ticker, share_class) for _, share_class, ticker in by_turnover[:LIQUID_UNIVERSE]]
 
+
+def rank_candidates(
+    week: DecisionWeek,
+    closes: dict[date, dict[str, Close]],
+    listing_snapshots: dict[date, dict[str, str]],
+    effect_for: Callable[[date, date, str, str], ShareEffect | None],
+) -> list[Candidate]:
+    """Rank verified common shares from historical data only."""
+    signal_day = week.lookback[-1]
     leaders = []
     signal_sessions = [day for day in week.lookback if week.signal_start < day <= signal_day]
-    for _, share_class, ticker in by_turnover[:LIQUID_UNIVERSE]:
+    for ticker, share_class in liquid_universe(week, closes, listing_snapshots):
         previous_day = week.signal_start
         previous = closes[previous_day][ticker].price_usd
         level = Decimal(1)
