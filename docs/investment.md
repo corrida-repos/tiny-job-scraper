@@ -528,6 +528,13 @@ in one week. The same-filing cover check matched 21 candidate rows
 across 16 weeks. These are source-coverage counts. No hypothetical
 orders were selected or scored from this pass.
 
+The free Massive access check returned an AAPL regular-session opening
+minute at both holdout boundaries. This verifies endpoint access on
+those dates. Coverage and pricing for the frozen orders still require
+their own evidence.
+[1 December 2025 access check](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47547237144)
+[30 October 2026 access check](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47547250626)
+
 ### Prospective exchange research
 
 The daily workflow also joins
