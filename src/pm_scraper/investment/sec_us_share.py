@@ -144,6 +144,7 @@ def confirms_listed_class(exhibit: bytes, title: str) -> bool:
     return False
 
 
+@lru_cache(maxsize=1024)
 def filing_cover_evidence(filing: ShareFiling) -> tuple[str, str] | None:
     source = urlsplit(filing.source)
     match = re.fullmatch(r'/Archives/edgar/data/([0-9]+)/([0-9]{10})([0-9]{2})([0-9]{6})/[^/]+',

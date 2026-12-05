@@ -7,7 +7,7 @@ import unittest
 from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
-    annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, liquidity_inventory, order_windows,
+    annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, issuer_leads, liquidity_inventory, order_windows,
 )
 from pm_scraper.investment.us_review_evidence import EligibilityReview, MissingEligibilityEvidence
 from pm_scraper.investment.us_weekly_plan import load_plan
@@ -18,6 +18,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_issuer_collection_groups_requests_without_reordering_candidates(self):
+        from unittest.mock import patch
+
+        rows = [{'ticker': ticker, 'cik': cik, 'cutoff': '2025-12-01T06:00:00Z'}
+                for ticker, cik in [('A', '0000000002'), ('B', '0000000001'), ('C', '0000000002')]]
+        with patch('pm_scraper.investment.sec_us_share.find_share_filing', return_value=None) as fetch:
+            results = issuer_leads(rows)
+        self.assertEqual([call.args[1] for call in fetch.call_args_list], ['B', 'A', 'C'])
+        self.assertEqual([row['ticker'] for row in results], ['A', 'B', 'C'])
+
     def test_liquidity_inventory_includes_stocks_even_without_a_reversal_signal(self):
         plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
         week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))

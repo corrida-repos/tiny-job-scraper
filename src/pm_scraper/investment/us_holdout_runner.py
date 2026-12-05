@@ -106,8 +106,11 @@ def issuer_leads(rows: list[dict], *, check_registrations: bool = False) -> list
     from urllib.error import URLError
     from .sec_us_share import find_share_filing
 
-    leads = []
-    for row in rows:
+    # Keep one issuer's submissions and documents warm in the SEC reader's
+    # cache while preserving the original per-week order in the output.
+    by_issuer = sorted(enumerate(rows), key=lambda pair: pair[1].get('cik') or '')
+    leads = list(rows)
+    for index, row in by_issuer:
         updates = {'filing_status': 'missing'}
         if row.get('cik'):
             try:
@@ -121,7 +124,7 @@ def issuer_leads(rows: list[dict], *, check_registrations: bool = False) -> list
                                'available_at': filing.available_at.isoformat()}
                     if filing.cover_index:
                         updates['cover_index'] = filing.cover_index
-        leads.append(row | updates)
+        leads[index] = row | updates
     return leads
 
 
