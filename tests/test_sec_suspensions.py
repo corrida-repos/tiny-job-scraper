@@ -1,6 +1,6 @@
 import unittest
 
-from pm_scraper.investment.sec_suspensions import parse_index
+from pm_scraper.investment.sec_suspensions import annotate_opening_restrictions, parse_index
 
 
 class SecSuspensionTests(unittest.TestCase):
@@ -44,3 +44,8 @@ class SecSuspensionTests(unittest.TestCase):
             symbol='TEST', cik=order.cik, cutoff=datetime(2025, 11, 13, tzinfo=UTC), execution_at=opening))
         self.assertFalse(order.known_restriction(
             symbol='TEST', cik=order.cik, cutoff=cutoff, execution_at=datetime(2025, 12, 2, 14, 30, tzinfo=UTC)))
+        row = {'entry_session': '2025-11-17', 'cutoff': cutoff.isoformat(),
+               'ticker': order.symbol, 'cik': order.cik}
+        matched, recycled = annotate_opening_restrictions([row, row | {'cik': '0007654321'}], [order])
+        self.assertTrue(matched['sec_opening_restrictions'][0]['known_at_cutoff'])
+        self.assertEqual(recycled['sec_opening_restrictions'], [])

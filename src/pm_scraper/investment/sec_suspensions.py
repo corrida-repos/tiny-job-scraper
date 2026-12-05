@@ -1,13 +1,15 @@
 """Read dated leads from the SEC's public Commission suspension index."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 import re
+from subprocess import run
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from lxml import html
 
+from .calendar import session_bounds
 from .research import timestamp
 from .sec_us_share import ARCHIVES, USER_AGENT
 from .transport import read_url
@@ -90,3 +92,36 @@ def fetch_index(year: int) -> list[SuspensionLead]:
     payload = read_url(f'{INDEX}?year={year:d}', hosts={ARCHIVES},
                        headers={'User-Agent': USER_AGENT}, limit=2_000_000)
     return parse_index(payload, year)
+
+
+def fetch_orders(year: int) -> list[SuspensionOrder]:
+    orders = []
+    for lead in fetch_index(year):
+        pdf = read_url(lead.order_url, hosts={ARCHIVES},
+                       headers={'User-Agent': USER_AGENT}, limit=4_000_000)
+        converted = run(['pdftotext', '-layout', '-', '-'], input=pdf,
+                        capture_output=True, timeout=10)
+        if converted.returncode:
+            raise ValueError('SEC suspension PDF requires manual review')
+        orders.append(parse_order_text(lead, converted.stdout.decode('utf-8')))
+    return orders
+
+
+def annotate_opening_restrictions(rows: list[dict], orders: list[SuspensionOrder]) -> list[dict]:
+    by_issuer = {}
+    for order in orders:
+        by_issuer.setdefault((order.cik, order.symbol), []).append(order)
+    annotated = []
+    for row in rows:
+        opening, _ = session_bounds('XNYS', date.fromisoformat(row['entry_session']))
+        cutoff = timestamp(row['cutoff'])
+        restrictions = [
+            {'source': order.lead.order_url,
+             'published_at': order.lead.published.isoformat(),
+             'known_at_cutoff': order.known_restriction(symbol=row['ticker'], cik=row['cik'],
+                                                        cutoff=cutoff, execution_at=opening)}
+            for order in by_issuer.get((row.get('cik'), row['ticker']), ())
+            if order.starts_at <= opening <= order.through
+        ]
+        annotated.append(row | {'sec_opening_restrictions': restrictions})
+    return annotated

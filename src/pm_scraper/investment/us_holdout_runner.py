@@ -2,9 +2,11 @@
 
 import argparse
 from dataclasses import asdict
+from datetime import timedelta
 from pathlib import Path
 import json
 import os
+from subprocess import TimeoutExpired
 from zipfile import BadZipFile
 
 from pm_scraper.actions_runner import key_bytes
@@ -155,6 +157,8 @@ def main() -> int:
     parser.add_argument('--output', type=Path)
     parser.add_argument('--revision')
     parser.add_argument('--input-lock')
+    parser.add_argument('--check-sec-suspensions', action='store_true',
+                        help='Annotate the private issuer review with public SEC orders')
     args = parser.parse_args()
     try:
         plan = load_plan(args.plan)
@@ -181,6 +185,13 @@ def main() -> int:
         elif args.stage == 'open-issuer-leads':
             source = only_packet(sorted((args.inputs / 'issuer-leads').rglob('*.enc')))
             leads = read_private_packet(source, key, LEADS_DOMAIN, plan.digest)
+            if args.check_sec_suspensions:
+                from .sec_suspensions import annotate_opening_restrictions, fetch_orders
+
+                first_year = (plan.start - timedelta(days=30)).year
+                orders = [order for year in range(first_year, plan.end.year + 1)
+                          for order in fetch_orders(year)]
+                leads['rows'] = annotate_opening_restrictions(leads['rows'], orders)
             write_private(args.output, json.dumps(leads, indent=2).encode())
         elif args.stage == 'prepare':
             _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
@@ -195,7 +206,7 @@ def main() -> int:
             results.update({'input_lock_sha256': args.input_lock, 'revision': args.revision})
             plaintext = json.dumps(results, default=str, allow_nan=False).encode()
             write_private(args.output, encrypt_payload(plaintext, key, RESULT_DOMAIN, MAX_RESULT_BYTES))
-    except (ArithmeticError, AttributeError, BadZipFile, KeyError, OSError, TypeError, ValueError):
+    except (ArithmeticError, AttributeError, BadZipFile, KeyError, OSError, TimeoutExpired, TypeError, ValueError):
         print('The private US holdout stage could not verify all required evidence.')
         return 1
     if args.stage == 'open-issuer-leads':

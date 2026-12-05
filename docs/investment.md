@@ -502,6 +502,10 @@ checkout. With the existing encryption key loaded privately, use
 with `--plan`, `--registered-plan` (the registered SHA-256), `--inputs`
 (the protected directory), and `--output` (a new private file). This is
 a local review command. It writes the file with owner-only permissions.
+Add `--check-sec-suspensions` with Poppler's `pdftotext` installed to
+annotate the file with orders covering the simulated opening. The review
+records whether each match was public at the cutoff. An empty match list
+covers SEC orders only and leaves other exchange restrictions unknown.
 Verify the filing, exact listed share class, and decision cutoff before
 sealing eligibility records. The leads alone do not establish eligibility.
 
