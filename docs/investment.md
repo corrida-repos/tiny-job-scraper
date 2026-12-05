@@ -452,6 +452,38 @@ inputs cannot identify bid-ask depth, auction priority or an actual fill.
 [Minute aggregate coverage](https://massive.com/docs/rest/stocks/aggregates/custom-bars)
 [Historical quote availability](https://massive.com/docs/rest/stocks/trades-quotes/quotes)
 
+#### Free-data opening-minute variant
+
+Databento and paid exchange archives are outside the approved data budget.
+The original weekly reversal plan retains its documented no-go and remains
+unscored. This variant is a separate research protocol, recorded before any
+trade outcomes were calculated. Use the same 1 December 2025 through
+30 October 2026 dates, archived inputs, ranking, EUR costs and benchmark.
+Keeping the dates fixed avoids choosing a period based on outcomes.
+
+- Freeze one hypothetical limit order per week at the 06:00 Lisbon cutoff
+  using only dated listing identity, paid common-share evidence, prior prices,
+  available FX and the cash budget. Apply any documented restriction already
+  known at that cutoff. Missing share-class evidence blocks the decision.
+- Determine execution separately using the observed first regular-session
+  minute. Require the adverse price plus modeled costs to fit the limit and
+  retain the volume participation cap. An authenticated response confirming
+  no qualifying trade or inadequate volume produces a no-fill. A failed
+  request, invalid payload or unavailable date remains an evidence gap.
+  No later retry window or replacement candidate is allowed.
+- Use the existing close, corporate action and delisting rules, with
+  unresolved exits kept unresolved. Do not assign zero proceeds to a missing
+  quote. Report every week, including cash weeks, against the continuous and
+  matched-window EUR benchmark.
+- Opening-minute trades support a modeled historical fill. They do not
+  establish that a share was unrestricted at 06:00 Lisbon or that a real
+  order would have executed. Live picks require their own current trading
+  status verification. Require the unchanged numeric and independent review
+  gates before any promotion.
+
+The runner must register this as a distinct policy and bind its own evidence
+packets before evaluating it. The current report remains in research mode.
+
 ### Prospective exchange research
 
 The daily workflow also joins
