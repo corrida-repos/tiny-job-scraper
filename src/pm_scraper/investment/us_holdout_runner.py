@@ -89,7 +89,8 @@ def liquidity_inventory(plan, inputs, weeks) -> dict:
         for ticker, share_class in liquid_universe(week, inputs.closes, inputs.common_shares):
             rows.append({'entry_session': str(week.entry), 'exit_session': str(week.exit),
                          'cutoff': week.cutoff.isoformat(), 'ticker': ticker, 'share_class': share_class,
-                         'listing_session': str(listing_day), 'cik': inputs.issuers[listing_day].get(ticker)})
+                         'listing_session': str(listing_day), 'cik': inputs.issuers[listing_day].get(ticker),
+                         'primary_exchange': inputs.primary_exchanges[listing_day][ticker]})
     return {'plan_sha256': plan.digest, 'scope': 'liquidity-only-coverage', 'rows': rows}
 
 

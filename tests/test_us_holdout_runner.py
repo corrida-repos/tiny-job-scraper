@@ -36,11 +36,13 @@ class UsHoldoutRunnerTests(unittest.TestCase):
             closes={day: {'A': flat} for day in week.lookback},
             common_shares={day: {'A': 'class-a'} for day in week.lookback},
             issuers={week.lookback[-1]: {'A': '0000012345'}},
+            primary_exchanges={week.lookback[-1]: {'A': 'XNYS'}},
         )
         inventory = liquidity_inventory(plan, inputs, [week])
         row, = inventory['rows']
         self.assertEqual(inventory['scope'], 'liquidity-only-coverage')
         self.assertEqual((row['ticker'], row['share_class'], row['cik']), ('A', 'class-a', '0000012345'))
+        self.assertEqual(row['primary_exchange'], 'XNYS')
         self.assertNotIn('signal_return', row)
 
     def test_missing_eligibility_counts_blocked_weeks_without_selecting_orders(self):
