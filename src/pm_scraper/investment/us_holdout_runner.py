@@ -180,7 +180,7 @@ def annotate_issuer_covers(rows: list[dict]) -> list[dict]:
         if available > timestamp(row['cutoff']):
             raise ValueError('SEC filing lead is newer than the decision cutoff')
         filing = ShareFiling(row['ticker'], available, row['source'],
-                             row.get('cover_index') or row.get('incorporating_index'))
+                             row.get('cover_index') or row.get('incorporating_index'), row.get('primary_exchange'))
         try:
             cover = filing_cover_evidence(filing)
         except (URLError, TimeoutError, ValueError):

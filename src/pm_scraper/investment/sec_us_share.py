@@ -27,6 +27,12 @@ SHARE_DESCRIPTION = re.compile(
 REGISTRATION_FORMS = {'S-1', 'S-3', 'S-3ASR', '8-A12B', '424B4', '424B5'}
 COMMON_TITLE = re.compile(r'(?:(Class [A-Z0-9]+) )?Common Stock(?:,? \$[\d.]+ par value per share)?',
                           re.IGNORECASE)
+EXCHANGE_NAMES = {
+    'XNAS': {'nasdaq', 'nasdaq stock market', 'nasdaq stock market llc', 'the nasdaq stock market llc'},
+    'XNYS': {'nyse', 'new york stock exchange', 'new york stock exchange llc'},
+    'XASE': {'nyse american', 'nyse american llc', 'nyseamer'},
+    'ARCX': {'nyse arca', 'nyse arca inc', 'nysearca'},
+}
 
 
 @dataclass(frozen=True)
@@ -35,6 +41,7 @@ class ShareFiling:
     available_at: datetime
     source: str
     cover_index: str | None = None
+    expected_exchange: str | None = None
 
 
 @lru_cache(maxsize=256)
@@ -110,7 +117,7 @@ def incorporated_share_exhibits(cover: bytes, cover_url: str, cik: str):
             yield source
 
 
-def listed_common_share_title(cover: bytes, ticker: str) -> str | None:
+def listed_common_share_title(cover: bytes, ticker: str, expected_exchange: str | None = None) -> str | None:
     """Find a single common-stock class on the filing's tagged cover."""
     doc = html.fromstring(cover)
     titles = doc.xpath('//*[@name="dei:Security12bTitle"]')
@@ -126,7 +133,15 @@ def listed_common_share_title(cover: bytes, ticker: str) -> str | None:
         return None
     symbols = [node.text_content().strip() for node in doc.xpath('//*[@name="dei:TradingSymbol"]')
                if node.get('contextref') == context]
-    return label if symbols == [ticker] else None
+    if symbols != [ticker]:
+        return None
+    if expected_exchange:
+        exchanges = [' '.join(node.text_content().casefold().replace(',', '').replace('.', '').split())
+                     for node in doc.xpath('//*[@name="dei:SecurityExchangeName"]')
+                     if node.get('contextref') == context]
+        if len(exchanges) != 1 or exchanges[0] not in EXCHANGE_NAMES.get(expected_exchange, ()):
+            return None
+    return label
 
 
 def confirms_listed_class(exhibit: bytes, title: str) -> bool:
@@ -163,7 +178,8 @@ def filing_cover_evidence(filing: ShareFiling) -> tuple[str, str] | None:
     covers = tuple(filing_documents(index, folder, {'10-K', '10-K/A', '20-F', '40-F'}))
     if len(covers) != 1:
         return None
-    title = listed_common_share_title(_read(covers[0], ARCHIVES, 8_000_000), filing.ticker)
+    title = listed_common_share_title(_read(covers[0], ARCHIVES, 8_000_000), filing.ticker,
+                                     filing.expected_exchange)
     if title and confirms_listed_class(_read(filing.source, ARCHIVES, 8_000_000), title):
         return covers[0], title
     return None

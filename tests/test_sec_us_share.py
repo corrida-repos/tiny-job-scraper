@@ -45,9 +45,12 @@ class SecShareTests(unittest.TestCase):
     def test_links_plain_common_class_to_exact_ticker_on_cover(self):
         cover = b'''<ix:nonnumeric name="dei:Security12bTitle" contextRef="c1">Common Stock</ix:nonnumeric>
         <ix:nonnumeric name="dei:TradingSymbol" contextRef="c1">FIXTURE</ix:nonnumeric>
+        <ix:nonnumeric name="dei:SecurityExchangeName" contextRef="c1">The Nasdaq Stock Market LLC</ix:nonnumeric>
         <ix:nonnumeric name="dei:Security12bTitle" contextRef="c2">Senior notes</ix:nonnumeric>
         <ix:nonnumeric name="dei:TradingSymbol" contextRef="c2">NOTES</ix:nonnumeric>'''
         self.assertEqual(listed_common_share_title(cover, 'FIXTURE'), 'Common Stock')
+        self.assertEqual(listed_common_share_title(cover, 'FIXTURE', 'XNAS'), 'Common Stock')
+        self.assertIsNone(listed_common_share_title(cover, 'FIXTURE', 'XNYS'))
         self.assertIsNone(listed_common_share_title(cover, 'NOTES'))
         self.assertIsNone(listed_common_share_title(cover.replace(b'Senior notes', b'Class B common stock'), 'FIXTURE'))
         self.assertEqual(listed_common_share_title(cover.replace(b'>Common Stock', b'>Class A Common Stock'),
