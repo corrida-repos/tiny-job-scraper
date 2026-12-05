@@ -543,6 +543,10 @@ Import it with `import-liquidity-coverage` and pass that run under the
 `liquidity-coverage` archive role alongside `prices`, `listings` and
 `fx`. The audit accepts this provisional evidence and logs aggregate counts.
 The evaluation stages require independently reviewed eligibility packets.
+The one-share smoke test found one affordable week across all 48 archived
+decision weeks. That run only verifies the import and affordability
+calculation. It contains no strategy scores or fill assumptions.
+[Affordability smoke test](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47548963052)
 
 The first local pass produced 49 exhibit leads across 37 of the 48
 candidate weeks. The top-ranked affordable stock had an exhibit lead
