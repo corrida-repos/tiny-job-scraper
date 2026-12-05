@@ -5,7 +5,7 @@ from datetime import datetime
 from functools import lru_cache
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from time import sleep
 
 from lxml import html
@@ -54,18 +54,64 @@ def prior_filing_indexes(cik: str, cutoff: datetime, submissions: dict):
     return sorted(available, reverse=True)
 
 
-def securities_exhibits(index: bytes, folder: str):
+def filing_documents(index: bytes, folder: str, forms: set[str]):
     document = html.fromstring(index)
     for row in document.xpath('//tr[td]'):
         fields = row.xpath('./td')
-        if len(fields) < 4 or fields[3].text_content().strip() != 'EX-4.1':
+        if len(fields) < 4 or fields[3].text_content().strip() not in forms:
             continue
         links = fields[2].xpath('.//a/@href')
         if not links:
             continue
-        filename = urlsplit(links[0]).path.rsplit('/', 1)[-1]
+        link = urlsplit(links[0])
+        path = link.path
+        if path == '/ix':
+            documents = parse_qs(link.query).get('doc', [])
+            if len(documents) != 1 or not documents[0].startswith(urlsplit(folder).path + '/'):
+                continue
+            path = documents[0]
+        filename = path.rsplit('/', 1)[-1]
         if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.html?', filename, re.IGNORECASE):
             yield f'{folder}/{filename}'
+
+
+def securities_exhibits(index: bytes, folder: str):
+    return filing_documents(index, folder, {'EX-4.1'})
+
+
+def listed_common_share_title(cover: bytes, ticker: str) -> str | None:
+    """Find a single plain common-stock class on the filing's tagged cover."""
+    doc = html.fromstring(cover)
+    titles = doc.xpath('//*[@name="dei:Security12bTitle"]')
+    common = [title for title in titles if re.search(r'\bcommon stock\b', title.text_content(), re.I)]
+    if len(common) != 1:
+        return None
+    title = common[0]
+    label = ' '.join(title.text_content().split())
+    if not re.fullmatch(r'common stock(?:,? \$[\d.]+ par value per share)?', label, re.I):
+        return None
+    context = title.get('contextref')
+    if not context:
+        return None
+    symbols = [node.text_content().strip() for node in doc.xpath('//*[@name="dei:TradingSymbol"]')
+               if node.get('contextref') == context]
+    return label if symbols == [ticker] else None
+
+
+def filing_cover_evidence(filing: ShareFiling) -> tuple[str, str] | None:
+    source = urlsplit(filing.source)
+    match = re.fullmatch(r'/Archives/edgar/data/([0-9]+)/([0-9]{10})([0-9]{2})([0-9]{6})/[^/]+',
+                         source.path)
+    if source.scheme != 'https' or source.netloc != ARCHIVES or not match:
+        raise ValueError('Expected an SEC exhibit in a dated accession folder')
+    _, issuer, year, serial = match.groups()
+    folder = filing.source.rsplit('/', 1)[0]
+    index = _read(f'{folder}/{issuer}-{year}-{serial}-index.htm', ARCHIVES, 1_000_000)
+    covers = tuple(filing_documents(index, folder, {'10-K', '10-K/A', '20-F', '40-F'}))
+    if len(covers) != 1:
+        return None
+    title = listed_common_share_title(_read(covers[0], ARCHIVES, 8_000_000), filing.ticker)
+    return (covers[0], title) if title else None
 
 
 def verifies_common_shares(exhibit: bytes, ticker: str) -> bool:
