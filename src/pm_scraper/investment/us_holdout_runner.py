@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 import json
 import os
+from statistics import median
 from subprocess import TimeoutExpired, run
 from zipfile import BadZipFile
 
@@ -142,7 +143,7 @@ def issuer_lead_coverage(rows: list[dict]) -> dict:
         first_by_session.setdefault(session, status)
         if status == 'lead':
             sessions_with_leads.add(session)
-    return {
+    coverage = {
         'candidate_rows_with_leads': counts['lead'],
         'candidate_rows_without_leads': counts['missing'],
         'candidate_rows_source_unavailable': counts['unavailable'],
@@ -150,6 +151,19 @@ def issuer_lead_coverage(rows: list[dict]) -> dict:
         'sessions_with_any_lead': len(sessions_with_leads),
         'sessions_with_top_candidate_lead': sum(status == 'lead' for status in first_by_session.values()),
     }
+    if any('cover_status' in row for row in rows):
+        shares_by_session = {session: set() for session in first_by_session}
+        for row in rows:
+            if row.get('cover_status') == 'matched':
+                shares_by_session[row['entry_session']].add(row['share_class'])
+        depths = [len(shares) for shares in shares_by_session.values()]
+        coverage.update({
+            'sessions_with_cover_match': sum(depth > 0 for depth in depths),
+            'minimum_cover_matches_per_session': min(depths),
+            'median_cover_matches_per_session': median(depths),
+            'maximum_cover_matches_per_session': max(depths),
+        })
+    return coverage
 
 
 def annotate_issuer_covers(rows: list[dict]) -> list[dict]:

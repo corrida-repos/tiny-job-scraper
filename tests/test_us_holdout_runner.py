@@ -77,6 +77,16 @@ class UsHoldoutRunnerTests(unittest.TestCase):
             'sessions_with_any_lead': 2, 'sessions_with_top_candidate_lead': 1,
         })
 
+    def test_cover_depth_counts_unique_classes_and_weeks_without_a_match(self):
+        matched = {'entry_session': '2025-12-01', 'filing_status': 'lead',
+                   'cover_status': 'matched', 'share_class': 'class-a'}
+        uncovered = matched | {'entry_session': '2025-12-08', 'cover_status': 'manual_review'}
+        coverage = issuer_lead_coverage([matched, matched.copy(), uncovered])
+        self.assertEqual(coverage['sessions_with_cover_match'], 1)
+        self.assertEqual(coverage['minimum_cover_matches_per_session'], 0)
+        self.assertEqual(coverage['median_cover_matches_per_session'], 0.5)
+        self.assertEqual(coverage['maximum_cover_matches_per_session'], 1)
+
     def test_selects_windows_without_opening_or_closing_prices(self):
         plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
         week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))
