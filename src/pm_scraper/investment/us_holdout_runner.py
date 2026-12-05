@@ -7,7 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 import json
 import os
-from subprocess import TimeoutExpired
+from subprocess import TimeoutExpired, run
 from zipfile import BadZipFile
 
 from pm_scraper.actions_runner import key_bytes
@@ -174,7 +174,8 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('inventory', 'issuer-leads', 'issuer-audit', 'open-issuer-leads',
+    parser.add_argument('stage', choices=('inventory', 'export-inventory', 'issuer-leads', 'issuer-audit',
+                                          'open-issuer-leads',
                                           'prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
@@ -182,6 +183,7 @@ def main() -> int:
     parser.add_argument('--output', type=Path)
     parser.add_argument('--revision')
     parser.add_argument('--input-lock')
+    parser.add_argument('--age-recipient')
     parser.add_argument('--check-sec-suspensions', action='store_true',
                         help='Annotate the private issuer review with public SEC orders')
     args = parser.parse_args()
@@ -207,6 +209,16 @@ def main() -> int:
             inventory = eligibility_inventory(plan, data, references, weeks, ranked)
             payload = json.dumps(inventory).encode()
             write_private(args.output, encrypt_payload(payload, key, INVENTORY_DOMAIN, MAX_RESULT_BYTES))
+        elif args.stage == 'export-inventory':
+            source = only_packet(sorted((args.inputs / 'inventory').rglob('*.enc')))
+            inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)
+            if not args.age_recipient:
+                raise ValueError('Inventory export requires an age recipient')
+            encrypted = run(['age', '-r', args.age_recipient], input=json.dumps(inventory).encode(),
+                            capture_output=True, timeout=30, check=False)
+            if encrypted.returncode:
+                raise ValueError('Could not encrypt the candidate inventory for the recipient')
+            write_private(args.output, encrypted.stdout)
         elif args.stage == 'issuer-leads':
             source = only_packet(sorted((args.inputs / 'inventory').rglob('*.enc')))
             inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)

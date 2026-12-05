@@ -12,7 +12,10 @@ on:
         description: Private research stage
         type: choice
         required: true
-        options: [inventory, issuer-leads, issuer-audit, prepare, collect, freeze, evaluate]
+        options: [inventory, export-inventory, issuer-leads, issuer-audit, prepare, collect, freeze, evaluate]
+      age_recipient:
+        description: Public age recipient for an encrypted candidate inventory export
+        type: string
       registration_run:
         description: Successful plan registration workflow run ID
         type: string
@@ -46,6 +49,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-actions.txt
+      - run: sudo apt-get -qq update && sudo apt-get -qq install age
+        if: inputs.stage == 'export-inventory'
       - name: Check public SEC source access
         if: inputs.stage == 'issuer-audit'
         env:
@@ -93,7 +98,8 @@ jobs:
           prefixes['issuer-leads'] = 'encrypted-us-holdout-issuer-leads'
           market = {'prices', 'listings', 'corporate', 'fx'}
           core = market | {'eligibility'}
-          required = {'inventory': market, 'issuer-leads': {'inventory'}, 'issuer-audit': {'issuer-leads'},
+          required = {'inventory': market, 'export-inventory': {'inventory'},
+                      'issuer-leads': {'inventory'}, 'issuer-audit': {'issuer-leads'},
                       'prepare': core, 'collect': {'orders'},
                       'freeze': core | {'settlements', 'execution'}, 'evaluate': core | {'settlements', 'execution'}}
           sources = json.loads(os.environ['ARCHIVES'])
@@ -116,20 +122,24 @@ jobs:
           STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           OPENING_MINUTE: ${{ inputs.opening_minute }}
+          AGE_RECIPIENT: ${{ inputs.age_recipient }}
           PYTHONPATH: src
         run: |
           plan=config/us-weekly-reversal.json
           if [[ "$OPENING_MINUTE" == "true" ]]; then
             plan=config/us-weekly-reversal-opening-minute.json
           fi
+          if [[ "$STAGE" == "export-inventory" ]]; then
+            [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]
+          fi
           python -m pm_scraper.investment.us_holdout_runner "$STAGE" \
             --plan "$plan" --registered-plan "$REGISTERED_PLAN" \
             --inputs "$RUNNER_TEMP/holdout-inputs" --revision "$GITHUB_SHA" \
-            --input-lock "$INPUT_LOCK" --output "$RUNNER_TEMP/us-holdout.enc"
+            --input-lock "$INPUT_LOCK" --age-recipient "$AGE_RECIPIENT" --output "$RUNNER_TEMP/us-holdout.enc"
       - uses: actions/upload-artifact@v4
         if: inputs.stage != 'freeze' && inputs.stage != 'issuer-audit'
         with:
           name: encrypted-us-holdout-${{ inputs.stage }}-${{ github.run_id }}
           path: ${{ runner.temp }}/us-holdout.enc
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ inputs.stage == 'export-inventory' && 1 || 30 }}
