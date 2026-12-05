@@ -5,7 +5,7 @@ from datetime import datetime
 from functools import lru_cache
 import json
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from time import sleep
 
 from lxml import html
@@ -21,6 +21,9 @@ PAID_CLAUSE = re.compile(
     r'\boutstanding\s+(?:shares\s+of\s+)?[^.;:]{0,100}\bcommon\s+stock'
     r'[^.;:]{0,45}\bare\s+fully\s+paid\s+and\s+non[ -]?assessable\b', re.IGNORECASE,
 )
+SHARE_DESCRIPTION = re.compile(
+    r'\bdescription of (?:registered )?(?:securities|capital stock|common stock)\b', re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,7 @@ class ShareFiling:
     ticker: str
     available_at: datetime
     source: str
+    incorporating_index: str | None = None
 
 
 @lru_cache(maxsize=256)
@@ -81,10 +85,26 @@ def filing_documents(index: bytes, folder: str, forms: set[str]):
 
 def securities_exhibits(index: bytes, folder: str):
     for form, description, url in filing_document_rows(index, folder):
-        describes_shares = re.search(r'\bdescription of (?:registered )?(?:securities|capital stock|common stock)\b',
-                                     description, re.IGNORECASE)
-        if form == 'EX-4.1' or (re.fullmatch(r'EX-4\.\d+', form) and describes_shares):
+        if form == 'EX-4.1' or (re.fullmatch(r'EX-4\.\d+', form) and SHARE_DESCRIPTION.search(description)):
             yield url
+
+
+def incorporated_share_exhibits(cover: bytes, cover_url: str, cik: str):
+    prefix = f'/Archives/edgar/data/{int(cik)}/'
+    seen = set()
+    for link in html.fromstring(cover).xpath('//a[@href]'):
+        if not SHARE_DESCRIPTION.search(' '.join(link.text_content().split())):
+            continue
+        url = urlsplit(urljoin(cover_url, link.attrib['href']))
+        if url.scheme != 'https' or url.netloc != ARCHIVES:
+            continue
+        if (not re.fullmatch(re.escape(prefix) + r'[0-9]{18}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.html?',
+                             url.path, re.IGNORECASE) or url.query):
+            continue
+        source = f'https://{ARCHIVES}{url.path}'
+        if source != cover_url and source not in seen:
+            seen.add(source)
+            yield source
 
 
 def listed_common_share_title(cover: bytes, ticker: str) -> str | None:
@@ -112,9 +132,15 @@ def filing_cover_evidence(filing: ShareFiling) -> tuple[str, str] | None:
                          source.path)
     if source.scheme != 'https' or source.netloc != ARCHIVES or not match:
         raise ValueError('Expected an SEC exhibit in a dated accession folder')
-    _, issuer, year, serial = match.groups()
+    cik, issuer, year, serial = match.groups()
     folder = filing.source.rsplit('/', 1)[0]
-    index = _read(f'{folder}/{issuer}-{year}-{serial}-index.htm', ARCHIVES, 1_000_000)
+    index_url = filing.incorporating_index or f'{folder}/{issuer}-{year}-{serial}-index.htm'
+    index_path = urlsplit(index_url)
+    if (index_path.scheme != 'https' or index_path.netloc != ARCHIVES
+            or not re.fullmatch(rf'/Archives/edgar/data/{cik}/[0-9]{{18}}/[0-9-]+-index\.htm', index_path.path)):
+        raise ValueError('The incorporating filing must identify the same SEC issuer')
+    folder = index_url.rsplit('/', 1)[0]
+    index = _read(index_url, ARCHIVES, 1_000_000)
     covers = tuple(filing_documents(index, folder, {'10-K', '10-K/A', '20-F', '40-F'}))
     if len(covers) != 1:
         return None
@@ -132,8 +158,22 @@ def find_share_filing(cik: str, ticker: str, cutoff: datetime) -> ShareFiling | 
         raise ValueError('Invalid issuer or ticker for SEC source lookup')
     url = f'https://{SUBMISSIONS}/submissions/CIK{cik}.json'
     submissions = json.loads(_read(url, SUBMISSIONS, 3_000_000))
-    for accepted, folder, index in prior_filing_indexes(cik, cutoff, submissions)[:2]:
-        for exhibit in securities_exhibits(_read(index, ARCHIVES, 1_000_000), folder):
+    indexes = prior_filing_indexes(cik, cutoff, submissions)
+    recent = submissions['filings']['recent']
+    accepted_accessions = {
+        accession.replace('-', ''): timestamp(when)
+        for accession, when in zip(recent['accessionNumber'], recent['acceptanceDateTime'], strict=True)
+    }
+    for accepted, folder, index in indexes[:2]:
+        index_body = _read(index, ARCHIVES, 1_000_000)
+        for exhibit in securities_exhibits(index_body, folder):
             if verifies_common_shares(_read(exhibit, ARCHIVES, 1_000_000), ticker):
                 return ShareFiling(ticker, accepted, exhibit)
+        for cover in filing_documents(index_body, folder, {'10-K', '10-K/A', '20-F', '40-F'}):
+            for exhibit in incorporated_share_exhibits(_read(cover, ARCHIVES, 8_000_000), cover, cik):
+                original = accepted_accessions.get(urlsplit(exhibit).path.split('/')[-2])
+                if original is None or original > accepted:
+                    continue
+                if verifies_common_shares(_read(exhibit, ARCHIVES, 1_000_000), ticker):
+                    return ShareFiling(ticker, accepted, exhibit, index)
     return None

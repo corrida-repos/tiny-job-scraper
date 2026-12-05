@@ -2,11 +2,24 @@ from datetime import datetime, timezone
 import unittest
 
 from pm_scraper.investment.sec_us_share import (
-    listed_common_share_title, prior_filing_indexes, securities_exhibits, verifies_common_shares,
+    incorporated_share_exhibits, listed_common_share_title, prior_filing_indexes, securities_exhibits,
+    verifies_common_shares,
 )
 
 
 class SecShareTests(unittest.TestCase):
+    def test_incorporated_exhibit_is_limited_to_explicit_same_issuer_sec_links(self):
+        prefix = 'https://www.sec.gov/Archives/edgar/data/12345'
+        earlier = '/Archives/edgar/data/12345/000001234524000001/stock.htm'
+        cover = f'''<a href="{earlier}">Description of Common Stock</a>
+        <a href="{earlier}">Description of Common Stock</a>
+        <a href="https://example.test{earlier}">Description of Common Stock</a>
+        <a href="{earlier.replace('/12345/', '/54321/')}">Description of Common Stock</a>
+        <a href="{earlier.replace('stock', 'debt')}">Indenture</a>'''.encode()
+        self.assertEqual(list(incorporated_share_exhibits(
+            cover, f'{prefix}/000001234525000001/report.htm', '0000012345',
+        )), [f'https://www.sec.gov{earlier}'])
+
     def test_finds_stock_description_even_when_not_exhibit_4_1(self):
         index = b'''<table>
         <tr><td>2</td><td>DESCRIPTION OF CAPITAL STOCK</td>

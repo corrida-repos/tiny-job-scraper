@@ -93,6 +93,8 @@ def issuer_leads(rows: list[dict]) -> list[dict]:
                 if filing:
                     updates = {'filing_status': 'lead', 'source': filing.source,
                                'available_at': filing.available_at.isoformat()}
+                    if filing.incorporating_index:
+                        updates['incorporating_index'] = filing.incorporating_index
         leads.append(row | updates)
     return leads
 
@@ -133,7 +135,7 @@ def annotate_issuer_covers(rows: list[dict]) -> list[dict]:
         available = timestamp(row['available_at'])
         if available > timestamp(row['cutoff']):
             raise ValueError('SEC filing lead is newer than the decision cutoff')
-        filing = ShareFiling(row['ticker'], available, row['source'])
+        filing = ShareFiling(row['ticker'], available, row['source'], row.get('incorporating_index'))
         try:
             cover = filing_cover_evidence(filing)
         except (URLError, TimeoutError, ValueError):
