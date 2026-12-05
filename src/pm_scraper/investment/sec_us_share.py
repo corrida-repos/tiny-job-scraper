@@ -24,6 +24,7 @@ PAID_CLAUSE = re.compile(
 SHARE_DESCRIPTION = re.compile(
     r'\bdescription of (?:registered )?(?:securities|capital stock|common stock)\b', re.IGNORECASE,
 )
+REGISTRATION_FORMS = {'S-1', 'S-3', 'S-3ASR', '8-A12B', '424B4', '424B5'}
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ class ShareFiling:
     ticker: str
     available_at: datetime
     source: str
-    incorporating_index: str | None = None
+    cover_index: str | None = None
 
 
 @lru_cache(maxsize=256)
@@ -134,11 +135,11 @@ def filing_cover_evidence(filing: ShareFiling) -> tuple[str, str] | None:
         raise ValueError('Expected an SEC exhibit in a dated accession folder')
     cik, issuer, year, serial = match.groups()
     folder = filing.source.rsplit('/', 1)[0]
-    index_url = filing.incorporating_index or f'{folder}/{issuer}-{year}-{serial}-index.htm'
+    index_url = filing.cover_index or f'{folder}/{issuer}-{year}-{serial}-index.htm'
     index_path = urlsplit(index_url)
     if (index_path.scheme != 'https' or index_path.netloc != ARCHIVES
             or not re.fullmatch(rf'/Archives/edgar/data/{cik}/[0-9]{{18}}/[0-9-]+-index\.htm', index_path.path)):
-        raise ValueError('The incorporating filing must identify the same SEC issuer')
+        raise ValueError('The cover filing must identify the same SEC issuer')
     folder = index_url.rsplit('/', 1)[0]
     index = _read(index_url, ARCHIVES, 1_000_000)
     covers = tuple(filing_documents(index, folder, {'10-K', '10-K/A', '20-F', '40-F'}))
@@ -153,7 +154,23 @@ def verifies_common_shares(exhibit: bytes, ticker: str) -> bool:
     return bool(PAID_CLAUSE.search(body) and re.search(rf'(?<![A-Z0-9]){re.escape(ticker)}(?![A-Z0-9])', body))
 
 
-def find_share_filing(cik: str, ticker: str, cutoff: datetime) -> ShareFiling | None:
+def prior_registration_documents(cik: str, cutoff: datetime, recent: dict):
+    results = []
+    for form, accepted, accession, document in zip(
+        recent['form'], recent['acceptanceDateTime'], recent['accessionNumber'],
+        recent['primaryDocument'], strict=True,
+    ):
+        if (form not in REGISTRATION_FORMS or not re.fullmatch(r'[0-9]{10}-[0-9]{2}-[0-9]{6}', accession)
+                or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.html?', document, re.IGNORECASE)):
+            continue
+        when = timestamp(accepted)
+        if when <= cutoff:
+            folder = f'https://{ARCHIVES}/Archives/edgar/data/{int(cik)}/{accession.replace("-", "")}'
+            results.append((when, f'{folder}/{document}'))
+    return sorted(results, reverse=True)
+
+
+def find_share_filing(cik: str, ticker: str, cutoff: datetime, *, check_registrations: bool = False) -> ShareFiling | None:
     if not re.fullmatch(r'[0-9]{10}', cik) or not re.fullmatch(r'[A-Z][A-Z0-9.-]{0,15}', ticker):
         raise ValueError('Invalid issuer or ticker for SEC source lookup')
     url = f'https://{SUBMISSIONS}/submissions/CIK{cik}.json'
@@ -176,4 +193,11 @@ def find_share_filing(cik: str, ticker: str, cutoff: datetime) -> ShareFiling | 
                     continue
                 if verifies_common_shares(_read(exhibit, ARCHIVES, 1_000_000), ticker):
                     return ShareFiling(ticker, accepted, exhibit, index)
+    if check_registrations and indexes:
+        annual_at, _, annual_index = indexes[0]
+        for accepted, source in prior_registration_documents(cik, cutoff, recent)[:3]:
+            if verifies_common_shares(_read(source, ARCHIVES, 8_000_000), ticker):
+                filing = ShareFiling(ticker, max(accepted, annual_at), source, annual_index)
+                if filing_cover_evidence(filing):
+                    return filing
     return None

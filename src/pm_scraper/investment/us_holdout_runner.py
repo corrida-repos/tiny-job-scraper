@@ -77,7 +77,7 @@ def eligibility_inventory(plan, inputs, references, weeks, ranked) -> dict:
     return {'plan_sha256': plan.digest, 'rows': rows}
 
 
-def issuer_leads(rows: list[dict]) -> list[dict]:
+def issuer_leads(rows: list[dict], *, check_registrations: bool = False) -> list[dict]:
     from urllib.error import URLError
     from .sec_us_share import find_share_filing
 
@@ -86,15 +86,16 @@ def issuer_leads(rows: list[dict]) -> list[dict]:
         updates = {'filing_status': 'missing'}
         if row.get('cik'):
             try:
-                filing = find_share_filing(row['cik'], row['ticker'], timestamp(row['cutoff']))
+                filing = find_share_filing(row['cik'], row['ticker'], timestamp(row['cutoff']),
+                                           check_registrations=check_registrations)
             except (URLError, TimeoutError, ValueError, KeyError):
                 updates['filing_status'] = 'unavailable'
             else:
                 if filing:
                     updates = {'filing_status': 'lead', 'source': filing.source,
                                'available_at': filing.available_at.isoformat()}
-                    if filing.incorporating_index:
-                        updates['incorporating_index'] = filing.incorporating_index
+                    if filing.cover_index:
+                        updates['cover_index'] = filing.cover_index
         leads.append(row | updates)
     return leads
 
@@ -135,7 +136,8 @@ def annotate_issuer_covers(rows: list[dict]) -> list[dict]:
         available = timestamp(row['available_at'])
         if available > timestamp(row['cutoff']):
             raise ValueError('SEC filing lead is newer than the decision cutoff')
-        filing = ShareFiling(row['ticker'], available, row['source'], row.get('incorporating_index'))
+        filing = ShareFiling(row['ticker'], available, row['source'],
+                             row.get('cover_index') or row.get('incorporating_index'))
         try:
             cover = filing_cover_evidence(filing)
         except (URLError, TimeoutError, ValueError):

@@ -2,12 +2,23 @@ from datetime import datetime, timezone
 import unittest
 
 from pm_scraper.investment.sec_us_share import (
-    incorporated_share_exhibits, listed_common_share_title, prior_filing_indexes, securities_exhibits,
+    incorporated_share_exhibits, listed_common_share_title, prior_filing_indexes, prior_registration_documents,
+    securities_exhibits,
     verifies_common_shares,
 )
 
 
 class SecShareTests(unittest.TestCase):
+    def test_registration_lookup_excludes_future_and_non_registration_filings(self):
+        body = {
+            'form': ['S-3', '8-A12B', '8-K'],
+            'acceptanceDateTime': ['2026-03-01T10:00:00Z', '2025-03-01T10:00:00Z', '2025-04-01T10:00:00Z'],
+            'accessionNumber': ['0000012345-26-000001', '0000012345-25-000001', '0000012345-25-000002'],
+            'primaryDocument': ['future.htm', 'registration.htm', 'update.htm'],
+        }
+        result, = prior_registration_documents('0000012345', datetime(2026, 2, 1, tzinfo=timezone.utc), body)
+        self.assertTrue(result[1].endswith('/000001234525000001/registration.htm'))
+
     def test_incorporated_exhibit_is_limited_to_explicit_same_issuer_sec_links(self):
         prefix = 'https://www.sec.gov/Archives/edgar/data/12345'
         earlier = '/Archives/edgar/data/12345/000001234524000001/stock.htm'
