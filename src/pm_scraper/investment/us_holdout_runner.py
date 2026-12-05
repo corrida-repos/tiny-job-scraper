@@ -3,7 +3,6 @@
 import argparse
 from collections import Counter
 from dataclasses import asdict
-from datetime import timedelta
 from pathlib import Path
 import json
 import os
@@ -178,6 +177,15 @@ def issuer_lead_coverage(rows: list[dict]) -> dict:
             'median_cover_matches_per_session': median(depths),
             'maximum_cover_matches_per_session': max(depths),
         })
+    if any('sec_opening_restrictions' in row for row in rows):
+        restriction_timing = Counter(
+            known for row in rows for known in {item['known_at_cutoff']
+                                               for item in row.get('sec_opening_restrictions', ())}
+        )
+        coverage.update({
+            'candidate_rows_with_sec_restriction_known_at_cutoff': restriction_timing[True],
+            'candidate_rows_with_sec_restriction_published_after_cutoff': restriction_timing[False],
+        })
     return coverage
 
 
@@ -330,6 +338,10 @@ def main() -> int:
                 leads = issuer_leads(candidates, check_registrations=args.check_registrations)
             if args.check_sec_covers:
                 leads = annotate_issuer_covers(leads)
+            if args.check_sec_suspensions:
+                from .sec_suspensions import review_opening_restrictions
+
+                leads = review_opening_restrictions(leads, plan.start, plan.end)
             write_private(args.output, json.dumps(inventory | {'rows': leads}).encode())
             print(json.dumps(issuer_lead_coverage(leads), sort_keys=True))
             return 0
@@ -372,12 +384,9 @@ def main() -> int:
             if args.check_sec_covers:
                 leads['rows'] = annotate_issuer_covers(leads['rows'])
             if args.check_sec_suspensions:
-                from .sec_suspensions import annotate_opening_restrictions, fetch_orders
+                from .sec_suspensions import review_opening_restrictions
 
-                first_year = (plan.start - timedelta(days=30)).year
-                orders = [order for year in range(first_year, plan.end.year + 1)
-                          for order in fetch_orders(year)]
-                leads['rows'] = annotate_opening_restrictions(leads['rows'], orders)
+                leads['rows'] = review_opening_restrictions(leads['rows'], plan.start, plan.end)
             write_private(args.output, json.dumps(leads, indent=2).encode())
         elif args.stage == 'prepare':
             _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)

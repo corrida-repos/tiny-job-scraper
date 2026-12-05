@@ -102,6 +102,16 @@ class UsHoldoutRunnerTests(unittest.TestCase):
         self.assertEqual(coverage['median_cover_matches_per_session'], 0.5)
         self.assertEqual(coverage['maximum_cover_matches_per_session'], 1)
 
+    def test_audit_counts_known_and_late_sec_restrictions_by_row(self):
+        row = {'entry_session': '2025-12-01', 'filing_status': 'lead'}
+        coverage = issuer_lead_coverage([
+            row | {'sec_opening_restrictions': [{'known_at_cutoff': True}, {'known_at_cutoff': True}]},
+            row | {'sec_opening_restrictions': [{'known_at_cutoff': False}]},
+            row | {'sec_opening_restrictions': []},
+        ])
+        self.assertEqual(coverage['candidate_rows_with_sec_restriction_known_at_cutoff'], 1)
+        self.assertEqual(coverage['candidate_rows_with_sec_restriction_published_after_cutoff'], 1)
+
     def test_selects_windows_without_opening_or_closing_prices(self):
         plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
         week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))

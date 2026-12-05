@@ -1,7 +1,7 @@
 """Read dated leads from the SEC's public Commission suspension index."""
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import re
 from subprocess import run
 from urllib.parse import urljoin, urlsplit
@@ -111,9 +111,11 @@ def annotate_opening_restrictions(rows: list[dict], orders: list[SuspensionOrder
     by_issuer = {}
     for order in orders:
         by_issuer.setdefault((order.cik, order.symbol), []).append(order)
+    opening_by_session = {day: session_bounds('XNYS', date.fromisoformat(day))[0]
+                          for day in {row['entry_session'] for row in rows}}
     annotated = []
     for row in rows:
-        opening, _ = session_bounds('XNYS', date.fromisoformat(row['entry_session']))
+        opening = opening_by_session[row['entry_session']]
         cutoff = timestamp(row['cutoff'])
         restrictions = [
             {'source': order.lead.order_url,
@@ -125,3 +127,9 @@ def annotate_opening_restrictions(rows: list[dict], orders: list[SuspensionOrder
         ]
         annotated.append(row | {'sec_opening_restrictions': restrictions})
     return annotated
+
+
+def review_opening_restrictions(rows: list[dict], start: date, end: date) -> list[dict]:
+    first_year = (start - timedelta(days=30)).year
+    orders = [order for year in range(first_year, end.year + 1) for order in fetch_orders(year)]
+    return annotate_opening_restrictions(rows, orders)
