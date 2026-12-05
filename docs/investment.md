@@ -544,6 +544,23 @@ their own evidence.
 [1 December 2025 access check](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47547237144)
 [30 October 2026 access check](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47547250626)
 
+**5 December 2026 decision. No-go on current evidence.** The top-ranked
+affordable candidate had a filing lead in five of 48 decision weeks
+after adding dated registration documents. Three of the five passed
+the exact cover and paid-share clause check. Three lookups were
+unavailable, and 40 yielded no qualifying lead. The frozen protocol
+blocks a decision when the required share evidence is missing. No
+execution data for those orders or strategy returns were examined.
+
+The next free-data route is to test whether a historically dated,
+verified common-share universe has enough liquid members for a separate
+strategy registration. Define eligibility before ranking and before
+observing the held-out fills. Preserve venue and issuer identity,
+delistings, and the decision cutoff for each member. Measure coverage
+first and register a distinct plan only if it can plausibly supply at
+least 20 non-overlapping trades. The opening-minute variant above
+stays frozen and unscored.
+
 ### Prospective exchange research
 
 The daily workflow also joins
