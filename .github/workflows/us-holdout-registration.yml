@@ -4,6 +4,10 @@ run-name: Register US holdout plan ${{ inputs.plan_sha256 }}
 on:
   workflow_dispatch:
     inputs:
+      verified_universe:
+        description: Use the separately versioned pre-verified common-share plan
+        type: boolean
+        default: false
       opening_minute:
         description: Use the separate free-data opening-minute plan
         type: boolean
@@ -29,11 +33,16 @@ jobs:
         env:
           PLAN_SHA256: ${{ inputs.plan_sha256 }}
           OPENING_MINUTE: ${{ inputs.opening_minute }}
+          VERIFIED_UNIVERSE: ${{ inputs.verified_universe }}
           PYTHONPATH: src
         run: |
           plan=config/us-weekly-reversal.json
           if [[ "$OPENING_MINUTE" == "true" ]]; then
             plan=config/us-weekly-reversal-opening-minute.json
+          fi
+          if [[ "$VERIFIED_UNIVERSE" == "true" ]]; then
+            [[ "$OPENING_MINUTE" != "true" ]]
+            plan=config/us-weekly-reversal-verified-universe.json
           fi
           python3 -m pm_scraper.investment.us_holdout_lock \
             --plan "$plan" --expected="$PLAN_SHA256"

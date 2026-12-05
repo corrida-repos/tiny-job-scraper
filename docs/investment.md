@@ -578,6 +578,13 @@ first and register a distinct plan only if it can plausibly supply at
 least 20 non-overlapping trades. The opening-minute variant above
 stays frozen and unscored.
 
+The [verified-universe draft](../config/us-weekly-reversal-verified-universe.json)
+keeps the original calendar, costs, and return rule. It changes the order
+of operations by applying dated share eligibility to the liquid universe
+before ranking. The draft has no registration or return results. If the
+coverage audit supports proceeding, select `verified_universe` in the
+registration, FX archive, and holdout workflows.
+
 For a cost check independent of holdout prices, the frozen €250 model
 was run with synthetic entries of four shares at $60, two at $130,
 and one at $230, constant EUR/USD of 1.10, and ample trading volume.

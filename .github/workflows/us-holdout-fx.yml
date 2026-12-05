@@ -3,6 +3,10 @@ name: Archive US holdout currency references
 on:
   workflow_dispatch:
     inputs:
+      verified_universe:
+        description: Use the separately versioned pre-verified common-share plan
+        type: boolean
+        default: false
       opening_minute:
         description: Use the separate free-data opening-minute plan
         type: boolean
@@ -28,11 +32,16 @@ jobs:
         env:
           STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
           OPENING_MINUTE: ${{ inputs.opening_minute }}
+          VERIFIED_UNIVERSE: ${{ inputs.verified_universe }}
           PYTHONPATH: src
         run: |
           plan=config/us-weekly-reversal.json
           if [[ "$OPENING_MINUTE" == "true" ]]; then
             plan=config/us-weekly-reversal-opening-minute.json
+          fi
+          if [[ "$VERIFIED_UNIVERSE" == "true" ]]; then
+            [[ "$OPENING_MINUTE" != "true" ]]
+            plan=config/us-weekly-reversal-verified-universe.json
           fi
           python -m pm_scraper.investment.us_fx_archive \
             --plan "$plan" --output "$RUNNER_TEMP/us-holdout-fx.enc"

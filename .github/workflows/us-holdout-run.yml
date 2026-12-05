@@ -4,6 +4,10 @@ run-name: US holdout ${{ inputs.stage }}
 on:
   workflow_dispatch:
     inputs:
+      verified_universe:
+        description: Use the separately versioned pre-verified common-share plan
+        type: boolean
+        default: false
       opening_minute:
         description: Use the separate free-data opening-minute plan
         type: boolean
@@ -130,12 +134,17 @@ jobs:
           STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
           OPENING_MINUTE: ${{ inputs.opening_minute }}
+          VERIFIED_UNIVERSE: ${{ inputs.verified_universe }}
           AGE_RECIPIENT: ${{ inputs.age_recipient }}
           PYTHONPATH: src
         run: |
           plan=config/us-weekly-reversal.json
           if [[ "$OPENING_MINUTE" == "true" ]]; then
             plan=config/us-weekly-reversal-opening-minute.json
+          fi
+          if [[ "$VERIFIED_UNIVERSE" == "true" ]]; then
+            [[ "$OPENING_MINUTE" != "true" ]]
+            plan=config/us-weekly-reversal-verified-universe.json
           fi
           if [[ "$STAGE" == "export-inventory" || "$STAGE" == "liquidity-inventory" ]]; then
             [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]
