@@ -211,7 +211,8 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('inventory', 'export-inventory', 'issuer-leads', 'issuer-audit',
+    parser.add_argument('stage', choices=('inventory', 'export-inventory', 'scan-exported-issuers',
+                                          'issuer-leads', 'issuer-audit',
                                           'open-issuer-leads', 'review-recipient', 'import-eligibility',
                                           'import-settlements',
                                           'prepare', 'collect', 'freeze', 'evaluate'))
@@ -222,6 +223,9 @@ def main() -> int:
     parser.add_argument('--revision')
     parser.add_argument('--input-lock')
     parser.add_argument('--age-recipient')
+    parser.add_argument('--age-identity', type=Path)
+    parser.add_argument('--check-registrations', action='store_true')
+    parser.add_argument('--top-candidate-only', action='store_true')
     parser.add_argument('--check-sec-suspensions', action='store_true',
                         help='Annotate the private issuer review with public SEC orders')
     parser.add_argument('--check-sec-covers', action='store_true',
@@ -235,6 +239,31 @@ def main() -> int:
         if args.stage == 'freeze':
             lock = research_digest(describe_holdout(plan, args.revision, files))
             print(f'US evidence lock SHA-256 {lock}.')
+            return 0
+        if args.stage == 'scan-exported-issuers':
+            if args.age_identity is None or args.output is None:
+                raise ValueError('Local issuer collection requires an age identity and an unused private output path')
+            source = only_packet(sorted(args.inputs.rglob('*.enc')))
+            if source.stat().st_size > MAX_RESULT_BYTES + 100_000:
+                raise ValueError('The encrypted US inventory exceeds its size limit')
+            decrypted = run(['age', '-d', '-i', str(args.age_identity), str(source)],
+                            capture_output=True, timeout=30, check=False)
+            if decrypted.returncode or len(decrypted.stdout) > MAX_RESULT_BYTES:
+                raise ValueError('Could not open the transferred US candidate inventory')
+            inventory = json.loads(decrypted.stdout)
+            if inventory['plan_sha256'] != plan.digest or not isinstance(inventory['rows'], list):
+                raise ValueError('The transferred US inventory does not match the registered plan')
+            candidates = inventory['rows']
+            if args.top_candidate_only:
+                by_session = {}
+                for row in candidates:
+                    by_session.setdefault(row['entry_session'], row)
+                candidates = list(by_session.values())
+            leads = issuer_leads(candidates, check_registrations=args.check_registrations)
+            if args.check_sec_covers:
+                leads = annotate_issuer_covers(leads)
+            write_private(args.output, json.dumps({'plan_sha256': plan.digest, 'rows': leads}).encode())
+            print(json.dumps(issuer_lead_coverage(leads), sort_keys=True))
             return 0
         key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
         if args.stage == 'review-recipient':

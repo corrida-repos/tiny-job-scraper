@@ -522,6 +522,15 @@ registered plan digest, and collect the dated filings there. Actions
 never exports the runtime encryption key.
 [EDGAR access check](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47545952547)
 
+With age installed, `scan-exported-issuers` performs this local collection
+directly from the downloaded encrypted packet. Pass the frozen
+`--plan` and `--registered-plan`, the artifact directory as `--inputs`,
+the private identity path as `--age-identity`, and an unused path outside
+the checkout as `--output`. Use `--top-candidate-only` for a coverage
+check of the first affordable candidate per week. `--check-registrations`
+includes dated registration documents and `--check-sec-covers` adds
+the tagged cover match. The command logs aggregate counts.
+
 The first local pass produced 49 exhibit leads across 37 of the 48
 candidate weeks. The top-ranked affordable stock had an exhibit lead
 in one week. The same-filing cover check matched 21 candidate rows
