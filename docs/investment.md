@@ -565,6 +565,22 @@ first and register a distinct plan only if it can plausibly supply at
 least 20 non-overlapping trades. The opening-minute variant above
 stays frozen and unscored.
 
+For a cost check independent of holdout prices, the frozen €250 model
+was run with synthetic entries of four shares at $60, two at $130,
+and one at $230, constant EUR/USD of 1.10, and ample trading volume.
+Break-even required a gross stock-price gain of 2.65% to 2.95% under
+base costs and 2.96% to 3.26% under stress costs. This excludes dividends
+and personal taxes and precedes comparison with SPY in EUR. The fixed
+charges leave a high hurdle for a weekly signal at this trade size.
+
+IBKR's public AutoFX guidance describes a typical 0.03% adjustment for
+covered conversions and says that sales proceeds are not automatically
+converted back into the base currency. A future plan may evaluate an
+account configuration with a documented lower-cost buy conversion,
+keeping the cost of selling or holding USD visible. Verify the fee
+schedule and effective period before modeling that route.
+[IBKR AutoFX pricing and conversion scope](https://www.interactivebrokers.com/support/faq/articles/642225467)
+
 ### Prospective exchange research
 
 The daily workflow also joins
