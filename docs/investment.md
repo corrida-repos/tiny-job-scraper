@@ -530,6 +530,10 @@ the checkout as `--output`. Use `--top-candidate-only` for a coverage
 check of the first affordable candidate per week. `--check-registrations`
 includes dated registration documents and `--check-sec-covers` adds
 the tagged cover match. The command logs aggregate counts.
+Use `--prior-issuer-leads` with a completed private scan to reuse the
+filing references against a refreshed inventory. Reuse requires the
+same plan, scope, decision dates, and security identities. Cover
+decisions are recalculated against the refreshed exchange data.
 
 The first local pass produced 49 exhibit leads across 37 of the 48
 candidate weeks. The top-ranked affordable stock had an exhibit lead

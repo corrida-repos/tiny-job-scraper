@@ -104,6 +104,20 @@ def export_inventory(inventory: dict, recipient: str, output: Path) -> None:
     write_private(output, encrypted.stdout)
 
 
+def reuse_issuer_leads(inventory: dict, previous: dict) -> list[dict]:
+    if (previous['plan_sha256'] != inventory['plan_sha256']
+            or previous.get('scope') != inventory.get('scope')):
+        raise ValueError('Previous issuer leads refer to a different plan or inventory scope')
+    identity = ('entry_session', 'exit_session', 'cutoff', 'ticker', 'share_class', 'listing_session', 'cik')
+    filing = ('filing_status', 'source', 'available_at', 'cover_index', 'incorporating_index')
+    refreshed = []
+    for row, prior in zip(inventory['rows'], previous['rows'], strict=True):
+        if any(row.get(field) != prior.get(field) for field in identity):
+            raise ValueError('Previous issuer lead does not match the dated inventory identity')
+        refreshed.append(row | {field: prior[field] for field in filing if field in prior})
+    return refreshed
+
+
 def issuer_leads(rows: list[dict], *, check_registrations: bool = False) -> list[dict]:
     from urllib.error import URLError
     from .sec_us_share import find_share_filing
@@ -269,6 +283,8 @@ def main() -> int:
     parser.add_argument('--age-identity', type=Path)
     parser.add_argument('--check-registrations', action='store_true')
     parser.add_argument('--top-candidate-only', action='store_true')
+    parser.add_argument('--prior-issuer-leads', type=Path,
+                        help='Reuse filings from an exact matching private inventory scan')
     parser.add_argument('--check-sec-suspensions', action='store_true',
                         help='Annotate the private issuer review with public SEC orders')
     parser.add_argument('--check-sec-covers', action='store_true',
@@ -302,7 +318,16 @@ def main() -> int:
                 for row in candidates:
                     by_session.setdefault(row['entry_session'], row)
                 candidates = list(by_session.values())
-            leads = issuer_leads(candidates, check_registrations=args.check_registrations)
+            if args.prior_issuer_leads:
+                if args.check_registrations:
+                    raise ValueError('Choose a fresh registrations scan or reuse previous leads')
+                with args.prior_issuer_leads.open('rb') as previous_file:
+                    previous_bytes = previous_file.read(MAX_RESULT_BYTES + 1)
+                if len(previous_bytes) > MAX_RESULT_BYTES:
+                    raise ValueError('Previous issuer leads exceed the size limit')
+                leads = reuse_issuer_leads(inventory | {'rows': candidates}, json.loads(previous_bytes))
+            else:
+                leads = issuer_leads(candidates, check_registrations=args.check_registrations)
             if args.check_sec_covers:
                 leads = annotate_issuer_covers(leads)
             write_private(args.output, json.dumps(inventory | {'rows': leads}).encode())

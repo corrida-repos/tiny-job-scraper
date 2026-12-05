@@ -8,6 +8,7 @@ from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
     annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, issuer_leads, liquidity_inventory, order_windows,
+    reuse_issuer_leads,
 )
 from pm_scraper.investment.us_review_evidence import EligibilityReview, MissingEligibilityEvidence
 from pm_scraper.investment.us_weekly_plan import load_plan
@@ -18,6 +19,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_refreshed_inventory_never_reuses_a_cover_decision_or_a_different_identity(self):
+        row = {'entry_session': '2025-12-01', 'share_class': 'class-a', 'ticker': 'A',
+               'cik': '0000012345', 'primary_exchange': 'XNYS'}
+        packet = {'plan_sha256': 'fixture', 'scope': 'liquidity-only-coverage', 'rows': [row]}
+        lead = row | {'filing_status': 'lead', 'cover_status': 'matched', 'source': 'https://www.sec.gov/example'}
+        prior = packet | {'rows': [lead]}
+        refreshed, = reuse_issuer_leads(packet, prior)
+        self.assertEqual(refreshed['source'], lead['source'])
+        self.assertNotIn('cover_status', refreshed)
+        with self.assertRaisesRegex(ValueError, 'inventory identity'):
+            reuse_issuer_leads(packet, prior | {'rows': [lead | {'cik': '0000054321'}]})
+
     def test_issuer_collection_groups_requests_without_reordering_candidates(self):
         from unittest.mock import patch
 
