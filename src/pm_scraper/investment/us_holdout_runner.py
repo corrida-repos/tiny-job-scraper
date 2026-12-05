@@ -120,6 +120,31 @@ def issuer_lead_coverage(rows: list[dict]) -> dict:
     }
 
 
+def annotate_issuer_covers(rows: list[dict]) -> list[dict]:
+    from urllib.error import URLError
+    from .sec_us_share import ShareFiling, filing_cover_evidence
+
+    updated = []
+    for row in rows:
+        if row['filing_status'] != 'lead':
+            updated.append(row | {'cover_status': 'no_filing_lead'})
+            continue
+        available = timestamp(row['available_at'])
+        if available > timestamp(row['cutoff']):
+            raise ValueError('SEC filing lead is newer than the decision cutoff')
+        filing = ShareFiling(row['ticker'], available, row['source'])
+        try:
+            cover = filing_cover_evidence(filing)
+        except (URLError, TimeoutError, ValueError):
+            proof = {'cover_status': 'unavailable'}
+        else:
+            proof = {'cover_status': 'manual_review'}
+            if cover:
+                proof = {'cover_status': 'matched', 'cover_source': cover[0], 'cover_title': cover[1]}
+        updated.append(row | proof)
+    return updated
+
+
 def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
     windows = set()
     for week in weeks:
@@ -186,6 +211,8 @@ def main() -> int:
     parser.add_argument('--age-recipient')
     parser.add_argument('--check-sec-suspensions', action='store_true',
                         help='Annotate the private issuer review with public SEC orders')
+    parser.add_argument('--check-sec-covers', action='store_true',
+                        help='Annotate the private issuer review with exact SEC cover matches')
     args = parser.parse_args()
     try:
         plan = load_plan(args.plan)
@@ -227,6 +254,8 @@ def main() -> int:
         elif args.stage == 'open-issuer-leads':
             source = only_packet(sorted((args.inputs / 'issuer-leads').rglob('*.enc')))
             leads = read_private_packet(source, key, LEADS_DOMAIN, plan.digest)
+            if args.check_sec_covers:
+                leads['rows'] = annotate_issuer_covers(leads['rows'])
             if args.check_sec_suspensions:
                 from .sec_suspensions import annotate_opening_restrictions, fetch_orders
 

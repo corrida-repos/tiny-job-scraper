@@ -6,7 +6,9 @@ import unittest
 
 from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
-from pm_scraper.investment.us_holdout_runner import eligibility_inventory, issuer_lead_coverage, order_windows
+from pm_scraper.investment.us_holdout_runner import (
+    annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, order_windows,
+)
 from pm_scraper.investment.us_review_evidence import EligibilityReview
 from pm_scraper.investment.us_weekly_plan import load_plan
 from pm_scraper.investment.us_weekly_reversal import Candidate, decision_weeks
@@ -16,6 +18,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_cover_review_preserves_exhibit_and_rejects_late_evidence(self):
+        from unittest.mock import patch
+
+        row = {'ticker': 'FIXTURE', 'filing_status': 'lead', 'source': 'https://www.sec.gov/exhibit',
+               'available_at': '2025-11-28T15:00:00Z', 'cutoff': '2025-12-01T06:00:00Z'}
+        cover = ('https://www.sec.gov/cover', 'Common Stock')
+        with patch('pm_scraper.investment.sec_us_share.filing_cover_evidence', return_value=cover):
+            matched, missing = annotate_issuer_covers([row, row | {'filing_status': 'missing'}])
+            self.assertEqual(matched['cover_source'], cover[0])
+            self.assertEqual(matched['source'], row['source'])
+            self.assertEqual(missing['cover_status'], 'no_filing_lead')
+            with self.assertRaisesRegex(ValueError, 'newer than'):
+                annotate_issuer_covers([row | {'available_at': '2025-12-02T00:00:00Z'}])
+
     def test_lead_audit_distinguishes_top_candidates_and_unavailable_sources(self):
         rows = [{'entry_session': session, 'filing_status': status} for session, status in (
             ('2025-12-01', 'unavailable'), ('2025-12-01', 'lead'),
