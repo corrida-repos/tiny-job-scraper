@@ -52,7 +52,8 @@ def prepare_market(plan, files: dict[str, list[Path]], key: bytes):
 def prepare_inputs(plan, files: dict[str, list[Path]], key: bytes):
     inputs, actions, references, weeks, ranked = prepare_market(plan, files, key)
     reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
-    eligibility = EligibilityReview.from_rows(reviews)
+    eligibility = EligibilityReview.from_rows(
+        reviews, opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute')
     return inputs, actions, references, eligibility, weeks, ranked
 
 

@@ -4,6 +4,10 @@ run-name: US holdout ${{ inputs.stage }}
 on:
   workflow_dispatch:
     inputs:
+      opening_minute:
+        description: Use the separate free-data opening-minute plan
+        type: boolean
+        default: false
       stage:
         description: Private research stage
         type: choice
@@ -83,10 +87,15 @@ jobs:
           INPUT_LOCK: ${{ inputs.input_lock }}
           STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
+          OPENING_MINUTE: ${{ inputs.opening_minute }}
           PYTHONPATH: src
         run: |
+          plan=config/us-weekly-reversal.json
+          if [[ "$OPENING_MINUTE" == "true" ]]; then
+            plan=config/us-weekly-reversal-opening-minute.json
+          fi
           python -m pm_scraper.investment.us_holdout_runner "$STAGE" \
-            --plan config/us-weekly-reversal.json --registered-plan "$REGISTERED_PLAN" \
+            --plan "$plan" --registered-plan "$REGISTERED_PLAN" \
             --inputs "$RUNNER_TEMP/holdout-inputs" --revision "$GITHUB_SHA" \
             --input-lock "$INPUT_LOCK" --output "$RUNNER_TEMP/us-holdout.enc"
       - uses: actions/upload-artifact@v4

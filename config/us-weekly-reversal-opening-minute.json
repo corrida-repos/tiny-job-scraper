@@ -1,0 +1,55 @@
+{
+  "version": "us-weekly-reversal-opening-minute-v1",
+  "recorded_on": "2026-12-05",
+  "development_start": "2025-01-02",
+  "development_end": "2025-10-31",
+  "warmup_start": "2025-10-27",
+  "holdout_start": "2025-12-01",
+  "holdout_end": "2026-10-30",
+  "budget_eur": "250",
+  "benchmark": "SPY",
+  "execution": {
+    "participation": "0.001",
+    "price_penalties": {
+      "base": "0.0015",
+      "stress": "0.0030"
+    },
+    "commission_min_usd": "1.00",
+    "commission_usd_per_share": "0.005",
+    "conversion_min_usd": "2.00",
+    "conversion_commission_rate": "0.00002",
+    "conversion_spread_rate": "0.0002",
+    "dividend_withholding": "0.30",
+    "broker_source": "https://www.interactivebrokers.com/support/faq/content/28238472",
+    "currency_source": "https://www.interactivebrokers.com/support/faq/content/43893342",
+    "currency_spread_source": "https://www.interactivebrokers.com/support/faq/content/odd-lot-fx-transactions-1163260635",
+    "tax_source": "https://www.irs.gov/individuals/international-taxpayers/federal-income-tax-withholding-and-reporting-on-other-kinds-of-us-source-income-paid-to-nonresident-aliens"
+  },
+  "sell_fees": [
+    {
+      "effective": "2025-05-14",
+      "through": "2025-12-31",
+      "sec_rate": "0",
+      "finra_usd_per_share": "0.000166",
+      "sec_source": "https://www.sec.gov/rules-regulations/fee-rate-advisories/2026-2",
+      "finra_source": "https://www.finra.org/sites/default/files/2024-11/NOF-IMM-EFF-FINRA-2024-019.pdf"
+    },
+    {
+      "effective": "2026-01-01",
+      "through": "2026-04-03",
+      "sec_rate": "0",
+      "finra_usd_per_share": "0.000195",
+      "sec_source": "https://www.sec.gov/rules-regulations/fee-rate-advisories/2026-2",
+      "finra_source": "https://www.finra.org/sites/default/files/2024-11/NOF-IMM-EFF-FINRA-2024-019.pdf"
+    },
+    {
+      "effective": "2026-04-04",
+      "through": "2026-10-30",
+      "sec_rate": "0.0000206",
+      "finra_usd_per_share": "0.000195",
+      "sec_source": "https://www.sec.gov/rules-regulations/fee-rate-advisories/2026-2",
+      "finra_source": "https://www.finra.org/sites/default/files/2024-11/NOF-IMM-EFF-FINRA-2024-019.pdf"
+    }
+  ],
+  "entry_policy": "observed_opening_minute"
+}

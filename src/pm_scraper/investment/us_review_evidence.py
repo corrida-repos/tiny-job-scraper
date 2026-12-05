@@ -40,28 +40,32 @@ def load_review(path: Path, key: bytes, plan_digest: str, role: str) -> list:
 @dataclass(frozen=True)
 class EligibilityReview:
     rows: dict[tuple[date, str], dict]
+    opening_minute: bool = False
 
     @classmethod
-    def from_rows(cls, rows: list):
+    def from_rows(cls, rows: list, *, opening_minute: bool = False):
         reviews = {}
+        states = LISTING_STATES | {'unknown'} if opening_minute else LISTING_STATES
         for row in rows:
             day = date.fromisoformat(row['entry_session'])
             identity = (day, row['share_class'])
             if (identity in reviews or not row.get('ticker') or not row['share_class']
                     or not row.get('execution_type') or not row.get('security_type') or not row.get('currency')
                     or type(row.get('additional_liability')) is not bool
-                    or row.get('listing_status') not in LISTING_STATES):
+                    or row.get('listing_status') not in states):
                 raise ValueError('Conflicting or incomplete US share eligibility review')
             cited_source(row['source'])
             timestamp(row['available_at'])
             reviews[identity] = row
-        return cls(reviews)
+        return cls(reviews, opening_minute)
 
     def can_buy(self, week: DecisionWeek, candidate: Candidate) -> bool:
         row = self.rows.get((week.entry, candidate.share_class))
         if row is None or row['ticker'] != candidate.ticker or timestamp(row['available_at']) > week.cutoff:
             raise ValueError('No matching US cash-share evidence available at the decision cutoff')
-        return (cash_equity(row) and row['listing_status'] == 'active'
+        modeled_status = row['listing_status'] == 'active' or (
+            self.opening_minute and row['listing_status'] == 'unknown')
+        return (cash_equity(row) and modeled_status
                 and row.get('security_type') == 'common_stock' and row.get('currency') == 'USD')
 
     def ordinary_us_source(self, week: DecisionWeek, candidate: Candidate) -> bool:
@@ -121,8 +125,11 @@ def main() -> int:
         review = json.loads(body)
         if review['plan_sha256'] != plan.digest or not isinstance(review['rows'], list):
             raise ValueError('US review packet does not match the plan')
-        validate = EligibilityReview if args.role == 'eligibility' else SettlementReview
-        records = validate.from_rows(review['rows']).rows
+        if args.role == 'eligibility':
+            records = EligibilityReview.from_rows(
+                review['rows'], opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute').rows
+        else:
+            records = SettlementReview.from_rows(review['rows']).rows
         if any(not plan.start <= day <= plan.end for day, _ in records):
             raise ValueError('US review record falls outside the holdout')
         write_private(args.output, encrypt_payload(body, key, DOMAINS[args.role], MAX_REVIEW_BYTES))

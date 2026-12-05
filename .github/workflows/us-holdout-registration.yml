@@ -4,6 +4,10 @@ run-name: Register US holdout plan ${{ inputs.plan_sha256 }}
 on:
   workflow_dispatch:
     inputs:
+      opening_minute:
+        description: Use the separate free-data opening-minute plan
+        type: boolean
+        default: false
       plan_sha256:
         description: Canonical SHA-256 digest of the declared US research plan
         type: string
@@ -24,7 +28,12 @@ jobs:
       - name: Record the plan without loading research data
         env:
           PLAN_SHA256: ${{ inputs.plan_sha256 }}
+          OPENING_MINUTE: ${{ inputs.opening_minute }}
           PYTHONPATH: src
         run: |
+          plan=config/us-weekly-reversal.json
+          if [[ "$OPENING_MINUTE" == "true" ]]; then
+            plan=config/us-weekly-reversal-opening-minute.json
+          fi
           python3 -m pm_scraper.investment.us_holdout_lock \
-            --plan config/us-weekly-reversal.json --expected="$PLAN_SHA256"
+            --plan "$plan" --expected="$PLAN_SHA256"
