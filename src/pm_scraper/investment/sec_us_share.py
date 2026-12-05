@@ -25,6 +25,8 @@ SHARE_DESCRIPTION = re.compile(
     r'\bdescription of (?:registered )?(?:securities|capital stock|common stock)\b', re.IGNORECASE,
 )
 REGISTRATION_FORMS = {'S-1', 'S-3', 'S-3ASR', '8-A12B', '424B4', '424B5'}
+COMMON_TITLE = re.compile(r'(?:(Class [A-Z0-9]+) )?Common Stock(?:,? \$[\d.]+ par value per share)?',
+                          re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -109,7 +111,7 @@ def incorporated_share_exhibits(cover: bytes, cover_url: str, cik: str):
 
 
 def listed_common_share_title(cover: bytes, ticker: str) -> str | None:
-    """Find a single plain common-stock class on the filing's tagged cover."""
+    """Find a single common-stock class on the filing's tagged cover."""
     doc = html.fromstring(cover)
     titles = doc.xpath('//*[@name="dei:Security12bTitle"]')
     common = [title for title in titles if re.search(r'\bcommon stock\b', title.text_content(), re.I)]
@@ -117,7 +119,7 @@ def listed_common_share_title(cover: bytes, ticker: str) -> str | None:
         return None
     title = common[0]
     label = ' '.join(title.text_content().split())
-    if not re.fullmatch(r'common stock(?:,? \$[\d.]+ par value per share)?', label, re.I):
+    if not COMMON_TITLE.fullmatch(label):
         return None
     context = title.get('contextref')
     if not context:
@@ -125,6 +127,21 @@ def listed_common_share_title(cover: bytes, ticker: str) -> str | None:
     symbols = [node.text_content().strip() for node in doc.xpath('//*[@name="dei:TradingSymbol"]')
                if node.get('contextref') == context]
     return label if symbols == [ticker] else None
+
+
+def confirms_listed_class(exhibit: bytes, title: str) -> bool:
+    match = COMMON_TITLE.fullmatch(title)
+    if not match:
+        return False
+    expected = match.group(1)
+    body = ' '.join(html.fromstring(exhibit).text_content().split())
+    for clause in PAID_CLAUSE.finditer(body):
+        stated = re.findall(r'\bclass [A-Z0-9]+\b', clause.group(), re.IGNORECASE)
+        if expected and len(stated) == 1 and stated[0].casefold() == expected.casefold():
+            return True
+        if expected is None and not stated:
+            return True
+    return False
 
 
 def filing_cover_evidence(filing: ShareFiling) -> tuple[str, str] | None:
@@ -146,7 +163,9 @@ def filing_cover_evidence(filing: ShareFiling) -> tuple[str, str] | None:
     if len(covers) != 1:
         return None
     title = listed_common_share_title(_read(covers[0], ARCHIVES, 8_000_000), filing.ticker)
-    return (covers[0], title) if title else None
+    if title and confirms_listed_class(_read(filing.source, ARCHIVES, 8_000_000), title):
+        return covers[0], title
+    return None
 
 
 def verifies_common_shares(exhibit: bytes, ticker: str) -> bool:

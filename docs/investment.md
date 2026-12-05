@@ -506,9 +506,9 @@ Add `--check-sec-suspensions` with Poppler's `pdftotext` installed to
 annotate the file with orders covering the simulated opening. The review
 records whether each match was public at the cutoff. An empty match list
 covers SEC orders only and leaves other exchange restrictions unknown.
-Add `--check-sec-covers` to match single plain common-share listings on
-the cover of the same accession as the exhibit. Ambiguous share classes
-still need manual review.
+Add `--check-sec-covers` to match single common-share listings and verify
+that any class named on the cover also appears in the paid-share clause.
+Ambiguous share classes still need manual review.
 Verify the filing, exact listed share class, and decision cutoff before
 sealing eligibility records. The leads alone do not establish eligibility.
 

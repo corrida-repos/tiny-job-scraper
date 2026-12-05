@@ -2,7 +2,8 @@ from datetime import datetime, timezone
 import unittest
 
 from pm_scraper.investment.sec_us_share import (
-    incorporated_share_exhibits, listed_common_share_title, prior_filing_indexes, prior_registration_documents,
+    confirms_listed_class, incorporated_share_exhibits, listed_common_share_title, prior_filing_indexes,
+    prior_registration_documents,
     securities_exhibits,
     verifies_common_shares,
 )
@@ -49,6 +50,15 @@ class SecShareTests(unittest.TestCase):
         self.assertEqual(listed_common_share_title(cover, 'FIXTURE'), 'Common Stock')
         self.assertIsNone(listed_common_share_title(cover, 'NOTES'))
         self.assertIsNone(listed_common_share_title(cover.replace(b'Senior notes', b'Class B common stock'), 'FIXTURE'))
+        self.assertEqual(listed_common_share_title(cover.replace(b'>Common Stock', b'>Class A Common Stock'),
+                                                  'FIXTURE'), 'Class A Common Stock')
+
+    def test_paid_clause_must_match_the_class_on_the_cover(self):
+        exhibit = b'<p>The outstanding shares of Class A Common Stock are fully paid and nonassessable.</p>'
+        self.assertTrue(confirms_listed_class(exhibit, 'Class A Common Stock'))
+        self.assertFalse(confirms_listed_class(exhibit, 'Class B Common Stock'))
+        self.assertFalse(confirms_listed_class(exhibit, 'Common Stock'))
+        self.assertFalse(confirms_listed_class(exhibit.replace(b'Class A ', b''), 'Class A Common Stock'))
 
     def test_only_uses_filings_accepted_by_the_cutoff(self):
         body = {'cik': '12345', 'filings': {'recent': {
