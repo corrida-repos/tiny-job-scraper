@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+import re
 from urllib.parse import urljoin, urlsplit
+from zoneinfo import ZoneInfo
 
 from lxml import html
 
@@ -12,6 +14,8 @@ from .transport import read_url
 
 
 INDEX = f'https://{ARCHIVES}/enforcement-litigation/trading-suspensions'
+EASTERN = ZoneInfo('America/New_York')
+ORDER_TIME = r'(\d{1,2}:\d{2} [AP]M) ET on ([A-Z][a-z]+ \d{1,2}, \d{4})'
 
 
 @dataclass(frozen=True)
@@ -20,6 +24,32 @@ class SuspensionLead:
     published: datetime
     respondent: str
     order_url: str
+
+
+@dataclass(frozen=True)
+class SuspensionOrder:
+    lead: SuspensionLead
+    symbol: str
+    starts_at: datetime
+    through: datetime
+
+
+def parse_order_text(lead: SuspensionLead, text: str) -> SuspensionOrder:
+    """Extract explicit ticker and effective dates from a single-issuer order."""
+    normalized = ' '.join(text.split())
+    release = lead.release.removeprefix('34-')
+    if not re.search(rf'Release No\. {re.escape(release)}\s*/', normalized):
+        raise ValueError('SEC order release does not match the index')
+    symbols = set(re.findall(r'under the symbol [“"]([A-Z](?:[A-Z0-9.\-]*[A-Z0-9])?)\.?[”"]', normalized))
+    ranges = re.findall(rf'period from {ORDER_TIME},? through {ORDER_TIME}', normalized)
+    if len(symbols) != 1 or len(ranges) != 1:
+        raise ValueError('SEC order requires manual ticker or effective-date review')
+    start_clock, start_date, end_clock, end_date = ranges[0]
+    starts_at = datetime.strptime(f'{start_date} {start_clock}', '%B %d, %Y %I:%M %p').replace(tzinfo=EASTERN)
+    through = datetime.strptime(f'{end_date} {end_clock}', '%B %d, %Y %I:%M %p').replace(tzinfo=EASTERN)
+    if through <= starts_at:
+        raise ValueError('SEC suspension dates are out of sequence')
+    return SuspensionOrder(lead, symbols.pop(), starts_at, through)
 
 
 def parse_index(payload: bytes, year: int) -> list[SuspensionLead]:
