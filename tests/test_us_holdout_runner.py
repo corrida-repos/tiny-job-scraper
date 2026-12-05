@@ -7,7 +7,8 @@ import unittest
 from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
-    annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage, issuer_leads, liquidity_inventory, order_windows,
+    affordable_liquidity_coverage, annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage,
+    issuer_leads, liquidity_inventory, order_windows,
     reuse_issuer_leads,
 )
 from pm_scraper.investment.us_review_evidence import EligibilityReview, MissingEligibilityEvidence
@@ -57,6 +58,27 @@ class UsHoldoutRunnerTests(unittest.TestCase):
         self.assertEqual((row['ticker'], row['share_class'], row['cik']), ('A', 'class-a', '0000012345'))
         self.assertEqual(row['primary_exchange'], 'XNYS')
         self.assertNotIn('signal_return', row)
+
+    def test_liquidity_coverage_requires_pre_cutoff_evidence_and_cash_affordability(self):
+        plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
+        week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))
+        refs = UsdEurReferences((date(2025, 11, 28),), (Decimal('1.10'),))
+        prices = {'A': Close(Decimal(90), Decimal(100), Decimal(9000)),
+                  'B': Close(Decimal(400), Decimal(100), Decimal(40000))}
+        market = SimpleNamespace(closes={day: prices for day in week.lookback},
+                                 common_shares={day: {'A': 'a', 'B': 'b'} for day in week.lookback})
+        row = {'entry_session': str(week.entry), 'listing_status': 'active',
+               'execution_type': 'fully_paid_cash_equity', 'security_type': 'common_stock',
+               'currency': 'USD', 'additional_liability': False, 'source': 'https://example.test/issuer',
+               'available_at': '2025-11-28T15:00:00Z'}
+        review = EligibilityReview.from_rows([row | {'ticker': 'A', 'share_class': 'a'},
+                                              row | {'ticker': 'B', 'share_class': 'b'}])
+        report = affordable_liquidity_coverage(plan, market, refs, review, [week])
+        self.assertEqual(report['median_verified_affordable_shares'], 1)
+        late = EligibilityReview.from_rows([row | {'ticker': 'A', 'share_class': 'a',
+                                                   'available_at': '2025-12-01T10:00:00Z'}])
+        self.assertEqual(affordable_liquidity_coverage(
+            plan, market, refs, late, [week])['weeks_with_verified_affordable_shares'], 0)
 
     def test_missing_eligibility_counts_blocked_weeks_without_selecting_orders(self):
         plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')

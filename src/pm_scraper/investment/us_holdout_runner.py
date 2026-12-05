@@ -24,7 +24,7 @@ from .us_research_inputs import load_inputs
 from .us_review_evidence import EligibilityReview, MissingEligibilityEvidence, SettlementReview, load_review, seal_review
 from .us_review_handoff import open_from_dispatch, recipient_public
 from .us_weekly_evaluation import simulate_week, summarize_holdout
-from .us_weekly_execution import choose_order
+from .us_weekly_execution import choose_order, size_cash_entry
 from .us_weekly_plan import load_plan
 from .us_weekly_reversal import decision_weeks, liquid_universe
 from .research import research_digest, timestamp
@@ -91,6 +91,27 @@ def liquidity_inventory(plan, inputs, weeks) -> dict:
                          'listing_session': str(listing_day), 'cik': inputs.issuers[listing_day].get(ticker),
                          'primary_exchange': inputs.primary_exchanges[listing_day][ticker]})
     return {'plan_sha256': plan.digest, 'scope': 'liquidity-only-coverage', 'rows': rows}
+
+
+def affordable_liquidity_coverage(plan, inputs, references, eligibility, weeks) -> dict:
+    affordable = []
+    for week in weeks:
+        fx = references.at(week.cutoff)
+        fees = plan.costs(week.entry, 'buy', 'base')
+        closes = inputs.closes[week.lookback[-1]]
+        eligible_count = 0
+        for ticker, share_class in liquid_universe(week, inputs.closes, inputs.common_shares):
+            if not eligibility.verified_ticker(week, ticker, share_class):
+                continue
+            quantity, _ = size_cash_entry(closes[ticker].price_usd, plan.budget_eur, fx, week.entry, fees)
+            eligible_count += bool(quantity)
+        affordable.append(eligible_count)
+    return {
+        'decision_weeks': len(affordable),
+        'weeks_with_verified_affordable_shares': sum(depth > 0 for depth in affordable),
+        'minimum_verified_affordable_shares': min(affordable, default=0),
+        'median_verified_affordable_shares': median(affordable) if affordable else 0,
+    }
 
 
 def export_inventory(inventory: dict, recipient: str, output: Path) -> None:
@@ -276,7 +297,8 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('inventory', 'export-inventory', 'liquidity-inventory', 'scan-exported-issuers',
+    parser.add_argument('stage', choices=('inventory', 'export-inventory', 'liquidity-inventory', 'liquidity-audit',
+                                          'scan-exported-issuers',
                                           'issuer-leads', 'issuer-audit',
                                           'open-issuer-leads', 'review-recipient', 'import-eligibility',
                                           'import-settlements',
@@ -373,6 +395,15 @@ def main() -> int:
             data = load_market_inputs(plan, files, key)
             inventory = liquidity_inventory(plan, data, decision_weeks(plan.start, plan.end))
             export_inventory(inventory, args.age_recipient, args.output)
+        elif args.stage == 'liquidity-audit':
+            data = load_market_inputs(plan, files, key)
+            references = load_fx(plan, key, only_packet(files['fx']))
+            reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
+            eligibility = EligibilityReview.from_rows(
+                reviews, opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute')
+            print(json.dumps(affordable_liquidity_coverage(
+                plan, data, references, eligibility, decision_weeks(plan.start, plan.end)), sort_keys=True))
+            return 0
         elif args.stage == 'issuer-leads':
             source = only_packet(sorted((args.inputs / 'inventory').rglob('*.enc')))
             inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)

@@ -67,6 +67,18 @@ class ExecutionPrint:
     available_volume: Decimal
 
 
+def size_cash_entry(last_close_usd: Decimal, cash_eur: Decimal, usd_per_eur: Decimal,
+                    session: date, costs: LegCosts) -> tuple[Decimal, Decimal]:
+    _, limit = entry_price_range(last_close_usd)
+    limit_eur = limit / usd_per_eur
+
+    def entry_cost(notional_eur):
+        quantity = (notional_eur / limit_eur).to_integral_value()
+        return costs.charge_usd(session, quantity, quantity * limit) / usd_per_eur
+
+    return cash_quantity(cash_eur, limit_eur, Decimal(1), entry_cost), limit
+
+
 def choose_order(
     ranked: list[Candidate], eligibility: set[str] | Callable[[Candidate], bool], cash_eur: Decimal,
     reference_usd_per_eur: Decimal, session: date, costs: LegCosts,
@@ -76,14 +88,7 @@ def choose_order(
     fx = number(reference_usd_per_eur, above_zero=True)
     can_buy = eligibility if callable(eligibility) else lambda candidate: candidate.share_class in eligibility
     for candidate in ranked:
-        _, limit = entry_price_range(candidate.last_close_usd)
-        limit_eur = limit / fx
-
-        def entry_cost(notional_eur):
-            quantity = (notional_eur / limit_eur).to_integral_value()
-            return costs.charge_usd(session, quantity, quantity * limit) / fx
-
-        quantity = cash_quantity(cash, limit_eur, Decimal(1), entry_cost)
+        quantity, limit = size_cash_entry(candidate.last_close_usd, cash, fx, session, costs)
         if quantity and can_buy(candidate):
             return BuyOrder(candidate, quantity, limit)
     return None
