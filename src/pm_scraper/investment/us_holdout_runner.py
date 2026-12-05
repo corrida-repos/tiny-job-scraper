@@ -1,6 +1,7 @@
 """Prepare or evaluate the registered US candidate using only private evidence."""
 
 import argparse
+from collections import Counter
 from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
@@ -95,6 +96,30 @@ def issuer_leads(rows: list[dict]) -> list[dict]:
     return leads
 
 
+def issuer_lead_coverage(rows: list[dict]) -> dict:
+    """Report source coverage without publishing any candidate or market data."""
+    counts = Counter()
+    first_by_session = {}
+    sessions_with_leads = set()
+    for row in rows:
+        status = row['filing_status']
+        if status not in {'lead', 'missing', 'unavailable'}:
+            raise ValueError('Unknown issuer filing status')
+        session = row['entry_session']
+        counts[status] += 1
+        first_by_session.setdefault(session, status)
+        if status == 'lead':
+            sessions_with_leads.add(session)
+    return {
+        'candidate_rows_with_leads': counts['lead'],
+        'candidate_rows_without_leads': counts['missing'],
+        'candidate_rows_source_unavailable': counts['unavailable'],
+        'sessions_with_candidates': len(first_by_session),
+        'sessions_with_any_lead': len(sessions_with_leads),
+        'sessions_with_top_candidate_lead': sum(status == 'lead' for status in first_by_session.values()),
+    }
+
+
 def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
     windows = set()
     for week in weeks:
@@ -149,7 +174,7 @@ def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('inventory', 'issuer-leads', 'open-issuer-leads',
+    parser.add_argument('stage', choices=('inventory', 'issuer-leads', 'issuer-audit', 'open-issuer-leads',
                                           'prepare', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
@@ -169,9 +194,14 @@ def main() -> int:
             lock = research_digest(describe_holdout(plan, args.revision, files))
             print(f'US evidence lock SHA-256 {lock}.')
             return 0
+        key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
+        if args.stage == 'issuer-audit':
+            source = only_packet(sorted((args.inputs / 'issuer-leads').rglob('*.enc')))
+            leads = read_private_packet(source, key, LEADS_DOMAIN, plan.digest)
+            print(json.dumps(issuer_lead_coverage(leads['rows']), sort_keys=True))
+            return 0
         if args.output is None:
             raise ValueError('This US research stage requires a private output path')
-        key = key_bytes(os.environ['STATE_ENCRYPTION_KEY'])
         if args.stage == 'inventory':
             data, _, references, weeks, ranked = prepare_market(plan, files, key)
             inventory = eligibility_inventory(plan, data, references, weeks, ranked)

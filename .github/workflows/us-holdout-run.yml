@@ -12,7 +12,7 @@ on:
         description: Private research stage
         type: choice
         required: true
-        options: [inventory, issuer-leads, prepare, collect, freeze, evaluate]
+        options: [inventory, issuer-leads, issuer-audit, prepare, collect, freeze, evaluate]
       registration_run:
         description: Successful plan registration workflow run ID
         type: string
@@ -64,9 +64,11 @@ jobs:
           prefixes.update(fx='encrypted-us-holdout-fx', eligibility='encrypted-us-holdout-eligibility',
                           settlements='encrypted-us-holdout-settlements', execution='encrypted-us-holdout-collect',
                           orders='encrypted-us-holdout-prepare', inventory='encrypted-us-holdout-inventory')
+          prefixes['issuer-leads'] = 'encrypted-us-holdout-issuer-leads'
           market = {'prices', 'listings', 'corporate', 'fx'}
           core = market | {'eligibility'}
-          required = {'inventory': market, 'issuer-leads': {'inventory'}, 'prepare': core, 'collect': {'orders'},
+          required = {'inventory': market, 'issuer-leads': {'inventory'}, 'issuer-audit': {'issuer-leads'},
+                      'prepare': core, 'collect': {'orders'},
                       'freeze': core | {'settlements', 'execution'}, 'evaluate': core | {'settlements', 'execution'}}
           sources = json.loads(os.environ['ARCHIVES'])
           if not isinstance(sources, dict) or set(sources) != required[os.environ['STAGE']]:
@@ -99,7 +101,7 @@ jobs:
             --inputs "$RUNNER_TEMP/holdout-inputs" --revision "$GITHUB_SHA" \
             --input-lock "$INPUT_LOCK" --output "$RUNNER_TEMP/us-holdout.enc"
       - uses: actions/upload-artifact@v4
-        if: inputs.stage != 'freeze'
+        if: inputs.stage != 'freeze' && inputs.stage != 'issuer-audit'
         with:
           name: encrypted-us-holdout-${{ inputs.stage }}-${{ github.run_id }}
           path: ${{ runner.temp }}/us-holdout.enc

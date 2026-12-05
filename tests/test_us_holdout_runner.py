@@ -6,7 +6,7 @@ import unittest
 
 from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
-from pm_scraper.investment.us_holdout_runner import eligibility_inventory, order_windows
+from pm_scraper.investment.us_holdout_runner import eligibility_inventory, issuer_lead_coverage, order_windows
 from pm_scraper.investment.us_review_evidence import EligibilityReview
 from pm_scraper.investment.us_weekly_plan import load_plan
 from pm_scraper.investment.us_weekly_reversal import Candidate, decision_weeks
@@ -16,6 +16,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_lead_audit_distinguishes_top_candidates_and_unavailable_sources(self):
+        rows = [{'entry_session': session, 'filing_status': status} for session, status in (
+            ('2025-12-01', 'unavailable'), ('2025-12-01', 'lead'),
+            ('2025-12-08', 'lead'), ('2025-12-15', 'missing'),
+        )]
+        self.assertEqual(issuer_lead_coverage(rows), {
+            'candidate_rows_with_leads': 2, 'candidate_rows_without_leads': 1,
+            'candidate_rows_source_unavailable': 1, 'sessions_with_candidates': 3,
+            'sessions_with_any_lead': 2, 'sessions_with_top_candidate_lead': 1,
+        })
+
     def test_selects_windows_without_opening_or_closing_prices(self):
         plan = load_plan(ROOT / 'config' / 'us-weekly-reversal.json')
         week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))
