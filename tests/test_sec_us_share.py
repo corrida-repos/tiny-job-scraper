@@ -55,6 +55,10 @@ class SecShareTests(unittest.TestCase):
         self.assertIsNone(listed_common_share_title(cover.replace(b'Senior notes', b'Class B common stock'), 'FIXTURE'))
         self.assertEqual(listed_common_share_title(cover.replace(b'>Common Stock', b'>Class A Common Stock'),
                                                   'FIXTURE'), 'Class A Common Stock')
+        multi = cover.replace(b'>Common Stock', b'>Class A Common Stock').replace(b'Senior notes',
+                                                                                b'Class B Common Stock')
+        self.assertEqual(listed_common_share_title(multi, 'FIXTURE', 'XNAS'), 'Class A Common Stock')
+        self.assertEqual(listed_common_share_title(multi, 'NOTES'), 'Class B Common Stock')
 
     def test_paid_clause_must_match_the_class_on_the_cover(self):
         exhibit = b'<p>The outstanding shares of Class A Common Stock are fully paid and nonassessable.</p>'

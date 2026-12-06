@@ -118,22 +118,25 @@ def incorporated_share_exhibits(cover: bytes, cover_url: str, cik: str):
 
 
 def listed_common_share_title(cover: bytes, ticker: str, expected_exchange: str | None = None) -> str | None:
-    """Find a single common-stock class on the filing's tagged cover."""
+    """Find the exact common-stock class attached to a ticker on the tagged cover."""
     doc = html.fromstring(cover)
     titles = doc.xpath('//*[@name="dei:Security12bTitle"]')
     common = [title for title in titles if re.search(r'\bcommon stock\b', title.text_content(), re.I)]
-    if len(common) != 1:
+    symbols = doc.xpath('//*[@name="dei:TradingSymbol"]')
+    contexts = {node.get('contextref') for node in symbols if node.text_content().strip() == ticker}
+    matching = [title for title in common if title.get('contextref') in contexts]
+    if len(matching) != 1:
         return None
-    title = common[0]
+    title = matching[0]
     label = ' '.join(title.text_content().split())
-    if not COMMON_TITLE.fullmatch(label):
+    class_match = COMMON_TITLE.fullmatch(label)
+    if not class_match or (len(common) > 1 and not class_match.group(1)):
         return None
     context = title.get('contextref')
     if not context:
         return None
-    symbols = [node.text_content().strip() for node in doc.xpath('//*[@name="dei:TradingSymbol"]')
-               if node.get('contextref') == context]
-    if symbols != [ticker]:
+    context_symbols = [node.text_content().strip() for node in symbols if node.get('contextref') == context]
+    if len(contexts) != 1 or context_symbols != [ticker]:
         return None
     if expected_exchange:
         exchanges = [' '.join(node.text_content().casefold().replace(',', '').replace('.', '').split())
