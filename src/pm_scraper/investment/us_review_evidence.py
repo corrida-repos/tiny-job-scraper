@@ -57,14 +57,18 @@ def provisional_liquidity_review(packet: dict, plan_digest: str) -> dict:
     return {'plan_sha256': plan_digest, 'purpose': 'liquidity-coverage', 'rows': records}
 
 
-def load_review(path: Path, key: bytes, plan_digest: str, role: str) -> list:
+def load_review_packet(path: Path, key: bytes, plan_digest: str, role: str) -> dict:
     domain = DOMAINS[role]
     with path.open('rb') as stream:
         body = stream.read(envelope_limit(domain, MAX_REVIEW_BYTES) + 1)
     review = json.loads(decrypt_payload(body, key, domain, MAX_REVIEW_BYTES))
     if review.get('plan_sha256') != plan_digest or not isinstance(review.get('rows'), list):
         raise ValueError('US review packet does not match the declared plan')
-    return review['rows']
+    return review
+
+
+def load_review(path: Path, key: bytes, plan_digest: str, role: str) -> list:
+    return load_review_packet(path, key, plan_digest, role)['rows']
 
 
 @dataclass(frozen=True)

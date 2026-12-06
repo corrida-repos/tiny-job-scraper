@@ -23,7 +23,9 @@ from .us_exit_ledger import ExitEvidenceRequired, ordinary_exit
 from .us_fx_archive import load_fx
 from .us_holdout_lock import INPUT_ROLES, describe_holdout, verify_lock
 from .us_research_inputs import load_inputs
-from .us_review_evidence import EligibilityReview, MissingEligibilityEvidence, SettlementReview, load_review, seal_review
+from .us_review_evidence import (
+    EligibilityReview, MissingEligibilityEvidence, SettlementReview, load_review, load_review_packet, seal_review,
+)
 from .us_review_handoff import open_from_dispatch, recipient_public
 from .us_weekly_evaluation import simulate_week, summarize_holdout
 from .us_weekly_execution import choose_order, size_cash_entry
@@ -62,11 +64,14 @@ def reviewed_universe_member(inputs, eligibility, week, ticker: str, share_class
     return True
 
 
-def prepare_market(plan, files: dict[str, list[Path]], key: bytes, *, eligibility=None):
+def prepare_market(plan, files: dict[str, list[Path]], key: bytes, *, eligibility=None, scan_manifest=None):
     inputs = load_market_inputs(plan, files, key)
     actions = load_actions(only_packet(files['corporate']), key, plan.warmup, plan.end)
     references = load_fx(plan, key, only_packet(files['fx']))
     weeks = list(decision_weeks(plan.start, plan.end))
+    if eligibility is not None:
+        inventory = liquidity_inventory(plan, inputs, weeks)
+        validate_universe_scan(inventory['rows'], scan_manifest, eligibility)
     ranked = {}
     for week in weeks:
         can_rank = partial(reviewed_universe_member, inputs, eligibility, week) if eligibility is not None else None
@@ -75,11 +80,12 @@ def prepare_market(plan, files: dict[str, list[Path]], key: bytes, *, eligibilit
 
 
 def prepare_inputs(plan, files: dict[str, list[Path]], key: bytes):
-    reviews = load_review(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
+    review = load_review_packet(only_packet(files['eligibility']), key, plan.digest, 'eligibility')
     eligibility = EligibilityReview.from_rows(
-        reviews, opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute')
+        review['rows'], opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute')
     early_filter = eligibility if plan.config.get('universe_policy') == 'verified_before_ranking' else None
-    inputs, actions, references, weeks, ranked = prepare_market(plan, files, key, eligibility=early_filter)
+    inputs, actions, references, weeks, ranked = prepare_market(
+        plan, files, key, eligibility=early_filter, scan_manifest=review.get('universe_scan'))
     return inputs, actions, references, eligibility, weeks, ranked
 
 
@@ -109,6 +115,19 @@ def liquidity_inventory(plan, inputs, weeks) -> dict:
                          'listing_session': str(listing_day), 'cik': inputs.issuers[listing_day].get(ticker),
                          'primary_exchange': inputs.primary_exchanges[listing_day][ticker]})
     return {'plan_sha256': plan.digest, 'scope': 'liquidity-only-coverage', 'rows': rows}
+
+
+def validate_universe_scan(inventory: list[dict], manifest: dict | None, eligibility: EligibilityReview) -> None:
+    # Each record is approved, missing acceptable evidence, restricted, or unavailable.
+    if not isinstance(manifest, dict) or manifest.get('inventory_sha256') != research_digest(inventory):
+        raise ValueError('Reviewed universe requires a scan bound to the exact dated liquidity inventory')
+    decisions = manifest.get('decisions')
+    if not isinstance(decisions, str) or len(decisions) != len(inventory) or set(decisions) - set('AMRU'):
+        raise ValueError('Reviewed universe requires a documented decision for every liquidity record')
+    approved = {(row['entry_session'], row['share_class']) for row, decision in zip(inventory, decisions, strict=True)
+                if decision == 'A'}
+    if approved != {(day.isoformat(), share_class) for day, share_class in eligibility.rows}:
+        raise ValueError('Reviewed eligibility rows do not match the recorded universe scan decisions')
 
 
 def affordable_liquidity_coverage(plan, inputs, references, eligibility, weeks) -> dict:

@@ -9,7 +9,7 @@ from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
     affordable_liquidity_coverage, annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage,
     issuer_leads, liquidity_inventory, order_windows,
-    reuse_issuer_leads, reviewed_universe_member, scan_issuer_groups,
+    reuse_issuer_leads, reviewed_universe_member, scan_issuer_groups, validate_universe_scan,
 )
 from pm_scraper.investment.us_review_evidence import EligibilityReview, MissingEligibilityEvidence
 from pm_scraper.investment.us_weekly_plan import load_plan
@@ -20,6 +20,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_registered_universe_rejects_an_incomplete_scan_or_unreviewed_approval(self):
+        from pm_scraper.investment.research import research_digest
+
+        rows = [{'entry_session': '2025-12-01', 'share_class': 'class-a'},
+                {'entry_session': '2025-12-01', 'share_class': 'class-b'}]
+        empty = EligibilityReview.from_rows([])
+        manifest = {'inventory_sha256': research_digest(rows), 'decisions': 'MU'}
+        validate_universe_scan(rows, manifest, empty)
+        with self.assertRaisesRegex(ValueError, 'every liquidity record'):
+            validate_universe_scan(rows, manifest | {'decisions': 'M'}, empty)
+        with self.assertRaisesRegex(ValueError, 'do not match'):
+            validate_universe_scan(rows, manifest | {'decisions': 'AU'}, empty)
+
     def test_reviewed_universe_requires_identity_from_the_original_listing_day(self):
         week, = decision_weeks(date(2025, 12, 1), date(2025, 12, 5))
         day = week.lookback[-1]
