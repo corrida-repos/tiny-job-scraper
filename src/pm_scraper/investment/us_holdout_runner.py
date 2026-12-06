@@ -18,7 +18,9 @@ from .envelope import encrypt_payload, write_private
 from .portfolio import number
 from .us_action_history import load_actions
 from .us_benchmark import total_return_factor
-from .us_execution_archive import Window, archive_execution, load_execution, seal_order_windows, read_private_packet
+from .us_execution_archive import (
+    REQUESTS, Window, archive_execution, load_execution, seal_order_windows, read_private_packet,
+)
 from .us_exit_ledger import ExitEvidenceRequired, ordinary_exit
 from .us_fx_archive import load_fx
 from .us_holdout_lock import INPUT_ROLES, describe_holdout, verify_lock
@@ -210,13 +212,13 @@ def affordable_liquidity_coverage(plan, inputs, references, eligibility, weeks) 
     }
 
 
-def export_inventory(inventory: dict, recipient: str, output: Path) -> None:
+def export_age_packet(packet: dict, recipient: str, output: Path) -> None:
     if not recipient:
-        raise ValueError('Inventory export requires an age recipient')
-    encrypted = run(['age', '-r', recipient], input=json.dumps(inventory).encode(),
+        raise ValueError('Private export requires an age recipient')
+    encrypted = run(['age', '-r', recipient], input=json.dumps(packet).encode(),
                     capture_output=True, timeout=30, check=False)
     if encrypted.returncode:
-        raise ValueError('Could not encrypt the candidate inventory for the recipient')
+        raise ValueError('Could not encrypt the research packet for the recipient')
     write_private(output, encrypted.stdout)
 
 
@@ -441,7 +443,7 @@ def main() -> int:
                                           'open-issuer-leads', 'review-recipient', 'import-eligibility',
                                           'import-liquidity-coverage',
                                           'import-settlements',
-                                          'prepare', 'collect', 'freeze', 'evaluate'))
+                                          'prepare', 'export-orders', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
     parser.add_argument('--inputs', type=Path, required=True)
@@ -535,11 +537,11 @@ def main() -> int:
         elif args.stage == 'export-inventory':
             source = only_packet(sorted((args.inputs / 'inventory').rglob('*.enc')))
             inventory = read_private_packet(source, key, INVENTORY_DOMAIN, plan.digest)
-            export_inventory(inventory, args.age_recipient, args.output)
+            export_age_packet(inventory, args.age_recipient, args.output)
         elif args.stage == 'liquidity-inventory':
             data = load_market_inputs(plan, files, key)
             inventory = liquidity_inventory(plan, data, decision_weeks(plan.start, plan.end))
-            export_inventory(inventory, args.age_recipient, args.output)
+            export_age_packet(inventory, args.age_recipient, args.output)
         elif args.stage == 'liquidity-audit':
             data = load_market_inputs(plan, files, key)
             references = load_fx(plan, key, only_packet(files['fx']))
@@ -567,7 +569,13 @@ def main() -> int:
             write_private(args.output, json.dumps(leads, indent=2).encode())
         elif args.stage == 'prepare':
             _, _, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
-            seal_order_windows(plan, order_windows(plan, references, eligibility, weeks, ranked), key, args.output)
+            windows = order_windows(plan, references, eligibility, weeks, ranked)
+            seal_order_windows(plan, windows, key, args.output)
+            print(f'Prepared {sum(window.side == "buy" for window in windows)} hypothetical entry windows.')
+        elif args.stage == 'export-orders':
+            source = only_packet(sorted((args.inputs / 'orders').rglob('*.enc')))
+            orders = read_private_packet(source, key, REQUESTS, plan.digest)
+            export_age_packet(orders, args.age_recipient, args.output)
         elif args.stage == 'collect':
             request = only_packet(sorted((args.inputs / 'orders').rglob('*.enc')))
             archive_execution(plan, request, key, os.environ['MASSIVE_API_KEY'], args.output)
