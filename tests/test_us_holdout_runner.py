@@ -83,6 +83,12 @@ class UsHoldoutRunnerTests(unittest.TestCase):
         inputs.primary_exchanges[day]['A'] = 'XNYS'
         with self.assertRaisesRegex(ValueError, 'does not match'):
             reviewed_universe_member(inputs, reviewed, week, 'A', 'class-a')
+        dividend = row | {'ordinary_us_source_dividends': True, 'dividend_source': 'https://www.sec.gov/filing',
+                          'dividend_source_available_at': '2025-12-01T10:00:00Z'}
+        reviewed = EligibilityReview.from_rows([dividend], opening_minute=True)
+        candidate = Candidate('A', 'class-a', Decimal(90), Decimal('-.08'))
+        with self.assertRaisesRegex(ValueError, 'unavailable at the decision cutoff'):
+            reviewed.ordinary_us_source(week, candidate)
 
     def test_local_issuer_scan_resumes_only_for_matching_rows_and_settings(self):
         from tempfile import TemporaryDirectory

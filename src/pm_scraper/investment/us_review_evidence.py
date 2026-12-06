@@ -114,7 +114,14 @@ class EligibilityReview:
                 and row.get('security_type') == 'common_stock' and row.get('currency') == 'USD')
 
     def ordinary_us_source(self, week: DecisionWeek, candidate: Candidate) -> bool:
-        return self.rows[(week.entry, candidate.share_class)].get('ordinary_us_source_dividends') is True
+        row = self.rows[(week.entry, candidate.share_class)]
+        if row.get('ordinary_us_source_dividends') is not True:
+            return False
+        if row.get('dividend_source'):
+            cited_source(row['dividend_source'])
+            if timestamp(row['dividend_source_available_at']) > week.cutoff:
+                raise ValueError('Dividend source was unavailable at the decision cutoff')
+        return True
 
 
 @dataclass(frozen=True)
@@ -172,7 +179,11 @@ def seal_review(body: bytes, plan, role: str, key: bytes, output: Path) -> None:
                         or date.fromisoformat(row['listing_session']) >= date.fromisoformat(row['entry_session'])):
                     raise ValueError('Verified-universe evidence requires an issuer, exchange, and dated SEC cover')
                 issuer_path = f'/Archives/edgar/data/{int(row["cik"])}/'
-                for field in ('source', 'cover_source'):
+                evidence_fields = ['source', 'cover_source']
+                if row.get('ordinary_us_source_dividends') is True:
+                    timestamp(row['dividend_source_available_at'])
+                    evidence_fields.append('dividend_source')
+                for field in evidence_fields:
                     source = urlsplit(cited_source(row[field]))
                     if source.netloc != 'www.sec.gov' or not source.path.startswith(issuer_path):
                         raise ValueError('Verified-universe sources must belong to the same SEC issuer')
