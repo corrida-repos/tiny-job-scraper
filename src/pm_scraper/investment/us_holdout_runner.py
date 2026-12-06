@@ -215,7 +215,7 @@ def affordable_liquidity_coverage(plan, inputs, references, eligibility, weeks) 
 def export_age_packet(packet: dict, recipient: str, output: Path) -> None:
     if not recipient:
         raise ValueError('Private export requires an age recipient')
-    encrypted = run(['age', '-r', recipient], input=json.dumps(packet).encode(),
+    encrypted = run(['age', '-r', recipient], input=json.dumps(packet, default=str).encode(),
                     capture_output=True, timeout=30, check=False)
     if encrypted.returncode:
         raise ValueError('Could not encrypt the research packet for the recipient')

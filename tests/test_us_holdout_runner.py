@@ -8,6 +8,7 @@ from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
     affordable_liquidity_coverage, annotate_issuer_covers, compile_reviewed_universe, eligibility_inventory,
+    export_age_packet,
     issuer_lead_coverage, issuer_proof_digest,
     issuer_leads, liquidity_inventory, order_windows,
     reuse_issuer_leads, reviewed_universe_member, scan_issuer_groups, validate_universe_scan,
@@ -21,6 +22,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_age_export_preserves_exact_decimal_corporate_action_values(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'fixture.age'
+            with patch('pm_scraper.investment.us_holdout_runner.run',
+                       return_value=SimpleNamespace(returncode=0, stdout=b'encrypted')) as encrypt:
+                export_age_packet({'rows': [{'cash_amount': Decimal('0.07500000001')}]}, 'recipient', path)
+            self.assertEqual(json.loads(encrypt.call_args.kwargs['input'])['rows'][0]['cash_amount'], '0.07500000001')
+            self.assertEqual(path.read_bytes(), b'encrypted')
+
     def test_universe_compiler_rejects_unreviewed_proofs_and_keeps_restrictions(self):
         basic = {'entry_session': '2025-12-01', 'exit_session': '2025-12-05', 'listing_session': '2025-11-28',
                  'cutoff': '2025-12-01T06:00:00Z', 'ticker': 'A', 'share_class': 'class-a',
