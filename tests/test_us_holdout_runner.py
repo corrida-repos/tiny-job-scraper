@@ -142,6 +142,7 @@ class UsHoldoutRunnerTests(unittest.TestCase):
                                               row | {'ticker': 'B', 'share_class': 'b'}])
         report = affordable_liquidity_coverage(plan, market, refs, review, [week])
         self.assertEqual(report['median_verified_affordable_shares'], 1)
+        self.assertEqual(report['distinct_verified_affordable_share_classes'], 1)
         late = EligibilityReview.from_rows([row | {'ticker': 'A', 'share_class': 'a',
                                                    'available_at': '2025-12-01T10:00:00Z'}])
         self.assertEqual(affordable_liquidity_coverage(
@@ -190,6 +191,7 @@ class UsHoldoutRunnerTests(unittest.TestCase):
         self.assertEqual(coverage['minimum_cover_matches_per_session'], 0)
         self.assertEqual(coverage['median_cover_matches_per_session'], 0.5)
         self.assertEqual(coverage['maximum_cover_matches_per_session'], 1)
+        self.assertEqual(coverage['distinct_cover_matched_share_classes'], 1)
 
     def test_audit_counts_known_and_late_sec_restrictions_by_row(self):
         row = {'entry_session': '2025-12-01', 'filing_status': 'lead'}

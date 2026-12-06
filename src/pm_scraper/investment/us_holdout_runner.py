@@ -187,6 +187,7 @@ def compile_reviewed_universe(inventory: dict, scan: dict, approvals: dict[str, 
 
 def affordable_liquidity_coverage(plan, inputs, references, eligibility, weeks) -> dict:
     affordable = []
+    distinct_share_classes = set()
     for week in weeks:
         fx = references.at(week.cutoff)
         fees = plan.costs(week.entry, 'buy', 'base')
@@ -196,13 +197,16 @@ def affordable_liquidity_coverage(plan, inputs, references, eligibility, weeks) 
             if not eligibility.verified_ticker(week, ticker, share_class):
                 continue
             quantity, _ = size_cash_entry(closes[ticker].price_usd, plan.budget_eur, fx, week.entry, fees)
-            eligible_count += bool(quantity)
+            if quantity:
+                eligible_count += 1
+                distinct_share_classes.add(share_class)
         affordable.append(eligible_count)
     return {
         'decision_weeks': len(affordable),
         'weeks_with_verified_affordable_shares': sum(depth > 0 for depth in affordable),
         'minimum_verified_affordable_shares': min(affordable, default=0),
         'median_verified_affordable_shares': median(affordable) if affordable else 0,
+        'distinct_verified_affordable_share_classes': len(distinct_share_classes),
     }
 
 
@@ -286,6 +290,7 @@ def issuer_lead_coverage(rows: list[dict]) -> dict:
         depths = [len(shares) for shares in shares_by_session.values()]
         coverage.update({
             'sessions_with_cover_match': sum(depth > 0 for depth in depths),
+            'distinct_cover_matched_share_classes': len(set().union(*shares_by_session.values())),
             'minimum_cover_matches_per_session': min(depths),
             'median_cover_matches_per_session': median(depths),
             'maximum_cover_matches_per_session': max(depths),
