@@ -130,6 +130,61 @@ def validate_universe_scan(inventory: list[dict], manifest: dict | None, eligibi
         raise ValueError('Reviewed eligibility rows do not match the recorded universe scan decisions')
 
 
+LIQUIDITY_IDENTITY = ('entry_session', 'exit_session', 'cutoff', 'ticker', 'share_class',
+                      'listing_session', 'cik', 'primary_exchange')
+ISSUER_PROOF_FIELDS = ('ticker', 'share_class', 'cik', 'primary_exchange', 'source', 'cover_source', 'cover_title')
+
+
+def issuer_proof_digest(row: dict) -> str:
+    return research_digest({field: row[field] for field in ISSUER_PROOF_FIELDS})
+
+
+def compile_reviewed_universe(inventory: dict, scan: dict, approvals: dict[str, bool], plan_digest: str) -> dict:
+    if (inventory.get('scope') != 'liquidity-only-coverage' or scan.get('scope') != inventory['scope']
+            or scan['plan_sha256'] != inventory['plan_sha256']):
+        raise ValueError('The issuer scan must match the private liquidity inventory')
+    decisions = []
+    records = []
+    seen_approvals = set()
+    for original, found in zip(inventory['rows'], scan['rows'], strict=True):
+        if any(original[field] != found[field] for field in LIQUIDITY_IDENTITY):
+            raise ValueError('The issuer scan contains a different dated listing identity')
+        restrictions = found['sec_opening_restrictions']
+        if any(record['known_at_cutoff'] for record in restrictions):
+            decisions.append('R')
+            continue
+        if 'unavailable' in {found['filing_status'], found['cover_status']}:
+            decisions.append('U')
+            continue
+        if found['cover_status'] != 'matched' or found.get('cover_exchange') != original['primary_exchange']:
+            decisions.append('M')
+            continue
+        approval = issuer_proof_digest(found)
+        if type(approvals.get(approval)) is not bool:
+            raise ValueError('Every matching issuer proof needs an explicit review decision')
+        seen_approvals.add(approval)
+        if not approvals[approval]:
+            decisions.append('M')
+            continue
+        if timestamp(found['available_at']) > timestamp(original['cutoff']):
+            raise ValueError('A reviewed filing was accepted after the decision cutoff')
+        decisions.append('A')
+        records.append({
+            **{field: original[field] for field in ('entry_session', 'listing_session', 'ticker', 'share_class',
+                                                    'cik', 'primary_exchange')},
+            'available_at': found['available_at'], 'source': found['source'], 'cover_source': found['cover_source'],
+            'listing_status': 'unknown', 'execution_type': 'fully_paid_cash_equity',
+            'security_type': 'common_stock', 'currency': 'USD', 'additional_liability': False,
+        })
+    if seen_approvals != set(approvals):
+        raise ValueError('The approvals include proofs absent from the completed issuer scan')
+    return {
+        'plan_sha256': plan_digest,
+        'universe_scan': {'inventory_sha256': research_digest(inventory['rows']), 'decisions': ''.join(decisions)},
+        'rows': records,
+    }
+
+
 def affordable_liquidity_coverage(plan, inputs, references, eligibility, weeks) -> dict:
     affordable = []
     for week in weeks:

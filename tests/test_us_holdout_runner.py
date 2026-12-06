@@ -7,7 +7,8 @@ import unittest
 from pm_scraper.investment.ecb_fx import UsdEurReferences
 from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
-    affordable_liquidity_coverage, annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage,
+    affordable_liquidity_coverage, annotate_issuer_covers, compile_reviewed_universe, eligibility_inventory,
+    issuer_lead_coverage, issuer_proof_digest,
     issuer_leads, liquidity_inventory, order_windows,
     reuse_issuer_leads, reviewed_universe_member, scan_issuer_groups, validate_universe_scan,
 )
@@ -20,6 +21,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_universe_compiler_rejects_unreviewed_proofs_and_keeps_restrictions(self):
+        basic = {'entry_session': '2025-12-01', 'exit_session': '2025-12-05', 'listing_session': '2025-11-28',
+                 'cutoff': '2025-12-01T06:00:00Z', 'ticker': 'A', 'share_class': 'class-a',
+                 'cik': '0000012345', 'primary_exchange': 'XNAS'}
+        inventory = {'scope': 'liquidity-only-coverage', 'plan_sha256': 'previous-plan', 'rows': [basic]}
+        match = basic | {'filing_status': 'lead', 'cover_status': 'matched', 'cover_exchange': 'XNAS',
+                         'cover_title': 'Common Stock', 'source': 'https://www.sec.gov/exhibit',
+                         'cover_source': 'https://www.sec.gov/report', 'sec_opening_restrictions': [],
+                         'available_at': '2025-11-28T15:00:00Z'}
+        scan = inventory | {'rows': [match]}
+        with self.assertRaisesRegex(ValueError, 'explicit review decision'):
+            compile_reviewed_universe(inventory, scan, {}, 'new-plan')
+        approved = compile_reviewed_universe(inventory, scan, {issuer_proof_digest(match): True}, 'new-plan')
+        self.assertEqual(approved['universe_scan']['decisions'], 'A')
+        self.assertEqual(approved['rows'][0]['listing_status'], 'unknown')
+        blocked = match | {'sec_opening_restrictions': [{'known_at_cutoff': True}]}
+        self.assertEqual(compile_reviewed_universe(
+            inventory, scan | {'rows': [blocked]}, {}, 'new-plan')['universe_scan']['decisions'], 'R')
+
     def test_registered_universe_rejects_an_incomplete_scan_or_unreviewed_approval(self):
         from pm_scraper.investment.research import research_digest
 
