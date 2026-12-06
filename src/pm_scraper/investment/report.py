@@ -438,6 +438,18 @@ def markdown(snapshot):
         currency = clean(row['currency'])
         target_label = 'Forecast price' if row.get('forecast_only') else 'Target'
         quote_time = [f"- **Quote time** · {clean(row['quote_timestamp'])}"] if row.get('quote_timestamp') else []
+        public_sources = []
+        for item in row.get('sources') or ():
+            if not isinstance(item, str) or clean(item) != item:
+                continue
+            try:
+                source = urlsplit(item)
+            except ValueError:
+                continue
+            if (source.scheme == 'https' and source.hostname and not source.username and not source.password
+                    and not source.query and not source.fragment and not re.search(r'\s', item)):
+                public_sources.append(item)
+        sources = [f"- **Sources** · {' · '.join(dict.fromkeys(public_sources))}"] if public_sources else []
         lines.extend([
             f"### {row['rank']}. {clean(row['symbol'])} · {clean(row['name'])}",
             '',
@@ -447,6 +459,7 @@ def markdown(snapshot):
             f"- **Holding period** · {row['holding_days']} days · **Planned exit** · {row['exit_on']}",
             f"- **Thesis** · {clean(row['thesis'])}",
             f"- **Major risks** · {clean(row['risks'])}",
+            *sources,
             '',
         ])
     buy_notes = []

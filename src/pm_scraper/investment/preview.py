@@ -10,7 +10,7 @@ BUY_TITLE = 'Today’s buy recommendations'
 BUY_LINE = re.compile(r'^## ' + re.escape(BUY_TITLE) + r'[ \t]*$', re.M)
 NEXT_SECTION = re.compile(r'^(?:# |## )', re.M)
 CARD = re.compile(r'^### (\d+)\. (\S+) · (.+)$', re.M)
-REQUIRED = ('Entry range', 'Estimated net upside', 'Planned exit', 'Major risks')
+REQUIRED = ('Entry range', 'Estimated net upside', 'Planned exit', 'Major risks', 'Sources')
 NO_PICKS = 'No verified buy recommendations.'
 PREVIEW_FAILED = 'The buy recommendations could not be verified in the email preview.'
 
