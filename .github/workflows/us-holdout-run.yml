@@ -16,7 +16,7 @@ on:
         description: Private research stage
         type: choice
         required: true
-        options: [inventory, export-inventory, liquidity-inventory, liquidity-audit, issuer-leads, issuer-audit, review-recipient, import-eligibility, import-settlements, import-liquidity-coverage, prepare, export-orders, collect, freeze, evaluate]
+        options: [inventory, export-inventory, liquidity-inventory, liquidity-audit, issuer-leads, issuer-audit, review-recipient, import-eligibility, import-settlements, import-liquidity-coverage, prepare, export-orders, exit-audit, collect, freeze, evaluate]
       sealed_review:
         description: Encrypted and encoded reviewed research packet for import
         type: string
@@ -57,7 +57,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-actions.txt
       - run: sudo apt-get -qq update && sudo apt-get -qq install age
-        if: inputs.stage == 'export-inventory' || inputs.stage == 'liquidity-inventory' || inputs.stage == 'export-orders'
+        if: inputs.stage == 'export-inventory' || inputs.stage == 'liquidity-inventory' || inputs.stage == 'export-orders' || inputs.stage == 'exit-audit'
       - name: Check public SEC source access
         if: inputs.stage == 'issuer-audit'
         env:
@@ -111,7 +111,7 @@ jobs:
                       'issuer-leads': {'inventory'}, 'issuer-audit': {'issuer-leads'},
                       'review-recipient': set(), 'import-eligibility': set(), 'import-settlements': set(),
                       'import-liquidity-coverage': set(),
-                      'prepare': core, 'export-orders': {'orders'}, 'collect': {'orders'},
+                      'prepare': core, 'export-orders': {'orders'}, 'exit-audit': core | {'orders'}, 'collect': {'orders'},
                       'freeze': core | {'settlements', 'execution'}, 'evaluate': core | {'settlements', 'execution'}}
           sources = json.loads(os.environ['ARCHIVES'])
           if not isinstance(sources, dict) or set(sources) != required[os.environ['STAGE']]:
@@ -146,7 +146,7 @@ jobs:
             [[ "$OPENING_MINUTE" != "true" ]]
             plan=config/us-weekly-reversal-verified-universe.json
           fi
-          if [[ "$STAGE" == "export-inventory" || "$STAGE" == "liquidity-inventory" || "$STAGE" == "export-orders" ]]; then
+          if [[ "$STAGE" =~ ^(export-inventory|liquidity-inventory|export-orders|exit-audit)$ ]]; then
             [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]
           fi
           python -m pm_scraper.investment.us_holdout_runner "$STAGE" \
@@ -159,4 +159,4 @@ jobs:
           name: encrypted-us-holdout-${{ inputs.stage == 'import-eligibility' && 'eligibility' || inputs.stage == 'import-settlements' && 'settlements' || inputs.stage }}-${{ github.run_id }}
           path: ${{ runner.temp }}/us-holdout.enc
           if-no-files-found: error
-          retention-days: ${{ (inputs.stage == 'export-inventory' || inputs.stage == 'liquidity-inventory' || inputs.stage == 'export-orders') && 1 || 30 }}
+          retention-days: ${{ (inputs.stage == 'export-inventory' || inputs.stage == 'liquidity-inventory' || inputs.stage == 'export-orders' || inputs.stage == 'exit-audit') && 1 || 30 }}

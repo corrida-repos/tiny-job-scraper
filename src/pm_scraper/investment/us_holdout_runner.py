@@ -19,7 +19,7 @@ from .portfolio import number
 from .us_action_history import load_actions
 from .us_benchmark import total_return_factor
 from .us_execution_archive import (
-    REQUESTS, Window, archive_execution, load_execution, seal_order_windows, read_private_packet,
+    REQUESTS, Window, archive_execution, load_execution, seal_order_windows, read_private_packet, window_from,
 )
 from .us_exit_ledger import ExitEvidenceRequired, ordinary_exit
 from .us_fx_archive import load_fx
@@ -376,8 +376,8 @@ def scan_issuer_groups(rows: list[dict], checkpoint_dir: Path, *, check_registra
     return output
 
 
-def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
-    windows = set()
+def selected_orders(plan, references, eligibility, weeks, ranked):
+    orders = []
     unresolved = 0
     for week in weeks:
         try:
@@ -389,11 +389,39 @@ def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
             unresolved += 1
             continue
         if order:
-            ticker = order.candidate.ticker
-            windows.update((Window(week.entry, ticker, 'buy'), Window(week.exit, ticker, 'sell')))
+            orders.append((week, order))
     if unresolved:
         raise MissingEligibilityEvidence(f'Unresolved share eligibility in {unresolved} of {len(weeks)} decision weeks.')
-    return windows
+    return orders
+
+
+def execution_windows(orders) -> set[Window]:
+    return {window for week, order in orders
+            for window in (Window(week.entry, order.candidate.ticker, 'buy'),
+                           Window(week.exit, order.candidate.ticker, 'sell'))}
+
+
+def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
+    return execution_windows(selected_orders(plan, references, eligibility, weeks, ranked))
+
+
+def exit_evidence_gaps(plan, inputs, actions, references, eligibility, orders) -> list:
+    withholding = number(plan.config['execution']['dividend_withholding'])
+    gaps = []
+    for week, order in orders:
+        candidate = order.candidate
+        try:
+            ordinary_exit(order, week, inputs.common_shares[week.exit], actions, references, withholding,
+                          ordinary_us_source=eligibility.ordinary_us_source(week, candidate))
+        except (ExitEvidenceRequired, ValueError) as error:
+            reason = str(error) if isinstance(error, ExitEvidenceRequired) else 'Market evidence requires exit review.'
+            gaps.append({
+                'entry_session': str(week.entry), 'exit_session': str(week.exit),
+                'ticker': candidate.ticker, 'share_class': candidate.share_class, 'reason': reason,
+                'actions': [event for (day, ticker), events in actions.events.items()
+                            if ticker == candidate.ticker and week.entry <= day <= week.exit for event in events],
+            })
+    return gaps
 
 
 def evaluate(plan, files: dict[str, list[Path]], key: bytes) -> dict:
@@ -443,7 +471,7 @@ def main() -> int:
                                           'open-issuer-leads', 'review-recipient', 'import-eligibility',
                                           'import-liquidity-coverage',
                                           'import-settlements',
-                                          'prepare', 'export-orders', 'collect', 'freeze', 'evaluate'))
+                                          'prepare', 'export-orders', 'exit-audit', 'collect', 'freeze', 'evaluate'))
     parser.add_argument('--plan', type=Path, required=True)
     parser.add_argument('--registered-plan', required=True)
     parser.add_argument('--inputs', type=Path, required=True)
@@ -576,6 +604,16 @@ def main() -> int:
             source = only_packet(sorted((args.inputs / 'orders').rglob('*.enc')))
             orders = read_private_packet(source, key, REQUESTS, plan.digest)
             export_age_packet(orders, args.age_recipient, args.output)
+        elif args.stage == 'exit-audit':
+            inputs, actions, references, eligibility, weeks, ranked = prepare_inputs(plan, files, key)
+            orders = selected_orders(plan, references, eligibility, weeks, ranked)
+            source = only_packet(sorted((args.inputs / 'orders').rglob('*.enc')))
+            requested = read_private_packet(source, key, REQUESTS, plan.digest)
+            if {window_from(row) for row in requested['rows']} != execution_windows(orders):
+                raise ValueError('Exit evidence must match the frozen order windows')
+            gaps = exit_evidence_gaps(plan, inputs, actions, references, eligibility, orders)
+            export_age_packet({'plan_sha256': plan.digest, 'rows': gaps}, args.age_recipient, args.output)
+            print(f'Potential exit evidence gaps in {len(gaps)} of {len(orders)} hypothetical orders.')
         elif args.stage == 'collect':
             request = only_packet(sorted((args.inputs / 'orders').rglob('*.enc')))
             archive_execution(plan, request, key, os.environ['MASSIVE_API_KEY'], args.output)
