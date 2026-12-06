@@ -6,6 +6,8 @@ from datetime import date
 import json
 import os
 from pathlib import Path
+import re
+from urllib.parse import urlsplit
 
 from .calendar import session_bounds
 from pm_scraper.actions_runner import key_bytes
@@ -159,6 +161,17 @@ def seal_review(body: bytes, plan, role: str, key: bytes, output: Path) -> None:
     if role in {'eligibility', 'liquidity-coverage'}:
         records = EligibilityReview.from_rows(
             review['rows'], opening_minute=plan.config.get('entry_policy') == 'observed_opening_minute').rows
+        if role == 'eligibility' and plan.config.get('universe_policy') == 'verified_before_ranking':
+            for row in records.values():
+                if (not re.fullmatch(r'[0-9]{10}', row['cik'])
+                        or not re.fullmatch(r'[A-Z0-9]{4}', row['primary_exchange'])
+                        or date.fromisoformat(row['listing_session']) >= date.fromisoformat(row['entry_session'])):
+                    raise ValueError('Verified-universe evidence requires an issuer, exchange, and dated SEC cover')
+                issuer_path = f'/Archives/edgar/data/{int(row["cik"])}/'
+                for field in ('source', 'cover_source'):
+                    source = urlsplit(cited_source(row[field]))
+                    if source.netloc != 'www.sec.gov' or not source.path.startswith(issuer_path):
+                        raise ValueError('Verified-universe sources must belong to the same SEC issuer')
     else:
         records = SettlementReview.from_rows(review['rows']).rows
     if any(not plan.start <= day <= plan.end for day, _ in records):

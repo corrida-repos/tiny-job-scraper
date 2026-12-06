@@ -50,6 +50,18 @@ def load_market_inputs(plan, files: dict[str, list[Path]], key: bytes):
     return load_inputs(files['prices'], files['listings'], key, set(sessions), listing_days)
 
 
+def reviewed_universe_member(inputs, eligibility, week, ticker: str, share_class: str) -> bool:
+    if not eligibility.verified_ticker(week, ticker, share_class):
+        return False
+    row = eligibility.rows[(week.entry, share_class)]
+    listing_day = week.lookback[-1]
+    if (row['listing_session'] != str(listing_day)
+            or row['cik'] != inputs.issuers[listing_day].get(ticker)
+            or row['primary_exchange'] != inputs.primary_exchanges[listing_day].get(ticker)):
+        raise ValueError('Reviewed listing identity does not match the pre-cutoff market archive')
+    return True
+
+
 def prepare_market(plan, files: dict[str, list[Path]], key: bytes, *, eligibility=None):
     inputs = load_market_inputs(plan, files, key)
     actions = load_actions(only_packet(files['corporate']), key, plan.warmup, plan.end)
@@ -57,7 +69,7 @@ def prepare_market(plan, files: dict[str, list[Path]], key: bytes, *, eligibilit
     weeks = list(decision_weeks(plan.start, plan.end))
     ranked = {}
     for week in weeks:
-        can_rank = partial(eligibility.verified_ticker, week) if eligibility is not None else None
+        can_rank = partial(reviewed_universe_member, inputs, eligibility, week) if eligibility is not None else None
         ranked[week.entry] = inputs.candidates(week, actions, can_rank=can_rank)
     return inputs, actions, references, weeks, ranked
 
