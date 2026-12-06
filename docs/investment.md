@@ -584,9 +584,14 @@ stays frozen and unscored.
 The [verified-universe draft](../config/us-weekly-reversal-verified-universe.json)
 keeps the original calendar, costs, and return rule. It changes the order
 of operations by applying dated share eligibility to the liquid universe
-before ranking. The draft has no registration or return results. If the
-coverage audit supports proceeding, select `verified_universe` in the
-registration, FX archive, and holdout workflows.
+before ranking. A partial affordability audit found at least one
+provisionally evidenced, affordable whole share in 37 of the 48 weeks.
+That is enough to register a separate plan for evaluation. The full
+universe review must finish before selecting any orders. There are no
+return results yet. Select `verified_universe` in the registration,
+FX archive, and holdout workflows.
+[Partial affordability audit](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47636639896)
+[Verified-universe registration](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47636745081)
 
 For a cost check independent of holdout prices, the frozen €250 model
 was run with synthetic entries of four shares at $60, two at $130,
