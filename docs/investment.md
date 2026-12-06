@@ -495,6 +495,17 @@ index timestamp is after the cutoff, retain the order for execution review.
 Exchange-level halt coverage remains incomplete.
 [SEC trading suspensions](https://www.sec.gov/enforcement-litigation/trading-suspensions)
 
+On 6 December 2026 the separate Nasdaq Trader dated RSS feed returned
+date-matched halt records for 14 and 28 November 2025, 1 December 2025,
+and 15 and 30 October 2026. A Sunday control returned zero items. The
+1 December feed returned 60 records and its declared count agreed.
+The history form's one-year search window does not describe this
+endpoint's observed retention. The RSS check establishes retrieval
+for those sample dates. Point-in-time availability, carried-over halts,
+listing identity, and full-period coverage still need verification.
+[Nasdaq Trader halt feed](https://beta.nasdaqtrader.com/Trader.aspx?id=TradeHaltRSS)
+[Dated 1 December 2025 XML](https://www.nasdaqtrader.com/rss.aspx?feed=tradehalts&haltdate=12012025)
+
 For private issuer review, download the encrypted `issuer-leads` artifact
 into an `issuer-leads` subdirectory of a protected directory outside the
 checkout. With the existing encryption key loaded privately, use
