@@ -9,7 +9,7 @@ from pm_scraper.investment.us_execution_archive import Window
 from pm_scraper.investment.us_holdout_runner import (
     affordable_liquidity_coverage, annotate_issuer_covers, eligibility_inventory, issuer_lead_coverage,
     issuer_leads, liquidity_inventory, order_windows,
-    reuse_issuer_leads,
+    reuse_issuer_leads, scan_issuer_groups,
 )
 from pm_scraper.investment.us_review_evidence import EligibilityReview, MissingEligibilityEvidence
 from pm_scraper.investment.us_weekly_plan import load_plan
@@ -20,6 +20,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UsHoldoutRunnerTests(unittest.TestCase):
+    def test_local_issuer_scan_resumes_only_for_matching_rows_and_settings(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        rows = [{'ticker': 'A', 'cik': '0000012345', 'cutoff': '2025-12-01T06:00:00Z'}]
+        leads = [rows[0] | {'filing_status': 'missing'}]
+        with TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / 'private'
+            with patch('pm_scraper.investment.us_holdout_runner.issuer_leads', return_value=leads) as fetch:
+                self.assertEqual(scan_issuer_groups(rows, checkpoint, check_registrations=False,
+                                                    check_covers=False), leads)
+                self.assertEqual(scan_issuer_groups(rows, checkpoint, check_registrations=False,
+                                                    check_covers=False), leads)
+                fetch.assert_called_once()
+                scan_issuer_groups(rows, checkpoint, check_registrations=True, check_covers=False)
+                self.assertEqual(fetch.call_count, 2)
+
     def test_refreshed_inventory_never_reuses_a_cover_decision_or_a_different_identity(self):
         row = {'entry_session': '2025-12-01', 'share_class': 'class-a', 'ticker': 'A',
                'cik': '0000012345', 'primary_exchange': 'XNYS'}

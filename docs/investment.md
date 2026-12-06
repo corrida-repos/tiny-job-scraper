@@ -530,6 +530,9 @@ the checkout as `--output`. Use `--top-candidate-only` for a coverage
 check of the first affordable candidate per week. `--check-registrations`
 includes dated registration documents and `--check-sec-covers` adds
 the tagged cover match. The command logs aggregate counts.
+For long local scans, add `--issuer-checkpoints` with an owner-only
+directory outside the checkout. The command records completed issuer
+groups and resumes only when the dated inputs and scan options match.
 Use `--prior-issuer-leads` with a completed private scan to reuse the
 filing references against a refreshed inventory. Reuse requires the
 same plan, scope, decision dates, and security identities. Cover

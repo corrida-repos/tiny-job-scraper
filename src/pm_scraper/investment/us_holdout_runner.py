@@ -8,6 +8,7 @@ from pathlib import Path
 import json
 import os
 from statistics import median
+from tempfile import TemporaryDirectory
 from subprocess import TimeoutExpired, run
 from zipfile import BadZipFile
 
@@ -243,6 +244,45 @@ def annotate_issuer_covers(rows: list[dict]) -> list[dict]:
     return updated
 
 
+def scan_issuer_groups(rows: list[dict], checkpoint_dir: Path, *, check_registrations: bool,
+                       check_covers: bool) -> list[dict]:
+    """Keep local issuer evidence between sessions, bound to the exact input and checks."""
+    checkpoint_dir.mkdir(mode=0o700, exist_ok=True)
+    if checkpoint_dir.stat().st_mode & 0o077:
+        raise ValueError('The issuer checkpoints require an owner-only directory')
+    groups = {}
+    for index, row in enumerate(rows):
+        groups.setdefault(row.get('cik') or '', []).append(index)
+    output = list(rows)
+    for position, indices in enumerate(groups.values(), 1):
+        candidates = [rows[index] for index in indices]
+        digest = research_digest({'rows': candidates, 'registrations': check_registrations,
+                                  'covers': check_covers, 'schema': 1})
+        checkpoint = checkpoint_dir / f'{digest}.json'
+        if checkpoint.is_file():
+            with checkpoint.open('rb') as stream:
+                body = stream.read(MAX_RESULT_BYTES + 1)
+            if len(body) > MAX_RESULT_BYTES:
+                raise ValueError('Issuer evidence checkpoint exceeds the size limit')
+            saved = json.loads(body)
+            if saved['input_sha256'] != digest:
+                raise ValueError('Issuer evidence checkpoint does not match the scan input')
+            leads = saved['rows']
+        else:
+            leads = issuer_leads(candidates, check_registrations=check_registrations)
+            if check_covers:
+                leads = annotate_issuer_covers(leads)
+            with TemporaryDirectory(dir=checkpoint_dir) as temporary:
+                pending = Path(temporary) / 'checkpoint.json'
+                write_private(pending, json.dumps({'input_sha256': digest, 'rows': leads}).encode())
+                pending.replace(checkpoint)
+        for index, lead in zip(indices, leads, strict=True):
+            output[index] = lead
+        if position % 10 == 0 or position == len(groups):
+            print(f'Checked {position} of {len(groups)} issuer groups.', flush=True)
+    return output
+
+
 def order_windows(plan, references, eligibility, weeks, ranked) -> set[Window]:
     windows = set()
     unresolved = 0
@@ -323,6 +363,8 @@ def main() -> int:
     parser.add_argument('--top-candidate-only', action='store_true')
     parser.add_argument('--prior-issuer-leads', type=Path,
                         help='Reuse filings from an exact matching private inventory scan')
+    parser.add_argument('--issuer-checkpoints', type=Path,
+                        help='Resume local issuer collection using an owner-only directory')
     parser.add_argument('--check-sec-suspensions', action='store_true',
                         help='Annotate the private issuer review with public SEC orders')
     parser.add_argument('--check-sec-covers', action='store_true',
@@ -364,9 +406,13 @@ def main() -> int:
                 if len(previous_bytes) > MAX_RESULT_BYTES:
                     raise ValueError('Previous issuer leads exceed the size limit')
                 leads = reuse_issuer_leads(inventory | {'rows': candidates}, json.loads(previous_bytes))
+            elif args.issuer_checkpoints:
+                leads = scan_issuer_groups(candidates, args.issuer_checkpoints,
+                                           check_registrations=args.check_registrations,
+                                           check_covers=args.check_sec_covers)
             else:
                 leads = issuer_leads(candidates, check_registrations=args.check_registrations)
-            if args.check_sec_covers:
+            if args.check_sec_covers and (args.prior_issuer_leads or not args.issuer_checkpoints):
                 leads = annotate_issuer_covers(leads)
             if args.check_sec_suspensions:
                 from .sec_suspensions import review_opening_restrictions
