@@ -621,6 +621,13 @@ filing evidence. The strategy separately checks the signal and
 affordability before it selects any modeled orders.
 [Final eligibility import](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47638397760)
 
+The registered plan prepared 29 hypothetical entry windows out of the
+48 decision weeks. That count is the upper bound on completed trades.
+Minute evidence is collected only for those frozen windows. These
+results provide no fill, return, or promotion determination yet.
+[Order preparation](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47638448009)
+[Execution evidence collection](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47638581595)
+
 The encrypted results include trade concentration and an exploratory
 interval for mean weekly EUR excess versus matched SPY exposure. The
 interval uses fixed four-week blocks across the full decision calendar,
