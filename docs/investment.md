@@ -506,6 +506,15 @@ listing identity, and full-period coverage still need verification.
 [Nasdaq Trader halt feed](https://beta.nasdaqtrader.com/Trader.aspx?id=TradeHaltRSS)
 [Dated 1 December 2025 XML](https://www.nasdaqtrader.com/rss.aspx?feed=tradehalts&haltdate=12012025)
 
+The private historical archive was subsequently restored and validated
+for all 255 requested sessions from 27 October 2025 through 30 October
+2026. It contains 14,016 notices, four without a trade-resumption time.
+The initial screening of 266 possible entry and exit minutes for the
+reviewed share classes found no overlapping notices by symbol and primary
+venue. This supports an execution-evidence cross-check. The archive begins
+before the holdout but does not establish the absence of earlier
+carryovers or the publication time of each historical notice.
+
 For private issuer review, download the encrypted `issuer-leads` artifact
 into an `issuer-leads` subdirectory of a protected directory outside the
 checkout. With the existing encryption key loaded privately, use
