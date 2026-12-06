@@ -81,8 +81,9 @@ def parse_halt_feed(body: bytes, requested: date | None = None) -> tuple[datetim
         ticker = field('IssueSymbol')
         market_code = field('Mkt' if requested is not None else 'Market')
         reason = field('ReasonCode')
-        if (not re.fullmatch(r'[A-Z0-9][A-Z0-9. /-]{0,20}', ticker)
-                or not re.fullmatch(r'[A-Z0-9]{1,10}', market_code) or not re.fullmatch(r'[A-Z0-9]{1,10}', reason)):
+        if (not re.fullmatch(r'[A-Z0-9][A-Z0-9. /=$#+-]{0,20}', ticker)
+                or not re.fullmatch(r'[A-Z0-9]{1,10}', market_code)
+                or not re.fullmatch(r'[A-Z0-9]{1,10}(?:/[A-Z0-9]{1,10})?', reason)):
             raise ValueError('Malformed Nasdaq halt notice identity')
         halt = _session_time(day, field('HaltTime'))
         resume_text = field('ResumptionTradeTime')

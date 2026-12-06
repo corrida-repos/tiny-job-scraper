@@ -14,6 +14,11 @@ FEED = b'''<rss xmlns:n="http://www.nasdaqtrader.com/"><channel>
 
 
 class NasdaqHaltTests(unittest.TestCase):
+    def test_keeps_venue_symbol_punctuation_and_combined_reason_codes_literal(self):
+        body = FEED.replace(b'>FIX<', b'>FIX$A<').replace(b'>T3<', b'>T1/T12<')
+        row, = parse_halt_feed(body, date(2025, 12, 1))[1]
+        self.assertEqual((row.ticker, row.reason), ('FIX$A', 'T1/T12'))
+
     def test_returns_carryover_conflicts_without_treating_expired_notice_as_active(self):
         day = date(2025, 12, 1)
         records = parse_halt_feed(FEED, day)[1]
