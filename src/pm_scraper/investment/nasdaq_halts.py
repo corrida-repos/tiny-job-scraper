@@ -1,12 +1,19 @@
 """Read published Nasdaq Trader halt notices without inferring unrestricted status."""
 
+import argparse
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 import re
+from subprocess import TimeoutExpired, run
+from time import sleep
+from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
+from .calendar import sessions_between
+from .envelope import write_private
 from .transport import read_url
 
 
@@ -92,3 +99,62 @@ def parse_halt_feed(body: bytes, requested: date | None = None) -> tuple[datetim
 def read_halt_feed(requested: date | None = None) -> tuple[str, bytes]:
     url = FEED if requested is None else f'{FEED}&haltdate={requested:%m%d%Y}'
     return url, read_url(url, hosts={HOST}, limit=4_000_000, timeout=8)
+
+
+def dated_halt_document(day: date) -> bytes:
+    for attempt in range(2):
+        try:
+            _, body = read_halt_feed(day)
+            parse_halt_feed(body, day)
+            return body
+        except HTTPError as error:
+            if attempt or not (error.code == 429 or 500 <= error.code < 600):
+                raise
+        except (URLError, TimeoutError, ValueError, ElementTree.ParseError):
+            if attempt:
+                raise
+        sleep(2)
+    raise RuntimeError('Nasdaq dated halt fetch returned no document')
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description='Archive validated Nasdaq halt XML for private research')
+    parser.add_argument('--start', type=date.fromisoformat, required=True)
+    parser.add_argument('--end', type=date.fromisoformat, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--age-recipient', required=True)
+    args = parser.parse_args()
+    if not 0 <= (args.end - args.start).days <= 400 or not re.fullmatch(r'age1[0-9a-z]+', args.age_recipient):
+        parser.error('Choose an ordered date interval up to 400 days and a public age recipient')
+    args.output.mkdir(mode=0o700, exist_ok=True)
+    if args.output.stat().st_mode & 0o077:
+        parser.error('The halt archive directory must be owner-only')
+    sessions = tuple(sessions_between('XNYS', args.start, args.end))
+    gaps = []
+    for day in sessions:
+        path = args.output / f'{day.isoformat()}.xml.age'
+        if path.is_file():
+            continue
+        try:
+            body = dated_halt_document(day)
+        except (OSError, ValueError, ElementTree.ParseError):
+            gaps.append(day.isoformat())
+        else:
+            try:
+                encrypted = run(['age', '-r', args.age_recipient], input=body,
+                                capture_output=True, timeout=30, check=False)
+                if encrypted.returncode:
+                    raise ValueError('age could not seal the dated Nasdaq document')
+                write_private(path, encrypted.stdout)
+            except (OSError, TimeoutExpired, ValueError):
+                print('Could not write an encrypted Nasdaq halt document.')
+                return 1
+        sleep(.35)
+    print(f'Archived {len(sessions) - len(gaps)} of {len(sessions)} Nasdaq session documents.')
+    if gaps:
+        print(f'Unverified session dates: {", ".join(gaps)}')
+    return int(bool(gaps) or not sessions)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
