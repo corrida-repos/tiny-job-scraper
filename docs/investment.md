@@ -593,6 +593,12 @@ FX archive, and holdout workflows.
 [Partial affordability audit](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47636639896)
 [Verified-universe registration](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47636745081)
 
+The encrypted results include trade concentration and an exploratory
+interval for mean weekly EUR excess versus matched SPY exposure. The
+interval uses fixed four-week blocks across the full decision calendar,
+with zero matched exposure in cash weeks. It describes sample uncertainty
+and does not change the registered numeric gates.
+
 For a cost check independent of holdout prices, the frozen €250 model
 was run with synthetic entries of four shares at $60, two at $130,
 and one at $230, constant EUR/USD of 1.10, and ample trading volume.

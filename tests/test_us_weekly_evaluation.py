@@ -3,7 +3,9 @@ from decimal import Decimal
 import unittest
 
 from pm_scraper.investment.ecb_fx import UsdEurReferences
-from pm_scraper.investment.us_weekly_evaluation import ExitTerms, WeekResult, simulate_week, summarize_holdout
+from pm_scraper.investment.us_weekly_evaluation import (
+    ExitTerms, WeekResult, simulate_week, summarize_holdout, weekly_excess_interval,
+)
 from pm_scraper.investment.us_weekly_execution import BuyOrder, ExecutionPrint, LegCosts
 from pm_scraper.investment.us_weekly_reversal import Candidate, decision_weeks
 
@@ -14,6 +16,9 @@ SOURCE = 'https://example.test/settlement'
 
 
 class WeeklyEvaluationTests(unittest.TestCase):
+    def test_block_interval_retains_a_constant_weekly_excess(self):
+        self.assertEqual(weekly_excess_interval([Decimal('.02')] * 24), (Decimal('.02'), Decimal('.02')))
+
     def test_simulation_uses_cash_accounting_and_stops_at_missing_exit_evidence(self):
         start, end = date(2026, 1, 5), date(2026, 1, 9)
         week, = decision_weeks(start, end)
@@ -43,6 +48,8 @@ class WeeklyEvaluationTests(unittest.TestCase):
         passing = summarize_holdout(start, end, rows, BUDGET, by_week, Decimal('1.1'))
         self.assertTrue(passing['passes_numeric_gates'])
         self.assertEqual(passing['closed_trades'], 20)
+        self.assertEqual(passing['distinct_traded_share_classes'], 1)
+        self.assertEqual(passing['largest_share_class_trade_count'], 20)
         failing = summarize_holdout(start, end, rows, BUDGET, by_week, Decimal('4'))
         self.assertFalse(failing['passes_numeric_gates'])
         with self.assertRaises(ValueError):

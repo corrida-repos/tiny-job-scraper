@@ -1,9 +1,12 @@
 """Reproduce the US candidate in dated, fixed-budget weekly cohorts."""
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from math import prod
+from math import ceil, prod
+from random import Random
+from statistics import mean
 from typing import Callable
 
 from .calendar import session_bounds
@@ -40,6 +43,21 @@ class WeekResult:
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
+
+
+def weekly_excess_interval(samples: list[Decimal]) -> tuple[Decimal, Decimal]:
+    """Diagnostic interval from paired calendar weeks in four-week circular blocks."""
+    count = len(samples)
+    if count < 4:
+        raise ValueError('Weekly block resampling requires at least four observations')
+    generator = Random(0)
+    drawn = []
+    for _ in range(2_000):
+        starts = generator.choices(range(count), k=ceil(count / 4))
+        observations = [samples[(start + offset) % count] for start in starts for offset in range(4)]
+        drawn.append(mean(observations[:count]))
+    drawn.sort()
+    return drawn[50], drawn[1949]
 
 
 def simulate_week(
@@ -104,6 +122,10 @@ def summarize_holdout(
     overall = prod((row.factor(budget) for row in ledger), start=ONE)
     invested = prod((row.factor(budget) for row in closed), start=ONE)
     matched = prod((benchmarks[row.entry] for row in closed), start=ONE)
+    share_counts = Counter(row.order.candidate.share_class for row in closed)
+    paired_excess = [
+        row.factor(budget) - benchmarks[row.entry] if row.status == 'closed' else ZERO for row in ledger
+    ]
     return {
         'weeks': len(ledger),
         'closed_trades': len(closed),
@@ -113,5 +135,11 @@ def summarize_holdout(
         'benchmark_total_return_eur': continuous - ONE,
         'matched_window_excess_eur': invested - matched,
         'continuous_excess_eur': overall - continuous,
+        'distinct_traded_share_classes': len(share_counts),
+        'largest_share_class_trade_count': max(share_counts.values(), default=0),
+        'mean_matched_weekly_excess_eur': mean(paired_excess),
+        'mean_matched_weekly_excess_block_interval_eur': (
+            weekly_excess_interval(paired_excess) if len(closed) >= 20 else None
+        ),
         'passes_numeric_gates': len(closed) >= 20 and overall > continuous and invested > matched,
     }
