@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import unittest
 
-from pm_scraper.investment.nasdaq_halts import parse_halt_feed
+from pm_scraper.investment.nasdaq_halts import overlapping_halt_notices, parse_halt_feed
 
 
 FEED = b'''<rss xmlns:n="http://www.nasdaqtrader.com/"><channel>
@@ -14,6 +14,21 @@ FEED = b'''<rss xmlns:n="http://www.nasdaqtrader.com/"><channel>
 
 
 class NasdaqHaltTests(unittest.TestCase):
+    def test_returns_carryover_conflicts_without_treating_expired_notice_as_active(self):
+        day = date(2025, 12, 1)
+        records = parse_halt_feed(FEED, day)[1]
+        start = datetime(2025, 12, 1, 14, 30, tzinfo=timezone.utc)
+        self.assertEqual(overlapping_halt_notices(
+            records, 'FIX', 'XNAS', start, start + timedelta(minutes=1)), records)
+        self.assertEqual(overlapping_halt_notices(
+            records, 'FIX', 'XNYS', start, start + timedelta(minutes=1)), [])
+        resumption = records[0].trade_resumes_at
+        self.assertEqual(overlapping_halt_notices(
+            records, 'FIX', 'XNAS', resumption, resumption + timedelta(minutes=1)), [])
+        carried = parse_halt_feed(FEED.replace(b'09:50:00', b''), day)[1]
+        self.assertEqual(overlapping_halt_notices(
+            carried, 'FIX', 'XNAS', start + timedelta(days=1), start + timedelta(days=1, minutes=1)), carried)
+
     def test_requires_matching_count_and_date_and_distinguishes_trade_resumption(self):
         day = date(2025, 12, 1)
         published, records = parse_halt_feed(FEED, day)

@@ -14,6 +14,12 @@ HOST = 'www.nasdaqtrader.com'
 FEED = f'https://{HOST}/rss.aspx?feed=tradehalts'
 NAMESPACE = '{http://www.nasdaqtrader.com/}'
 EASTERN = ZoneInfo('America/New_York')
+MARKET_CODES = {
+    'XNAS': {'Q', 'NASDAQ'},
+    'XNYS': {'N', 'NYSE'},
+    'XASE': {'A', 'AMEX'},
+    'ARCX': {'P', 'ARCA', 'NYSEARCA'},
+}
 
 
 @dataclass(frozen=True)
@@ -23,6 +29,19 @@ class HaltNotice:
     reason: str
     halt_at: datetime
     trade_resumes_at: datetime | None
+
+
+def overlapping_halt_notices(
+    notices: list[HaltNotice], ticker: str, exchange: str, start: datetime, end: datetime,
+) -> list[HaltNotice]:
+    """Find source-reported conflicts in a half-open execution window."""
+    if start.utcoffset() is None or end.utcoffset() is None or end <= start:
+        raise ValueError('Expected a dated Nasdaq halt review window')
+    if exchange not in MARKET_CODES:
+        raise ValueError('No verified Nasdaq market-code mapping for the primary exchange')
+    return [notice for notice in notices
+            if notice.ticker == ticker and notice.market_code in MARKET_CODES[exchange]
+            and notice.halt_at < end and (notice.trade_resumes_at is None or start < notice.trade_resumes_at)]
 
 
 def _session_time(day: date, clock: str) -> datetime:
