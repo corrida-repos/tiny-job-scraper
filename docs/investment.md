@@ -613,6 +613,14 @@ FX archive, and holdout workflows.
 [Partial affordability audit](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47636639896)
 [Verified-universe registration](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47636745081)
 
+The completed private filing review examined all 4,800 dated records.
+It approved 133 observations across three distinct share classes and
+excluded 4,265 with insufficient qualifying evidence and 402 with
+unavailable source details. These counts describe the provider and
+filing evidence. The strategy separately checks the signal and
+affordability before it selects any modeled orders.
+[Final eligibility import](https://github.com/corrida-repos/tiny-job-scraper/actions/runs/47638397760)
+
 The encrypted results include trade concentration and an exploratory
 interval for mean weekly EUR excess versus matched SPY exposure. The
 interval uses fixed four-week blocks across the full decision calendar,
