@@ -43,10 +43,12 @@ class ObservationTests(unittest.TestCase):
     def test_archive_refuses_an_older_file_when_the_latest_session_is_missing(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'state.sqlite3'
-            with (patch('pm_scraper.investment.observations.fetch_listings',
+            with (patch('pm_scraper.investment.observations.datetime', wraps=datetime) as clock,
+                  patch('pm_scraper.investment.observations.fetch_listings',
                         return_value=('https://example.test/listings.csv', LISTINGS)),
                   patch('pm_scraper.investment.observations.session_file',
                         return_value=(date(2026, 11, 30), 'https://example.test/stale.gz', b'fixture'))):
+                clock.now.return_value = NOW
                 with self.assertRaisesRegex(ValueError, 'latest regular Xetra session'):
                     archive_session(path, NOW)
             self.assertFalse(path.exists())
