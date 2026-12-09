@@ -1,7 +1,77 @@
 """Job-specific publication evidence, with original and employer-declared policies."""
 import re
+from datetime import datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 from .models import canonical_url, parse_date
+
+
+# Deliberately exclude application deadlines, update dates and unlabeled timestamps.
+POSTING_LABEL = re.compile(
+    r'(?:date posted|posting date|published(?: on)?|posted(?: on)?|'
+    r'data de publicaç(?:ão|ao)|publicad[ao](?: em)?|'
+    r'veröffentlicht(?: am)?|publiée?(?: le)?)(?:\s*:\s*|\s+)(.+)', re.I)
+
+
+def add_visible_labels(job, heading, url):
+    """Read short labels next to the verified title, not related job cards."""
+    siblings = heading.xpath('preceding-sibling::*[position() <= 2] | following-sibling::*[position() <= 3]')
+    for element in siblings:
+        if element.tag not in {'time', 'div', 'p', 'span', 'small'}:
+            continue
+        if element.xpath('.//a | .//li | .//h2 | .//h3 | .//script | .//style'):
+            continue
+        label = ' '.join(element.text_content().split())
+        match = POSTING_LABEL.fullmatch(label) if len(label) <= 100 else None
+        if match:
+            add_evidence(job, match[1], 'published', 'Posting label next to job title', url)
+
+
+def estimate_publication(job, as_of):
+    """Guess missing times/years from publication hints, never from crawl time alone."""
+    labels = {'original_posted', 'published', 'last_published', 'released', 'opened', 'posting_start'}
+    evidence = list(job.metadata.get('posting_date_evidence', []))
+    evidence.append({'value': job.posted_at, 'kind': job.date_kind, 'source': job.date_evidence})
+    estimates = []
+    midnight = as_of.replace(hour=0, minute=0, second=0, microsecond=0)
+    for entry in evidence:
+        if entry['kind'] not in labels or not entry['value']:
+            continue
+        raw = str(entry['value']).strip()
+        label = ' '.join(raw.casefold().split())
+        gaps = {
+            'today': 0, 'hoje': 0, "aujourd’hui": 0, "aujourd'hui": 0, 'heute': 0,
+            'yesterday': 1, 'ontem': 1, 'hier': 1, 'gestern': 1,
+        }
+        if label in gaps:
+            date = midnight - timedelta(days=gaps[label])
+        else:
+            relative = re.fullmatch(r'(\d{1,3}) (min(?:ute)?s?|hours?|days?|weeks?|h|d|w) ago', label)
+            if not relative:
+                relative = re.fullmatch(r'há (\d{1,3}) (minutos?|horas?|dias?|semanas?)', label)
+            if relative:
+                count, unit = relative.groups()
+                step = {'m': 1, 'h': 60, 'd': 1440, 'w': 10080, 's': 10080}[unit[0]]
+                date = as_of - timedelta(minutes=int(count) * step)
+            else:
+                date = None
+                # Yearless month names are unambiguous. Never guess whether 4/5
+                # is April 5 or May 4. Use the most recent non-future occurrence.
+                for year in (as_of.year, as_of.year - 1):
+                    for fmt in ('%b %d %Y', '%B %d %Y', '%d %b %Y', '%d %B %Y'):
+                        try:
+                            candidate = datetime.strptime(f'{raw} {year}', fmt).replace(tzinfo=as_of.tzinfo)
+                        except ValueError:
+                            continue
+                        if candidate <= as_of:
+                            date = candidate
+                            break
+                    if date:
+                        break
+                if not date:
+                    continue
+        estimates.append({'value': date.isoformat(), 'kind': 'estimated', 'source': raw})
+    # Conflicting relative/partial dates must not make an older role look fresh.
+    return min(estimates, key=lambda e: parse_date(e['value']), default=None)
 
 
 def add_evidence(job, value, kind, source, url):
@@ -88,6 +158,8 @@ def enrich_dates(job, body, url):
         same_page = same_page or supplied.hostname == target.hostname
     page_matches = same_page and len(heading.split()) >= 2 and (title == heading or title.startswith(heading+' '))
     if page_matches:
+        if title == heading and job.metadata.get('collect_visible_posting_labels'):
+            add_visible_labels(job, headings[0], url)
         # These employer labels are useful to readers but may be refreshed/reposted.
         for label in d.xpath('//*[contains(@class,"joblayouttoken-label")]'):
             if norm(label.text_content()).strip(' :\xa0') == 'posting start date':

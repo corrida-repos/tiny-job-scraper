@@ -31,6 +31,9 @@ def section(results, now, hours, *, expected_count=None):
     complete = sum(company['complete'] for company in results)
     lines += [f'{len(results)} employers checked · {complete} source scopes complete · {hours}-hour posting window.',
               f'{len(candidates)} matching vacancies. {undated} with unknown posting dates excluded.', '']
+    estimated = sum(bool(match.get('date_estimate_from')) for _, _, match in candidates)
+    if estimated:
+        lines += [f'{estimated} of these use estimated posting dates.', '']
     if expected_count is not None and len(results) < expected_count:
         missing = expected_count - len(results)
         noun = 'employer' if missing == 1 else 'employers'
@@ -47,8 +50,12 @@ def section(results, now, hours, *, expected_count=None):
             low, high = match['salary']
             tech += f'. Portugal annual base €{low:,.0f}–€{high:,.0f}'
         concerns = ', '.join(match['unknown']) or 'No outstanding requirements identified'
+        date = f'Employer posting date: {clean(match["date"])}'
+        if match.get('date_estimate_from'):
+            day = parse_date(match['date']).date().isoformat()
+            date = f'Estimated posting date: {day} (employer says “{clean(match["date_estimate_from"])}”)'
         lines += [f'### **{display_title(match["title"])}**', f'[View job]({link(match["url"])})',
-                  f'- **Pros:** {clean(tech)}. Employer posting date: {clean(match["date"])}.',
+                  f'- **Pros:** {clean(tech)}. {date}.',
                   f'- **Cons:** {clean(concerns)}.', '']
     results = sorted(results, key=lambda company: company['rank'])
     gaps = [f'{clean(c["name"])} ({clean(c["status"])})' for c in results if not c['complete']]
@@ -64,7 +71,8 @@ def attach_data_report(draft, source, reports, started, freshness_days):
     try:
         active_ranks = {company['rank'] for company in employers(Path(source) / 'config')}
         try:
-            subprocess.run([sys.executable, '-m', 'pm_scraper.data_scan', '--output', str(path.resolve())],
+            subprocess.run([sys.executable, '-m', 'pm_scraper.data_scan', '--output', str(path.resolve()),
+                            '--as-of', started],
                        cwd=source, check=True, timeout=1200)
         except subprocess.TimeoutExpired:
             pass

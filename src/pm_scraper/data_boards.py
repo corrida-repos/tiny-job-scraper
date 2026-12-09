@@ -1,6 +1,7 @@
 """Public vacancy discovery for the ranked data-engineering watchlist."""
 import json
 import re
+import time
 from collections import deque
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlsplit, unquote, urlencode
@@ -45,10 +46,28 @@ NEXT = re.compile(r'^(?:next(?: page)?|seguinte|próxim[oa]|suivant|weiter|›|�
 
 
 class DataFetcher(Fetcher):
+    def new(self, *args, **kwargs):
+        job = super().new(*args, **kwargs)
+        job.metadata['collect_visible_posting_labels'] = True
+        return job
+
     def date_fallbacks(self):
-        # Existing adapters retain employer publication dates. Never infer one
-        # from a sitemap modification, requisition creation or first observation.
+        # The data scan looks up dates only after screening.
         pass
+
+    def lookup_date(self, job):
+        """Try the official detail page without changing inventory coverage."""
+        if (job.metadata.get('date_page_checked') or self.date_lookups >= 8
+                or self.details >= self.max_details or time.monotonic() >= self.deadline
+                or self.r.status in {'robots_denied', 'robots_unavailable', 'blocked', 'rate_limited'}):
+            return
+        self.date_lookups += 1
+        self.details += 1
+        try:
+            enrich_dates(job, self.read(job.url), job.url)
+        except FetchError as error:
+            if error.kind in {'robots_denied', 'robots_unavailable', 'blocked', 'rate_limited'}:
+                self.date_lookups = 8
 
     def teamtailor(self):
         start = self.s.get('listing_url', self.c['careers_url'])
