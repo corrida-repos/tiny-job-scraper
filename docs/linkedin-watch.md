@@ -63,3 +63,30 @@ deliveries so the same post is emailed once per recipient, even when scans
 overlap. The default lookback is 48 hours and can be set with `--lookback-hours`.
 A scan can return exit status 1 when a profile could not be fully checked.
 Alert timing depends on the scan interval and when the provider sees the post.
+
+## GitHub Actions setup
+
+The [LinkedIn hiring posts workflow](../.github/workflows/linkedin-watch.yml)
+runs independently of the daily jobs report. Scheduled delivery polls every
+four hours and uses the existing Gmail sender as the recipient. The workflow
+reuses its Gmail and state-encryption secrets. A weekly encrypted Actions
+cache saves the discovered profile list so it can be reused between polls.
+Profile names, post text and links are kept out of the workflow log. Gmail
+Sent receipts prevent repeat alerts across runners.
+
+1. Add your HarvestAPI key as a repository Actions secret named
+   `HARVEST_API_KEY` in
+   [Settings → Secrets and variables → Actions](https://github.com/corrida-repos/tiny-job-scraper/settings/secrets/actions).
+   Enter the key in GitHub rather than in chat.
+2. Open [LinkedIn hiring posts](https://github.com/corrida-repos/tiny-job-scraper/actions/workflows/linkedin-watch.yml),
+   choose **Run workflow**, and leave the scope at **pilot**. The preview
+   checks Mindera and Bosch, logs counts, and sends no email. It uses
+   HarvestAPI credits.
+3. When you are satisfied with the preview, add a repository Actions
+   **variable** named `LINKEDIN_WATCH_SCOPE` with the value `pilot`. This
+   enables scheduled email delivery. Set it to `all` only after deciding
+   how much provider usage you want for the full PM and data lists. Remove
+   the variable to pause scheduled scans.
+
+If discovery reports `needs_company_url`, add the employer's verified
+LinkedIn company page to `config/linkedin-companies.json`.
