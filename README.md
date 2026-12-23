@@ -193,6 +193,12 @@ The data section uses the same rolling 48-hour window as the PM section and
 includes every distinct match in that window. Delivery retries use the prepared
 email.
 
+### LinkedIn hiring posts
+
+The standalone LinkedIn watch discovers recruiters and hiring staff at employers
+on both watchlists and scans their timelines for relevant hiring announcements.
+See [LinkedIn watch setup](docs/linkedin-watch.md).
+
 ### Daily Investment Report
 
 The XTB Portugal investment section shares Corrida’s Daily Report delivery.
