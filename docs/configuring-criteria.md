@@ -29,7 +29,7 @@ These are the current defaults; the committed JSON file is authoritative.
 | `max_abroad_calendar_days_per_quarter` | `7` | Maximum required days abroad per quarter, including transit and all trips. Valid range: 0–90. Annual averages and ambiguous travel percentages do not establish compliance. |
 | `exclude_mandatory_coding` | `true` | Reject mandatory code-writing or coding assessments. Set `false` to stop using this as an exclusion. |
 | `exclude_shift_on_call` | `true` | Reject recognized required shift/on-call/weekend patterns. Set `false` to stop using this as an exclusion. |
-| `max_post_age_days` | `1` | Accepted posting/repost date must fall within this many days before the run. `1` means 24 hours. Valid range: 1–30. Both daily job sections use this value. |
+| `max_post_age_days` | `2` | Accepted posting/repost date must fall within this many days before the run. `1` means 24 hours. Valid range: 1–30. Both daily job sections use this value. |
 | `accept_employer_dates` | `true` | Accept employer-declared publication and repost dates, while preserving earliest original dates. Set `false` to require original-publication evidence. Modification/creation dates do not qualify. |
 | `include_potential_matches` | `true` | Include review-status roles alongside verified eligible roles, subject to the freshness switches below. Set `false` to report only verified eligible roles. Hard failures remain excluded. |
 | `include_unknown_freshness` | `false` | Set to `true` to include roles lacking an accepted publication date or sufficient date precision, labelled **Unknown freshness**. Requires `include_potential_matches=true`. Known old postings are excluded unless there is a fresh employer-declared repost. |

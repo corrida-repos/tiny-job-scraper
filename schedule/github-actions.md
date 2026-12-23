@@ -139,7 +139,7 @@ allowlist does not control GitHub-hosted runners' outbound network access.
 
 ## Daily job freshness
 
-Scheduled and manually dispatched runs use the same rolling 24-hour job window
+Scheduled and manually dispatched runs use the same rolling 48-hour job window
 from [the saved criteria](../docs/configuring-criteria.md). Local diagnostics
 can still use `python run.py run --max-post-age-days N`. Retry of a prepared
 report uses the original draft and cutoff.

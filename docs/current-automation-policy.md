@@ -20,7 +20,7 @@ the description) is a hard exclusion (`work_location`) unless the role is
 explicitly remote. Country-only labels (e.g. "Portugal") and labels offering a
 nearby northern location are not treated as dictated elsewhere.
 
-Both daily job sections use the 24 hours before the run started. Employer-declared
+Both daily job sections use the 48 hours before the run started. Employer-declared
 posting and repost dates can establish freshness. The audit preserves original
 publication evidence. Date-only postings qualify when the available date
 establishes freshness. Future dates and insufficient date evidence stay outside
@@ -55,7 +55,7 @@ remain potential matches with application requirements clearly marked unconfirme
 The active GitHub runner reads [config/criteria.json](../config/criteria.json).
 Its supported settings supersede the corresponding default values in the
 historical task instructions below. See [configuring criteria](configuring-criteria.md).
-Current defaults are 24-hour freshness, four years' mandatory experience,
+Current defaults are 48-hour freshness, four years' mandatory experience,
 three nearby office days/week and seven days abroad/quarter. GitHub Actions runs
 independently of ChatGPT and the old Library workflow.
 

@@ -1,6 +1,6 @@
 # Current coverage — Top 56
 
-The daily report uses a rolling 24-hour posting window and requires date evidence.
+The daily report uses a rolling 48-hour posting window and requires date evidence.
 The historical validations below used the freshness policy in effect at their
 recorded commits. See [current criteria](configuring-criteria.md).
 

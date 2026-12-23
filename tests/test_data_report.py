@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
+from pm_scraper.criteria import freshness_days
 from pm_scraper.data_boards import DataFetcher, employers
 from pm_scraper.data_report import attach_data_report, section
 from pm_scraper.data_roles import DataRoles
@@ -304,13 +305,14 @@ class DataReportTests(unittest.TestCase):
             (path/'config').mkdir()
             (path/'config/data-employers.json').write_text('[]')
             excluded = dict(company(1), rank=134, name='Vestas')
-            (path/'data-scan.jsonl').write_text('\n'.join(map(json.dumps, [company(21), excluded])) + '\n')
+            (path/'data-scan.jsonl').write_text('\n'.join(map(json.dumps, [company(50), excluded])) + '\n')
             draft = dict(subject='Daily report', body_markdown='PM roles\n\n# Run notes\n\n- Saving: pending')
             with (patch('pm_scraper.data_report.subprocess.run'),
                   patch('pm_scraper.data_report.employers', return_value=[{'rank': 1}, {'rank': 2}])):
-                attach_data_report(draft, path, path, NOW.isoformat(), 1)
-            self.assertIn('24-hour posting window', draft['body_markdown'])
-            self.assertIn('21 matching vacancies', draft['body_markdown'])
+                days = freshness_days(Path(__file__).resolve().parents[1])
+                attach_data_report(draft, path, path, NOW.isoformat(), days)
+            self.assertIn('48-hour posting window', draft['body_markdown'])
+            self.assertIn('49 matching vacancies', draft['body_markdown'])
             body = render_draft_html(draft, embed=False)[0]
             self.assertLess(body.index('PM roles'), body.index('id="jobs-cucu"'))
             self.assertLess(body.index('id="jobs-cucu"'), body.index('id="run-notes"'))

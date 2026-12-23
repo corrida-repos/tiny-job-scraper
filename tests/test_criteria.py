@@ -114,14 +114,14 @@ class ConfigurableCriteriaTests(unittest.TestCase):
             self.assertEqual(report['freshness_hours'], 120)
             self.assertEqual(len(json.loads((out / 'email.json').read_text())['job_keys']), 1)
 
-    def test_daily_email_uses_24_hours_even_after_prior_delivery(self):
+    def test_daily_email_uses_48_hours_even_after_prior_delivery(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             state_path = root / 'state.sqlite3'
             fresh = job(source_id='fresh', posted_at=(NOW - timedelta(hours=12)).isoformat())
             boundary = job(source_id='boundary', title='Senior Project Manager',
-                           posted_at=(NOW - timedelta(hours=24)).isoformat())
-            stale = job(source_id='stale', posted_at=(NOW - timedelta(hours=24, seconds=1)).isoformat())
+                           posted_at=(NOW - timedelta(hours=48)).isoformat())
+            stale = job(source_id='stale', posted_at=(NOW - timedelta(hours=48, seconds=1)).isoformat())
             unknown = job(source_id='unknown', posted_at=None)
             future = job(source_id='future', posted_at=(NOW + timedelta(hours=1)).isoformat())
             result = FetchResult('bosch', 'Bosch', 'fixture', jobs=[fresh, boundary, stale, unknown, future])
@@ -143,7 +143,7 @@ class ConfigurableCriteriaTests(unittest.TestCase):
                 self.assertEqual(main(args), 0)
                 second = json.loads((root / 'email.json').read_text())
                 self.assertEqual(second['job_keys'], [fresh.key])
-                self.assertIn('24 hours', second['body_markdown'])
+                self.assertIn('48 hours', second['body_markdown'])
 
     def test_bad_settings_fail_before_retrieval(self):
         with tempfile.TemporaryDirectory() as temporary:
